@@ -1,8 +1,8 @@
-// Runs Voxel Front's in-browser tests: node tests/rts/run.js <name> [<name> ...]
-// Each tests/rts/<name>.test.js exports async (page, t); see README.md.
+// Runs Voxel Front's in-browser tests: node tests/run.js <name> [<name> ...]
+// Each tests/<name>.test.js exports async (page, t); see README.md.
 const { chromium } = require('playwright');
 const http = require('http'), fs = require('fs'), path = require('path');
-const ROOT = path.resolve(__dirname, '../..'), THREE_DIR = process.env.THREE_DIR;
+const ROOT = path.resolve(__dirname, '..'), THREE_DIR = process.env.THREE_DIR;
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mp3': 'audio/mpeg', '.jpg': 'image/jpeg', '.json': 'application/json' };
 const srv = http.createServer((q, r) => {
   const p = path.join(ROOT, decodeURIComponent(q.url.split('?')[0]));
@@ -12,7 +12,7 @@ const srv = http.createServer((q, r) => {
 
 (async () => {
   const names = process.argv.slice(2);
-  if (!names.length) { console.log('usage: node tests/rts/run.js <name> [...]'); process.exit(2); }
+  if (!names.length) { console.log('usage: node tests/run.js <name> [...]'); process.exit(2); }
   await new Promise(r => srv.listen(0, r)); const port = srv.address().port;
   const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
   let fails = 0, passes = 0;
@@ -23,7 +23,7 @@ const srv = http.createServer((q, r) => {
     page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); if (process.env.VERBOSE) console.log('  [page]', m.text()); });
     if (THREE_DIR) await page.route(/cdn\.jsdelivr\.net\/npm\/three@0\.160\.0\/(.*)/, rt => rt.fulfill({ path: path.join(THREE_DIR, rt.request().url().split('three@0.160.0/')[1]), contentType: 'text/javascript' }));
     await page.route(/fonts\.(googleapis|gstatic)\.com/, rt => rt.abort());
-    await page.goto(`http://localhost:${port}/rts.html`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`http://localhost:${port}/index.html`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.RTS, null, { timeout: 120000 });
     const t = {
       name,
