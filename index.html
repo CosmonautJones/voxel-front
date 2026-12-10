@@ -27,6 +27,7 @@
   #brand{position:fixed;left:max(18px,env(safe-area-inset-left));top:14px;pointer-events:none;text-shadow:0 2px 14px rgba(0,0,0,.35)}
   #brand b{display:block;font-size:30px;font-weight:800;letter-spacing:.06em;line-height:1}
   #brand span{font-size:13px;letter-spacing:.3em;text-transform:uppercase;color:rgba(244,241,232,.8)}
+  #brand i{font-style:normal;text-transform:none;letter-spacing:.08em;color:rgba(244,241,232,.55)}
 
   /* the army panel */
   #army{left:max(14px,env(safe-area-inset-left));top:74px;width:300px;max-height:calc(100% - 180px);overflow:auto;padding:14px;display:flex;flex-direction:column;gap:14px;scrollbar-width:thin}
@@ -109,7 +110,7 @@
 </style>
 </head>
 <body data-phase="setup">
-<div id="brand"><b>VOXEL FRONT</b><span>Battle simulator</span></div>
+<div id="brand"><b>VOXEL FRONT</b><span>Battle simulator <i>v0.3.0</i></span></div>
 
 <aside id="army" class="panel">
   <div><h2>Battlefield</h2><div id="maps" class="seg"></div></div>

@@ -2,7 +2,7 @@
 
 A tilt-shift battle simulator on a destructible voxel engine.
 
-**Play it:** https://cosmonautjones.github.io/voxel-front/ (once GitHub Pages is on), or run it locally (below).
+**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.3.0: the battle simulator, rounds 1–3.
 
 ![Voxel Front on the Farmland map](shots/voxel-front.jpg)
 
