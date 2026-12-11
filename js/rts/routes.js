@@ -113,12 +113,13 @@ export function stepPlans(dt, units, t = 0) {
     // pushing on: a squad on the move fires as it goes, and stops to fight only when an enemy it can see is within
     // 12 m or it has lost half its men (once). It goes on after 3 s with nothing in sight; a held point is given up
     // for hunting after 20 s with nothing in sight.
-    let sight = false, close = false, alive = 0;
+    let sight = false, close = false, alive = 0, pinned = 0;
     for (const u of units) if (u.grp === plan.grp && u.alive) {
-      alive++; const e = u.tgt;
+      alive++; if (u.pinned) pinned++; const e = u.tgt;
       if (e && e.alive && u.los) { sight = true; if (Math.hypot(e.x - u.x, e.z - u.z) < 12) close = true; }
     }
     plan.quiet = sight ? 0 : plan.quiet + dt;
+    plan.pinned = L.pinned || pinned * 2 >= alive;   // the leader, or half the squad, down under fire: the squad holds
     if (plan.mode === 'fight') { if (plan.quiet >= 3) { plan.mode = plan.i < plan.last ? 'move' : plan.occ >= 0 ? 'occupy' : 'hold'; plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; } continue; }
     if (plan.mode === 'hold') { if (plan.quiet >= 20) plan.mode = 'hunt'; continue; }
     if (plan.occ >= 0 && plan.mode !== 'hunt' && (plan.chk -= dt) <= 0) { plan.chk = .5; if (!siteAlive(plan.occ)) { retireDoors(plan.occ); giveUp(plan, units); continue; } }
@@ -133,6 +134,7 @@ export function stepPlans(dt, units, t = 0) {
     const halved = !plan.halved && alive < plan.n0 / 2;
     const committed = plan.mode === 'occupy' && sites[plan.occ].doors.some(k => { const [x, z] = doorMid(k); return Math.hypot(x - L.x, z - L.z) < 8; });
     if ((close || halved) && !committed) { if (halved) plan.halved = true; plan.mode = 'fight'; continue; }
+    if (plan.pinned) { plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; continue; }   // waiting for them to get up is not being stuck
     if (plan.mode === 'move') { const p = plan.pts[plan.i]; if (Math.hypot(p[0] - L.x, p[1] - L.z) < 2) { advance(plan); plan.wait = false; continue; } }
     if (plan.mode === 'move') {   // keeping pace with the group; waiting is not being stuck
       const lead = paced(plan) ? progress(plan) - slow.get(plan.gid) : 0, h = paced(plan) && head.get(plan.gid);
@@ -221,9 +223,9 @@ export const walkable = (u, x, z) => canWalk(x, z) || !!(doorOpen[cellOf(x, z)] 
 export function routeDir(u, out) {
   const plan = planOf(u); if (!plan) return false;
   if (plan.mode === 'hold') { out.x = out.z = 0; return true; }   // holding the last point: stay, fight from here
-  if (plan.mode === 'occupy') return occupyDir(u, plan, out);
+  if (plan.mode === 'occupy') { if (plan.pinned && !sites[plan.occ].cells.includes(cellOf(u.x, u.z))) { out.x = out.z = 0; return true; } return occupyDir(u, plan, out); }
   if (plan.mode !== 'move') return false;
-  if (plan.wait) { out.x = out.z = 0; return true; }   // ahead of the group: wait for it
+  if (plan.wait || plan.pinned) { out.x = out.z = 0; return true; }   // ahead of the group, or pinned down: wait
   const p = plan.pts[plan.i], F = fieldTo(p[0], p[1], false), L = plan.leader;
   if (F && L && L !== u && L.alive && F[cellOf(u.x, u.z)] < F[cellOf(L.x, L.z)] - 5) { out.x = out.z = 0; return true; }   // too far ahead: wait for him
   if (F && F[cellOf(u.x, u.z)] < 1e8) {

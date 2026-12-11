@@ -1,5 +1,5 @@
 // Windows: a squad in a house fights it like soldiers. Men take the windows that face the enemy, shift to a window
-// that shows him, duck below the sill between shots, and a squad near the door goes in rather than stopping outside.
+// that shows him, drop below the sill when pinned under fire, and a squad near the door goes in rather than stopping outside.
 // The Village house at voxel (152, 140): x 30.4-36.8, z 28-34.4 m, its door on the front (z = 28) wall at x 34-36.
 module.exports = async (page, t) => {
   const setup = (squads) => page.evaluate(async (squads) => {
@@ -43,27 +43,28 @@ module.exports = async (page, t) => {
   }, [grps, PUT]);
   t.ok(sh.east0 === 0 && sh.at >= 0, `shiftsToBetterWindow: ${sh.east0} at east windows before; a man at one ${sh.at.toFixed(1)} s after red moved`);
 
-  // duckedIsHarderToHit: 120 rounds from 17 m at the height a man shows in the window, at him standing and ducked
+  // belowSillWhenPinned: 120 rounds from 17 m at the height a man shows in the window, at him standing and pinned (below the sill)
   const hits = [];
-  for (const duck of [false, true]) {
+  for (const pin of [false, true]) {
     ({ site, grps } = await setup([['rifle', 0, 12, 30, null, true], ['rifle', 1, 85, 82, [[85, 83]]]]));
-    hits.push(await page.evaluate(async ([site, grps, duck]) => {
+    hits.push(await page.evaluate(async ([site, grps, pin]) => {
       const S = await import('./js/rts/sites.js'), U = await import('./js/rts/units.js');
       const q = S.sites[site].slots.find(q => q.dz < 0 && !S.sites[site].doors.includes(q.k));
       const men = RTS.units.filter(u => u.grp === grps[0]), u = men[0];
       men.slice(1).forEach(m => { m.x = 8; m.z = 60; });
-      u.x = q.x; u.z = q.z; u.y = 0; u.slot = q; q.by = u.id; u.hp = 1e9; u.duck = duck; u.inCover = false; u.cv = null;
+      u.x = q.x; u.z = q.z; u.y = 0; u.slot = q; q.by = u.id; u.hp = 1e9; u.inCover = false; u.cv = null;
       let n = 0; const hp0 = u.hp;
       for (let k = 0; k < 120; k++) {
+        if (pin) U.__test.suppress(u, 1); else { u.sup = 0; u.pinned = false; }
         U.shots.length = 0; const h = u.hp;
         U.__test.fire('bullet', 1, q.x, 1.45, 12, q.x, 1.45, q.z, .045, null);
         for (let s = 0; s < 30 && U.shots.length; s++) U.__test.stepShots(1 / 60);
         if (u.hp < h) n++;
       }
       return n;
-    }, [site, grps, duck]));
+    }, [site, grps, pin]));
   }
-  t.ok(hits[0] >= 10 && hits[1] <= hits[0] * .25, `duckedIsHarderToHit: standing ${hits[0]} hits, ducked ${hits[1]}`);
+  t.ok(hits[0] >= 10 && hits[1] <= hits[0] * .25, `belowSillWhenPinned: standing ${hits[0]} hits, pinned ${hits[1]}`);
 
   // commitsAtDoor: blue, sent in, is 6 m in front of the door with red 5 m behind it in the open: blue goes in, never stopping to fight
   ({ site, grps } = await setup([['rifle', 0, 12, 30, null, true], ['rifle', 1, 85, 82, [[85, 83]]]]));
