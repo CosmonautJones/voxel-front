@@ -308,6 +308,13 @@ export function bindKeys() {
 
 // ───────────────────────── the battle bar, the feed, the result
 let lastFeed = 0;
+// the mission's objectives, top left: each line ticked when met (bonus lines starred, struck through once missed)
+let objHtml = '';
+export function showObjs(lines) {
+  const el = $('objs'); if (!lines) { el.hidden = true; objHtml = ''; return; }
+  const h = lines.map(l => `<div class="${l.bonus ? 'bonus' : ''}${l.done ? ' done' : ''}${l.failed && !l.done ? ' failed' : ''}">${l.bonus ? '★ ' : ''}${l.text}</div>`).join('');
+  if (h !== objHtml) { el.innerHTML = h; objHtml = h; } el.hidden = false;
+}
 export function drawBattle(time, speed, sk) {
   if (sk && ui.bsel) {   // the queue on the cards
     const b = ui.bsel;
