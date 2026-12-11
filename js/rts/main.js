@@ -12,6 +12,7 @@ import { groundSetup, buildMap, zoneMeshes, MAPS } from './map.js';
 import { navAll, navRows } from './nav.js';
 import { scanSites } from './sites.js';
 import { startPlans } from './routes.js';
+import { stepSmoke, clearSmoke, setWind } from './smoke.js';
 import { sites, siteAt } from './sites.js';
 import { canWalk } from './nav.js';
 import { drawRoutes } from './routedraw.js';
@@ -21,7 +22,7 @@ import { TS, initTilt, resizeTilt, renderFrame } from './post.js';
 import { units, combat, npcKill, placeSquad, canPlace, groupAt, clearUnits, resetStats, stepBattle, afterPhysics, stepDead, draw, setRings, alive, strength, armyCost, stats } from './units.js';
 import { ui, makeThumbs, initUI, refresh, bindBoard, bindKeys, stepGhost, drawBattle, showEnd, hideEnd, say, stepMsg, budgetLeft } from './ui.js';
 
-const G = { gidN: 0, phase: 'setup', map: 0, speed: 1, time: 0, endT: 0, blocks0: 0, slowT: 0, placements: [], battleMs: 0, battleN: 0, plansOn: false };   // battleMs/N: time spent in the battle step, read by the tests
+const G = { gidN: 0, battles: 0, phase: 'setup', map: 0, speed: 1, time: 0, endT: 0, blocks0: 0, slowT: 0, placements: [], battleMs: 0, battleN: 0, plansOn: false };   // battleMs/N: time spent in the battle step, read by the tests
 
 // ───────────────────────── hooks the engine calls upward
 Object.assign(hooks, {
@@ -47,7 +48,7 @@ function resetWorld() {
   W.sup.fill(0, 0, W.yUse * W.NXZ); W.yUse = 0; ihReset();
   if (W.NX !== GRID) setGrid(GRID);
   for (const L of LAYERS) { L.m.count = 0; if (L.stress) L.stress.fill(0); resizeLayer(L, 65536); }
-  resetDust(); tX0.fill(W.NX); tX1.fill(-1); tZ0.fill(W.NZ); tZ1.fill(-1); resetFx(); matter.reset(); fuelQ.length = 0; timers.length = 0;
+  resetDust(); clearSmoke(); tX0.fill(W.NX); tX1.fill(-1); tZ0.fill(W.NZ); tZ1.fill(-1); resetFx(); matter.reset(); fuelQ.length = 0; timers.length = 0;
   S.structDirty = false; S.solveWait = 0; S.peakLoad = 0; S.blast = null;
   buildMap(G.map);
   bakeAO();
@@ -82,7 +83,7 @@ function setPhase(p) {
 const actions = {
   phase: () => G.phase, map: () => G.map, speed: () => G.speed,
   setMap(i) {   // squads that fit stay; their routes and building orders were drawn for the old map
-    if (G.phase !== 'setup' || i === G.map) return; G.map = i; for (const p of G.placements) { p.route = []; p.occ = -1; untie(p); }
+    if (G.phase !== 'setup' || i === G.map) return; G.map = i; for (const p of G.placements) { p.route = []; p.smoke = []; p.occ = -1; untie(p); }
     resetWorld(); respawn(); syncPlacements(); refresh(); say(MAPS[i].name + ': ' + MAPS[i].blurb, 3); },
   place(type, team, x, z) { const grp = placeSquad(type, team, x, z); G.placements.push({ type, team, x, z, grp }); },
   removed() { syncPlacements(); },
@@ -126,14 +127,22 @@ const actions = {
     }
     return occ ? 'occupy' : ok ? 'ok' : 'refused';
   },
-  undoPoint(g) { const p = actions.placementOf(g); if (!p || !p.route || !p.route.length) return false; p.route.pop(); p.occ = -1; if (p.route.length <= (p.g0 || 0)) untie(p); return true; },
+  // a smoke grenade marked on waypoint i (infantry only; two a squad): 'on', 'off', 'none left' or 'refused'
+  toggleSmoke(g, i) {
+    const p = actions.placementOf(g); if (!p || TYPES[p.type].kind !== 'inf' || !p.route || !p.route[i]) return 'refused';
+    const m = p.smoke ||= [], k = m.indexOf(i);
+    if (k >= 0) { m.splice(k, 1); return 'off'; }
+    if (m.length >= 2) return 'none left';
+    m.push(i); m.sort((a, b) => a - b); return 'on';
+  },
+  undoPoint(g) { const p = actions.placementOf(g); if (!p || !p.route || !p.route.length) return false; p.route.pop(); if (p.smoke) p.smoke = p.smoke.filter(i => i < p.route.length); p.occ = -1; if (p.route.length <= (p.g0 || 0)) untie(p); return true; },
   togglePlans() { G.plansOn = !G.plansOn; say(G.plansOn ? 'Plans shown' : 'Plans hidden', 1); refresh(); },
   plansOn: () => G.plansOn,
   clearSide(t) { clearUnits(t); syncPlacements(); },
   autofill,
   fight() {
     if (G.phase !== 'setup' || !alive(0) || !alive(1)) { if (G.phase === 'setup') say('Both sides need an army: place units, or press Auto-fill for each side', 2.6); return; }
-    resetStats(); G.time = 0; G.endT = 0; ui.sel = null; startPlans(G.placements, units); setPhase('battle'); setSpeed(1);
+    resetStats(); G.time = 0; G.endT = 0; ui.sel = null; setWind(G.map * 7 + ++G.battles); startPlans(G.placements, units); setPhase('battle'); setSpeed(1);
     say('Battle!', 1.4); hotspot(MAP_M / 2, MAP_M / 2, 1);
   },
   setSpeed,
@@ -206,7 +215,7 @@ function tick(rdt) {
     const t0 = performance.now(); solve(); S.solveMs = performance.now() - t0; S.solveWait = Math.min(.45, S.solveMs * .003);
     S.structDirty = anyDirty(); if (!S.structDirty) S.blast = null;
   }
-  stepDust(dt); stepFx(dt); stepFires(dt);
+  stepDust(dt); stepFx(dt); stepFires(dt); stepSmoke(dt);
   navRows(G.phase === 'battle' ? 3 : 1);
   if (G.phase === 'battle') {
     const a0 = alive(0), a1 = alive(1);

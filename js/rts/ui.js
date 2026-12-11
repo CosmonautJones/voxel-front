@@ -149,6 +149,15 @@ export function bindBoard(el) {
 // sends infantry in (of a group, the nearest infantry squad; the rest wait outside)
 function routeClick(cx, cy) {
   const p = pickWorld(cx, cy) || groundPick(cx, cy); if (!p) return;
+  if (ui.group.length === 1) {   // on one of its own numbered rings: mark smoke there (or take the mark off)
+    const g0 = groundPick(cx, cy), route = A.placementOf(ui.sel)?.route || [];
+    const i = g0 ? route.findIndex(q => Math.hypot(q[0] - g0.x, q[1] - g0.z) < 1.2) : -1;
+    if (i >= 0) {
+      const r = A.toggleSmoke(ui.sel, i);
+      say(r === 'on' ? `Smoke grenade at point ${i + 1}` : r === 'off' ? 'Smoke mark taken off' : r === 'none left' ? 'No more smoke grenades: two a squad' : 'Only infantry carry smoke', 1.6);
+      refresh(); return;
+    }
+  }
   const r = ui.group.length > 1 ? A.addGroupPoint(ui.group, p.x, p.z, ui.form) : A.addPoint(ui.sel, p.x, p.z);
   if (r === 'occupy') { say(ui.group.length > 1 ? 'One squad takes that building; the rest wait outside' : 'They will take that building and hold it', 1.8); ui.group = []; }
   else if (r === 'refused') say("Can't send them there", 1.6);

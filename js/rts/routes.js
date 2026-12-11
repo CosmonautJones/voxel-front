@@ -6,6 +6,8 @@ import { fillField, flowDirF, cellOf, canWalk, doorOpen, nav } from './nav.js';
 import { NC, ZONES, ZZ } from './config.js';
 import { sites, siteAt, siteAlive, claimSlot, freeSlots, retireDoors } from './sites.js';
 import { seesFrom } from './units.js';
+import { addCloud } from './smoke.js';
+import { puff } from '../fx.js';
 
 export const plans = new Map();
 const cache = new Map();   // key cell*2 + doors -> { F, t, v }: flow fields toward waypoints, shared by every squad going there
@@ -25,7 +27,8 @@ export function startPlans(placements, units) {
     if (p.grp < 0 || !pts.length && occ < 0) continue;
     const men = units.filter(u => u.grp === p.grp && u.alive); if (!men.length) continue;
     const L = men[0];
-    const plan = { grp: p.grp, team: p.team, pts, occ, gid: p.gid ?? null, g0: p.g0 || 0, rank: p.rank || 0, wait: false, i: 0, mode: 'move', quiet: 0, stuck: 0, n0: men.length, leader: L, lx: L.x, lz: L.z, chk: 0 };
+    const plan = { grp: p.grp, team: p.team, pts, occ, gid: p.gid ?? null, g0: p.g0 || 0, rank: p.rank || 0, wait: false, i: 0, mode: 'move', quiet: 0, stuck: 0, n0: men.length, leader: L, lx: L.x, lz: L.z, chk: 0,
+      smoke: new Set(L.kind === 'inf' ? p.smoke || [] : []), nades: L.kind === 'inf' ? 2 : 0, nadeT: -1e9, alive: men.length };
     const s = sites[occ];
     if (occ >= 0 && (!s || L.kind !== 'inf' || s.holder[p.team] !== null)) {   // only infantry go in, and one squad of a side per building
       plan.occ = -1; if (s && !pts.length) pts.push(siteMid(s));
@@ -38,7 +41,25 @@ export function startPlans(placements, units) {
   }
 }
 
+// a smoke grenade from the leader: 8 m toward (x, z), or onto it if that is nearer; screen: up to 2 m off that line
+// toward the enemy, so a cloud on a leg that crosses his view sits between the leg and him
+function throwSmoke(plan, x, z, screen) {
+  const L = plan.leader; if (!L || plan.nades <= 0) return null;
+  const dx = x - L.x, dz = z - L.z, d = Math.hypot(dx, dz) || 1, k = Math.min(8, d) / d;
+  let cx = L.x + dx * k, cz = L.z + dz * k;
+  if (screen) {
+    const [tx, tz] = threatPoint(plan.team), ux = dx / d, uz = dz / d, ox = tx - cx, oz = tz - cz, a = ox * ux + oz * uz;
+    const px = ox - a * ux, pz = oz - a * uz, pl = Math.hypot(px, pz); if (pl > .01) { const m = Math.min(2, pl) / pl; cx += px * m; cz += pz * m; }
+  }
+  const c = addCloud(cx, cz); if (!c) return null;
+  plan.nades--; plan.nadeT = now; puff(L.x, L.y + 1.4, L.z, 3, .4, .5);
+  return c;
+}
 function advance(plan) {
+  plan.dash = false;   // a leg under smoke is run without stopping: to the next point
+  if (plan.smoke.has(plan.i)) {   // a marked point: smoke along the next leg, or at the last point toward the enemy
+    const nx = plan.pts[plan.i + 1]; if (nx) { if (throwSmoke(plan, nx[0], nx[1], true)) plan.dash = true; } else { const [tx, tz] = threatPoint(plan.team); throwSmoke(plan, tx, tz); }
+  }
   plan.i++; plan.stuck = 0; plan.lx = plan.leader.x; plan.lz = plan.leader.z;
   if (plan.i >= plan.last) { plan.mode = plan.occ >= 0 ? 'occupy' : 'hold'; plan.quiet = 0; }
 }
@@ -119,6 +140,11 @@ export function stepPlans(dt, units, t = 0) {
       if (e && e.alive && u.los) { sight = true; if (Math.hypot(e.x - u.x, e.z - u.z) < 12) close = true; }
     }
     plan.quiet = sight ? 0 : plan.quiet + dt;
+    // smoke when in trouble: a squad on its way with no smoke of its own planned, a man hit (or down) or pinned, and
+    // no one able to see who is doing it, throws a grenade toward the enemy; at most one every 15 s
+    const lost = alive < plan.alive; plan.alive = alive;
+    if ((plan.mode === 'move' || plan.mode === 'occupy' && !sites[plan.occ].cells.includes(cellOf(L.x, L.z))) && !plan.smoke.size && plan.nades > 0 && now - plan.nadeT >= 15 && !sight
+      && (lost || units.some(u => u.grp === plan.grp && u.alive && (u.pinned || u.dmgT > 2)))) { const [tx, tz] = threatPoint(plan.team); throwSmoke(plan, tx, tz); }
     plan.pinned = L.pinned || pinned * 2 >= alive;   // the leader, or half the squad, down under fire: the squad holds
     if (plan.mode === 'fight') { if (plan.quiet >= 3) { plan.mode = plan.i < plan.last ? 'move' : plan.occ >= 0 ? 'occupy' : 'hold'; plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; } continue; }
     if (plan.mode === 'hold') { if (plan.quiet >= 20) plan.mode = 'hunt'; continue; }
@@ -133,7 +159,7 @@ export function stepPlans(dt, units, t = 0) {
     // the march's rules, on the way in as well; but within 8 m of the door the squad is committed: it goes in
     const halved = !plan.halved && alive < plan.n0 / 2;
     const committed = plan.mode === 'occupy' && sites[plan.occ].doors.some(k => { const [x, z] = doorMid(k); return Math.hypot(x - L.x, z - L.z) < 8; });
-    if ((close || halved) && !committed) { if (halved) plan.halved = true; plan.mode = 'fight'; continue; }
+    if ((close || halved) && !committed && !plan.dash) { if (halved) plan.halved = true; plan.mode = 'fight'; continue; }
     if (plan.pinned) { plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; continue; }   // waiting for them to get up is not being stuck
     if (plan.mode === 'move') { const p = plan.pts[plan.i]; if (Math.hypot(p[0] - L.x, p[1] - L.z) < 2) { advance(plan); plan.wait = false; continue; } }
     if (plan.mode === 'move') {   // keeping pace with the group; waiting is not being stuck

@@ -35,6 +35,16 @@ function numberTex(n) {
   g.fillStyle = '#f4f1e8'; g.font = '700 38px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(n), 32, 34);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return (numTex[n] = t);
 }
+// a marked waypoint's number sits on a puff of smoke
+const puffTex = {};
+function smokeTex(n) {
+  if (puffTex[n]) return puffTex[n];
+  const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d');
+  g.fillStyle = 'rgba(226,226,220,.92)';
+  for (const [x, y, r] of [[22, 36, 15], [42, 36, 15], [32, 24, 16], [32, 40, 14], [14, 42, 9], [50, 42, 9]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
+  g.fillStyle = '#20252c'; g.font = '700 34px "Barlow Condensed", "Arial Narrow", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(String(n), 32, 36);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return (puffTex[n] = t);
+}
 const labels = [];
 function label(i) {
   if (!labels[i]) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, toneMapped: false })); s.scale.setScalar(1.15); s.renderOrder = 3; scene.add(s); labels[i] = s; }
@@ -75,7 +85,7 @@ export function drawRoutes(placements, sel, alpha) {
       if (nm < MAXM) {
         rings.setMatrixAt(nm, m4.compose(pos.set(x, groundAt(x, z) + .07, z), q.identity(), scl.set(1, 1, 1)));
         rings.setColorAt(nm, col); rings.geometry.attributes.ia.array[nm] = a;
-        const s = label(nm); s.visible = true; const t = numberTex(k); if (s.material.map !== t) { s.material.map = t; s.material.needsUpdate = true; } s.material.opacity = a; s.position.set(x, groundAt(x, z) + 1.3, z);
+        const s = label(nm); s.visible = true; const t = p.smoke && p.smoke.includes(k - 1) ? smokeTex(k) : numberTex(k); if (s.material.map !== t) { s.material.map = t; s.material.needsUpdate = true; } s.material.opacity = a; s.position.set(x, groundAt(x, z) + 1.3, z);
         nm++;
       }
     }

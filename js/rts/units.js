@@ -14,6 +14,7 @@ import { scorch, blood } from './map.js';
 import { findCover, claimCell, releaseCell, clearClaims, poseFor } from './cover.js';
 import { stepPlans, routeDir, clearPlans, planOf, walkable } from './routes.js';
 import { shake, hotspot, cam } from './camera.js';
+import { clouds, smokeBlocks } from './smoke.js';
 
 export const units = [];
 export const stats = { lost: [0, 0], value: [0, 0], shots: 0, kills: [0, 0], feed: [] };
@@ -124,6 +125,7 @@ const midH = u => u.kind === 'inf' ? (u.alive ? (u.pinned ? (u.slot ? .5 : .3) :
 function los(a, b) {
   const ox = a.x, oy = a.y + eyeH(a), oz = a.z, dx = b.x - ox, dy = b.y + midH(b) - oy, dz = b.z - oz, d = Math.hypot(dx, dy, dz);
   if (d < .5) return true;
+  if (clouds.length && smokeBlocks(ox, oy, oz, b.x, b.y + midH(b), b.z)) return false;   // a thick cloud between
   const t = raycast(ox + dx / d * .45, oy + dy / d * .45, oz + dz / d * .45, dx / d, dy / d, dz / d, d - .45, 1600, GLASS);   // you can see through a window
   return t < 0 || t > d - .45 - (b.T.r + .2);
 }
@@ -132,6 +134,7 @@ const PRIO = { rocket: -20, sniper: -15, rifle: -10 };   // a sniper's marks: th
 // could a man standing at (x, z) see e? (a window he might move to)
 export function seesFrom(x, z, e) {
   const oy = groundAt(x, z) + 1.45, dx = e.x - x, dy = e.y + midH(e) - oy, dz = e.z - z, d = Math.hypot(dx, dy, dz); if (d < .5) return true;
+  if (clouds.length && smokeBlocks(x, oy, z, e.x, e.y + midH(e), e.z)) return false;
   const t = raycast(x + dx / d * .45, oy + dy / d * .45, z + dz / d * .45, dx / d, dy / d, dz / d, d - .45, 1600, GLASS);
   return t < 0 || t > d - .45 - (e.T.r + .2);
 }
@@ -210,7 +213,7 @@ function nearMiss(s, x0, y0, z0, x1, y1, z1, tmax, struck) {
     if (px * px + py * py + pz * pz < 2.25 && !(s.near ||= new Set()).has(u.id)) { s.near.add(u.id); suppress(u, s.kind === 'snipe' ? .3 : .12); }
   }
 }
-function suppress(u, a) { if (u.kind !== 'inf' || !u.alive) return; u.sup = Math.min(1, u.sup + a); u.supT = 0; if (u.sup > .6) u.pinned = true; }
+function suppress(u, a) { if (u.kind !== 'inf' || !u.alive) return; u.sup = Math.min(1, u.sup + a); u.supT = 0; if (u.sup > .6 && !planOf(u)?.dash) u.pinned = true; }   // a squad dashing under its smoke keeps going
 
 function stepShots(dt) {
   for (let i = shots.length - 1; i >= 0; i--) {
