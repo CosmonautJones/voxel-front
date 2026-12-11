@@ -174,7 +174,7 @@ function campPanels(cs) {
   if (cs === 'camp') {
     const sel = A.campSel();
     h = MISSIONS.map((m, i) => { const open = missionOpen(i), st = camp.stars[i];
-      return `<button class="mis${open ? '' : ' locked'}${i === sel ? ' next' : ''}${camp.done[i] ? ' won' : ''}" data-mis="${i}" title="${open ? 'Click to pick · double-click to brief' : 'Locked'}"><small>${m.day}</small><b>${m.title}</b><span class="st">${open ? '★'.repeat(st) + '<s>' + '★'.repeat(3 - st) + '</s>' : '🔒'}</span></button>`; }).join('')
+      return `<button class="mis${open ? '' : ' locked'}${i === sel ? ' next' : ''}${camp.done[i] ? ' won' : ''}" data-mis="${i}" title="${open ? (camp.wonAt[i] != null ? `Best: ${st} star${st === 1 ? '' : 's'}, won on ${['Recruit', 'Regular', 'Veteran'][camp.wonAt[i]]} · ` : '') + 'click to pick · double-click to brief' : 'Locked'}"><small>${m.day}</small><b>${m.title}</b><span class="st">${open ? '★'.repeat(st) + '<s>' + '★'.repeat(3 - st) + '</s>' : '🔒'}</span></button>`; }).join('')
       + '|' + camp.company.map(q => { const T = TYPES[q.type], lack = T.squad - q.men;
         return `<div class="sq"><img src="${thumbs['0' + q.type] || ''}" alt=""><b>${q.name}${chev(q.rank)}</b><small>${RANKS[q.rank]} · ${q.men}/${T.squad} ${T.squad > 1 ? 'men' : 'crew'}</small>${lack > 0 ? `<button data-top="${q.id}" class="${camp.req < lack * TOP_UP ? 'poor' : ''}">Top up ${lack * TOP_UP}</button>` : ''}</div>`; }).join('')
       + (camp.company.length ? '' : '<div class="tip">Nobody left: buy a squad, and the next mission brings recruits</div>')

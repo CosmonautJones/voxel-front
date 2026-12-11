@@ -58,7 +58,8 @@ export const MISSIONS = [
     text: ['The last of them are dug in around their headquarters in the old town.', 'Whatever we have left goes in. Bring it down, and the week is ours.'] },
 ];
 
-const fresh = () => ({ v: 1, diff: 1, stars: Array(8).fill(0), done: Array(8).fill(false), company: [], req: 400, nextId: 1, counts: {} });
+// wonAt: the difficulty each mission's best stars were won at (null: not won)
+const fresh = () => ({ v: 1, diff: 1, stars: Array(8).fill(0), done: Array(8).fill(false), wonAt: Array(8).fill(null), company: [], req: 400, nextId: 1, counts: {} });
 export const camp = fresh();
 
 const ord = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
@@ -81,11 +82,11 @@ export function loadCamp() {
   let s = null; try { s = JSON.parse(localStorage.getItem(SAVE_KEY)); } catch (e) { s = null; }
   const num = (v, d) => Number.isFinite(v) ? v : d, arr8 = (a, f) => Array.isArray(a) && a.length === 8 ? a.map(f) : null;
   if (!s || typeof s !== 'object' || s.v !== 1 || !Array.isArray(s.company)) { const d = camp.diff; Object.assign(camp, fresh(), { diff: d }); startCompany(); return false; }
-  const stars = arr8(s.stars, v => Math.max(0, Math.min(3, num(v, 0) | 0))), done = arr8(s.done, v => !!v);
+  const stars = arr8(s.stars, v => Math.max(0, Math.min(3, num(v, 0) | 0))), done = arr8(s.done, v => !!v), wonAt = arr8(s.wonAt, v => [0, 1, 2].includes(v) ? v : null);
   const company = s.company.filter(q => q && TYPES[q.type] && typeof q.name === 'string' && Number.isFinite(q.id))
     .map(q => ({ id: q.id, type: q.type, name: q.name, men: Math.max(0, Math.min(TYPES[q.type].squad, num(q.men, TYPES[q.type].squad) | 0)), rank: rankOf(Math.max(0, num(q.xp, 0))), xp: Math.max(0, num(q.xp, 0)) }));
   Object.assign(camp, fresh(), {
-    diff: [0, 1, 2].includes(s.diff) ? s.diff : 1, stars: stars || Array(8).fill(0), done: done || Array(8).fill(false), company,
+    diff: [0, 1, 2].includes(s.diff) ? s.diff : 1, stars: stars || Array(8).fill(0), done: done || Array(8).fill(false), wonAt: wonAt || Array(8).fill(null), company,
     req: Math.max(0, num(s.req, 400)), nextId: Math.max(num(s.nextId, 1), ...company.map(q => q.id + 1), 1),
     counts: s.counts && typeof s.counts === 'object' ? Object.fromEntries(Object.entries(s.counts).filter(([k, v]) => TYPES[k] && Number.isFinite(v))) : {},
   });
@@ -122,6 +123,7 @@ export function commitVictory(i, result) {
   }
   for (const r of result.recruits || []) if (r.men > 0) camp.company.push(newSquad(r.type, r.men, r.xp || 0));
   const first = !camp.done[i], earned = REQ_STAR * result.stars + REQ_KILL * (result.kills || 0);
+  if (result.stars > camp.stars[i] || camp.wonAt[i] == null) camp.wonAt[i] = camp.diff;
   camp.req += earned; camp.stars[i] = Math.max(camp.stars[i], result.stars); camp.done[i] = true; saveCamp();
   return { stars: result.stars, req: earned, promotions, fallen, unlocked: first ? MISSIONS[i].unlocks : [] };
 }

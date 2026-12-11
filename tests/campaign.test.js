@@ -51,6 +51,11 @@ module.exports = async (page, t) => {
     // topUp: 60 a man back to full strength
     C.resetCamp(); C.camp.company[0].men = 4; const tu = C.topUp(C.camp.company[0].id);
     out.top = { tu, men: C.camp.company[0].men, req: C.camp.req, full: C.topUp(C.camp.company[0].id) };
+    // wonAt: the difficulty each mission's best stars were won at, kept in the save and shown on the Campaign screen
+    C.resetCamp(); C.camp.diff = 2; C.commitVictory(0, { stars: 2, kills: 0, squads: [], recruits: [] }); C.camp.diff = 0;
+    C.commitVictory(0, { stars: 1, kills: 0, squads: [], recruits: [] });   // fewer stars on Recruit: the record stays
+    C.loadCamp(); out.wonAt = { at: C.camp.wonAt?.[0], none: C.camp.wonAt?.[1] };
+    RTS.actions.campaign(); out.wonAt.tip = document.querySelector('#missions .mis[data-mis="0"]')?.title;
     C.resetCamp();
     return out;
   });
@@ -70,5 +75,6 @@ module.exports = async (page, t) => {
     r.win.d.fallen.join() === '2nd Rifles' && r.win.d.promotions.some(p => p.name === '1st Rifles' && p.from === 'Private' && p.to === 'Corporal') &&
     r.win.recruit && r.win.recruit.men === 2 && r.win.recruit.name === '1st Rockets' && r.keepBest === 2 && r.restored,
     `commitVictory: ${JSON.stringify(r.win)}; best stars ${r.keepBest}; restored ${r.restored}`);
+  t.ok(r.wonAt.at === 2 && r.wonAt.none === null && /Veteran/.test(r.wonAt.tip || ''), `wonAt: ${JSON.stringify(r.wonAt)}`);
   t.ok(r.top.tu === 'ok' && r.top.men === 6 && r.top.req === 280 && r.top.full === 'full', `topUp: ${JSON.stringify(r.top)}`);
 };

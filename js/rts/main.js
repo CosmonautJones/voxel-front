@@ -594,7 +594,7 @@ function frame(now) {
   if (G.phase === 'battle') follow();
   const war = G.phase === 'battle', bs = war && ui.bsel && !ui.bsel.dead ? ui.bsel : null, picked = war && (ui.group.length || bs) && !G.plansOn;   // in battle the selected squads' orders show
   const rally = bs ? (() => { const [x, z, nx, nz] = doorSpot(bs); return [{ team: bs.team, x, z, grp: -99, route: [bs.rally || [x + nx * 6, z + nz * 6]] }]; })() : [];   // a selected building: the way to its rally point
-  drawRoutes((picked ? G.placements.filter(p => ui.group.includes(p.grp)) : G.cp ? G.placements.filter(p => p.team === 0) : G.placements).concat(rally),   // the campaign: red's plans are the enemy's bs ? [-99] : ui.group,
+  drawRoutes((picked ? G.placements.filter(p => ui.group.includes(p.grp)) : G.cp ? G.placements.filter(p => p.team === 0) : G.placements).concat(rally), bs ? [-99] : ui.group,   // the campaign: red's plans are the enemy's
     G.phase === 'setup' ? 1 : picked ? .9 : G.plansOn ? .6 : war ? Math.max(0, 1 - G.time / 2) : 0,
     (G.phase === 'setup' || war) && ui.group.length ? ui.aim : null, G.phase === 'setup' || war ? ui.draft : null, G.phase !== 'setup');   // routes fade out as the battle starts
   uploadLayers();
