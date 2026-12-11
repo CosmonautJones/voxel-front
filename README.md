@@ -2,7 +2,7 @@
 
 A tilt-shift real-time strategy game on a destructible voxel engine: a battle simulator, a skirmish against a red commander with supply, bases and production, and a campaign, The Long Week, fought by one company that carries its veterans from mission to mission.
 
-**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.7.0: the battle simulator (rounds 1–5), the skirmish (round 6) and the campaign (round 7) (round 6).
+**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.7.1: the battle simulator (rounds 1–5), the skirmish (round 6) and the campaign (round 7) (round 6).
 
 ![Voxel Front on the Farmland map](shots/voxel-front.jpg)
 
