@@ -25,7 +25,8 @@ import { units, combat, npcKill, placeSquad, canPlace, groupAt, removeGroupAt, c
 import { ui, makeThumbs, initUI, refresh, bindBoard, bindKeys, stepGhost, drawBattle, showEnd, hideEnd, say, stepMsg, budgetLeft } from './ui.js';
 import { lastSpots } from './spots.js';
 import { stepCut } from './cutaway.js';
-import { SK, findHQs, startSkirmish, stepSkirmish, skirmishWinner } from './skirmish.js';
+import { SK, findHQs, startSkirmish, stepSkirmish, skirmishWinner, placePoints } from './skirmish.js';
+import { drawFlags } from './flags.js';
 import { hqSpot, buildHQ } from './bases.js';
 
 const G = { gidN: 0, battles: 0, phase: 'setup', map: 0, speed: 1, time: 0, endT: 0, blocks0: 0, slowT: 0, placements: [], battleMs: 0, battleN: 0, plansOn: false, cut: false, mode: 'battle' };   // mode: 'battle' (the simulator) or 'skirmish'   // cut: the cutaway (V) is on   // battleMs/N: time spent in the battle step, read by the tests
@@ -60,7 +61,7 @@ function resetWorld() {
   SK.hqBox = [null, null]; if (G.mode === 'skirmish') for (let t = 0; t < 2; t++) { const at = hqSpot(t); SK.hqBox[t] = at && buildHQ(t, at[0], at[1]); }
   bakeAO();
   for (const L of LAYERS) resizeLayer(L, L.m.count + (L.m.count >> 2) + 8192);
-  solveAll(); navAll(); scanSites(); findHQs();
+  solveAll(); navAll(); scanSites(); findHQs(); if (G.mode === 'skirmish') placePoints(); else SK.points = [];
   G.blocks0 = LS.m.count + LG.m.count;
   const sc = sun.shadow.camera, ext = 52; placeSun(); sc.left = sc.bottom = -ext; sc.right = sc.top = ext; sc.far = 260; sc.updateProjectionMatrix();
   S.shadowDirty = true;
@@ -301,7 +302,7 @@ function tick(rdt) {
   let sp = G.phase === 'battle' ? G.speed : 1;
   if (G.slowT > 0) { G.slowT -= rdt; sp *= .3; }
   const dt = rdt * sp;
-  if (G.phase === 'battle' && dt > 0) { const t0 = performance.now(); stepBattle(dt); if (G.mode === 'skirmish') stepSkirmish(dt); G.battleMs += performance.now() - t0; G.battleN++; G.time += dt; }
+  if (G.phase === 'battle' && dt > 0) { const t0 = performance.now(); stepBattle(dt); if (G.mode === 'skirmish') stepSkirmish(dt, units); G.battleMs += performance.now() - t0; G.battleN++; G.time += dt; }
   runTimers(dt);
   acc += dt; let steps = 0; const maxS = Math.ceil(4 * Math.max(1, sp));
   while (acc >= STEP && steps < maxS) { stepChunks(STEP); stepParticles(STEP); acc -= STEP; steps++; }
@@ -331,7 +332,7 @@ function frame(now) {
   tick(rdt);
   stepCam(rdt * (G.slowT > 0 ? .6 : 1), rdt);
   stepGhost(); draw(); stepMsg(rdt);
-  stepCut(G.cut);
+  stepCut(G.cut); drawFlags(SK.points, now / 1000);
   drawRoutes(G.placements, ui.group, G.phase === 'setup' ? 1 : G.plansOn ? .6 : G.phase === 'battle' ? Math.max(0, 1 - G.time / 2) : 0, G.phase === 'setup' && ui.group.length ? ui.aim : null, G.phase === 'setup' ? ui.draft : null, G.phase !== 'setup');   // routes fade out as the battle starts
   uploadLayers();
   const moving = G.phase === 'battle' || chunks.length > 0 || getPc() > 0;
