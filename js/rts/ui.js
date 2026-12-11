@@ -11,6 +11,7 @@ import { TS } from './post.js';
 import { COND } from './conditions.js';
 import { boxSelect, simplify } from './select.js';
 import { units, ghost, canPlace, removeGroupAt, armyCost, stats, alive, strength } from './units.js';
+import { SK, income, START } from './skirmish.js';
 
 const $ = id => document.getElementById(id);
 // team: the side Auto-fill and Clear act on; group: the selected squads (one, from a click, or several, from a dragged
@@ -53,6 +54,8 @@ export function makeThumbs() {
 // ───────────────────────── panel
 export function initUI(actions) {
   A = actions;
+  $('modes').innerHTML = ['Battle', 'Skirmish'].map((m, i) => `<button data-mode="${i}">${m}</button>`).join('');
+  $('modes').onclick = e => { const b = e.target.closest('button'); if (b) A.setMode(+b.dataset.mode); };
   $('maps').innerHTML = MAPS.map((m, i) => `<button data-map="${i}" title="${m.blurb}">${m.name}</button>`).join('');
   $('budgets').innerHTML = BUDGETS.map((b, i) => `<button data-bud="${i}">${b.n}</button>`).join('');
   $('cards').innerHTML = ORDER.map((k, i) => `<button class="card${ORDER.length % 2 && i === ORDER.length - 1 ? ' wide' : ''}" data-tool="${k}"><img alt=""><span class="nm">${TYPES[k].name}</span><span class="ct">${TYPES[k].cost}</span><span class="bl">${TYPES[k].blurb}</span><kbd>${i + 1}</kbd></button>`).join('');
@@ -82,13 +85,15 @@ export function budgetLeft(t) { return BUDGETS[ui.budget].v - armyCost(t); }
 
 export function refresh() {
   const ph = A.phase();
-  document.body.dataset.phase = ph;
+  document.body.dataset.phase = ph; const sk = A.mode() === 'skirmish'; document.body.dataset.mode = A.mode();
+  document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', +b.dataset.mode === (sk ? 1 : 0)));
   document.querySelectorAll('#maps button').forEach(b => b.classList.toggle('on', +b.dataset.map === A.map()));
   document.querySelectorAll('#conds button').forEach(b => b.classList.toggle('on', +b.dataset.cond === A.cond()));
   document.querySelectorAll('#budgets button').forEach(b => b.classList.toggle('on', +b.dataset.bud === ui.budget));
   cards();
   $('sides').innerHTML = TEAMS.map((T, t) => {
     const B = BUDGETS[ui.budget].v, c = armyCost(t), n = units.filter(u => u.team === t).length;
+    if (sk) return `<button data-team="${t}" class="side ${t ? 'red' : 'blue'} ${ui.team === t ? 'on' : ''}"><b>${T.name}</b><span>${n} unit${n === 1 ? '' : 's'}</span><i><s style="width:0"></s></i><em>HQ · ${START} supply to start</em></button>`;
     return `<button data-team="${t}" class="side ${t ? 'red' : 'blue'} ${ui.team === t ? 'on' : ''}"><b>${T.name}</b><span>${n} unit${n === 1 ? '' : 's'}</span><i><s style="width:${B > 1e8 ? 0 : Math.min(100, c / B * 100)}%"></s></i><em>${c.toLocaleString()}${B > 1e8 ? '' : ' / ' + B.toLocaleString()}</em></button>`;
   }).join('');
   document.body.classList.toggle('red', ui.team === 1);
@@ -96,8 +101,8 @@ export function refresh() {
   document.body.toggleAttribute('data-sel', ui.group.length > 0);
   $('plans').classList.toggle('on', A.plansOn());
   $('dir').classList.toggle('on', cam.director);
-  $('fight').disabled = !(alive(0) && alive(1));
-  $('fightHint').textContent = alive(0) && alive(1) ? 'Both armies are ready' : !alive(0) && !alive(1) ? 'Place both armies, or press Auto-fill for each side' : `${TEAMS[alive(0) ? 1 : 0].name} has no army yet`;
+  $('fight').disabled = !(alive(0) && alive(1)); $('fight').textContent = sk ? 'START' : 'FIGHT';
+  $('fightHint').textContent = sk ? 'Each side starts with an HQ, two rifle squads and engineers' : alive(0) && alive(1) ? 'Both armies are ready' : !alive(0) && !alive(1) ? 'Place both armies, or press Auto-fill for each side' : `${TEAMS[alive(0) ? 1 : 0].name} has no army yet`;
 }
 
 function cards() {   // the unit cards, in the colours of the side the next drop would go to
@@ -206,6 +211,7 @@ function pickWorld(cx, cy) {
 function pickTool(k) { ui.tool = k; ui.sel = null; refresh(); }
 
 function tryPlace(x, z) {   // the zone the unit is dropped in decides its side
+  if (A.mode() === 'skirmish') { say('In a skirmish, units are bought from your buildings once it starts'); return; }
   const T = TYPES[ui.tool], t = sideAt(x), [a, b] = ZONES[t];
   if (x < a || x > b || z < ZZ[0] || z > ZZ[1]) { say(`Drop units in the blue zone (west) or the red zone (east)`); return; }
   if (T.cost > budgetLeft(t)) { say(`Not enough left in ${TEAMS[t].name}'s budget`); return; }
@@ -213,7 +219,7 @@ function tryPlace(x, z) {   // the zone the unit is dropped in decides its side
   A.place(ui.tool, t, x, z); ui.team = t; refresh();
 }
 export function stepGhost() {
-  if (A.phase() !== 'setup' || !ui.hover || !ui.tool || ui.group.length) { ghost(null); return; }
+  if (A.phase() !== 'setup' || A.mode() === 'skirmish' || !ui.hover || !ui.tool || ui.group.length) { ghost(null); return; }
   const [x, z] = ui.hover, t = sideAt(x); ghost(ui.tool, t, x, z, canPlace(ui.tool, t, x, z) && TYPES[ui.tool].cost <= budgetLeft(t));
 }
 
@@ -241,7 +247,8 @@ export function bindKeys() {
 
 // ───────────────────────── the battle bar, the feed, the result
 let lastFeed = 0;
-export function drawBattle(time, speed) {
+export function drawBattle(time, speed, sk) {
+  if (sk) for (let t = 0; t < 2; t++) $('sup' + t).innerHTML = `${Math.floor(SK.supply[t]).toLocaleString()}<small>+${income(t)}/s</small>`;
   const s0 = strength(0), s1 = strength(1), tot = s0 + s1 || 1;
   $('sb0').style.width = (s0 / tot * 100) + '%'; $('sb1').style.width = (s1 / tot * 100) + '%';
   $('n0').textContent = alive(0); $('n1').textContent = alive(1);
