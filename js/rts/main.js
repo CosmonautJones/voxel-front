@@ -27,7 +27,8 @@ import { lastSpots } from './spots.js';
 import { stepCut } from './cutaway.js';
 import { SK, findHQs, startSkirmish, stepSkirmish, skirmishWinner, placePoints } from './skirmish.js';
 import { drawFlags } from './flags.js';
-import { hqSpot, buildHQ } from './bases.js';
+import { hqSpot, buildHQ, KINDS, buildings, resetBuildings, registerHQ, canBuild, startBuilding, stepBuildings, unlocked } from './bases.js';
+import { drawFootprint, drawRising } from './footprint.js';
 
 const G = { gidN: 0, battles: 0, phase: 'setup', map: 0, speed: 1, time: 0, endT: 0, blocks0: 0, slowT: 0, placements: [], battleMs: 0, battleN: 0, plansOn: false, cut: false, mode: 'battle' };   // mode: 'battle' (the simulator) or 'skirmish'   // cut: the cutaway (V) is on   // battleMs/N: time spent in the battle step, read by the tests
 
@@ -61,7 +62,7 @@ function resetWorld() {
   SK.hqBox = [null, null]; if (G.mode === 'skirmish') for (let t = 0; t < 2; t++) { const at = hqSpot(t); SK.hqBox[t] = at && buildHQ(t, at[0], at[1]); }
   bakeAO();
   for (const L of LAYERS) resizeLayer(L, L.m.count + (L.m.count >> 2) + 8192);
-  solveAll(); navAll(); scanSites(); findHQs(); if (G.mode === 'skirmish') placePoints(); else SK.points = [];
+  solveAll(); navAll(); scanSites(); findHQs(); resetBuildings(); if (G.mode === 'skirmish') { placePoints(); for (let t = 0; t < 2; t++) registerHQ(t, SK.hqBox[t], SK.hq[t]); } else SK.points = [];
   G.blocks0 = LS.m.count + LG.m.count;
   const sc = sun.shadow.camera, ext = 52; placeSun(); sc.left = sc.bottom = -ext; sc.right = sc.top = ext; sc.far = 260; sc.updateProjectionMatrix();
   S.shadowDirty = true;
@@ -231,6 +232,25 @@ const actions = {
     for (const p of ps) reorder(p, units);
     return r;
   },
+  // a skirmish building by an engineer squad of the player's: paid now, put up as the engineers work at it. The engineers
+  // are sent to its nearer side. 'ok', or why not ('supply', 'zone', 'road', 'building', 'blocked', 'refused')
+  build(g, kind, x, z) {
+    const p = actions.placementOf(g);
+    if (G.phase !== 'battle' || G.mode !== 'skirmish' || !p || p.type !== 'engineer' || !actions.commandable(g)) return 'refused';
+    const L = units.find(u => u.grp === g && u.alive); if (!L) return 'refused';
+    const ok = canBuild(p.team, kind, x, z); if (ok !== true) return ok;
+    const b = startBuilding(p.team, kind, x, z, g);
+    // where they work from: the point 1.5 m out from the side nearest them
+    const cl = (v, a, c) => Math.min(c, Math.max(a, v));
+    let wx = cl(L.x, b.x0 - 1.5, b.x1 + 1.5), wz = cl(L.z, b.z0 - 1.5, b.z1 + 1.5);
+    if (wx > b.x0 - 1.5 && wx < b.x1 + 1.5 && wz > b.z0 - 1.5 && wz < b.z1 + 1.5) {   // standing on it: out by the nearest side
+      const e = [[wx - b.x0, b.x0 - 1.5, wz], [b.x1 - wx, b.x1 + 1.5, wz], [wz - b.z0, wx, b.z0 - 1.5], [b.z1 - wz, wx, b.z1 + 1.5]].sort((a, c) => a[0] - c[0])[0]; wx = e[1]; wz = e[2];
+    }
+    if (!busy(g)) { const q = snap(wx, wz); fresh(p); if (q) p.route = [q]; reorder(p, units); }   // a plain move: never a breach on a wall nearby
+    return 'ok';
+  },
+  unlocked: t => unlocked(t),
+  buildingKinds: () => KINDS,
   // whether the player can give this squad orders: any squad in setup, and in battle any squad except the enemy's in a skirmish
   commandable(g) { const p = actions.placementOf(g); return !!p && (G.phase === 'setup' || G.mode !== 'skirmish' || p.team === 0); },
   toggleCut() { G.cut = !G.cut; say(G.cut ? 'Cutaway on' : 'Cutaway off', 1.2); },
@@ -334,7 +354,7 @@ function tick(rdt) {
   let sp = G.phase === 'battle' ? G.speed : 1;
   if (G.slowT > 0) { G.slowT -= rdt; sp *= .3; }
   const dt = rdt * sp;
-  if (G.phase === 'battle' && dt > 0) { const t0 = performance.now(); stepBattle(dt); if (G.mode === 'skirmish') stepSkirmish(dt, units); G.battleMs += performance.now() - t0; G.battleN++; G.time += dt; }
+  if (G.phase === 'battle' && dt > 0) { const t0 = performance.now(); stepBattle(dt); if (G.mode === 'skirmish') { stepSkirmish(dt, units); stepBuildings(dt, units); } G.battleMs += performance.now() - t0; G.battleN++; G.time += dt; }
   runTimers(dt);
   acc += dt; let steps = 0; const maxS = Math.ceil(4 * Math.max(1, sp));
   while (acc >= STEP && steps < maxS) { stepChunks(STEP); stepParticles(STEP); acc -= STEP; steps++; }
@@ -371,7 +391,8 @@ function frame(now) {
   tick(rdt);
   stepCam(rdt * (G.slowT > 0 ? .6 : 1), rdt);
   stepGhost(); draw(); stepMsg(rdt);
-  stepCut(G.cut); drawFlags(SK.points, now / 1000);
+  stepCut(G.cut); drawFlags(SK.points, now / 1000); drawRising(buildings, now / 1000);
+  const fp = G.phase === 'battle' && ui.build && ui.hover; drawFootprint(fp ? ui.build : null, fp && ui.hover[0], fp && ui.hover[1], fp && canBuild(0, ui.build, ui.hover[0], ui.hover[1]) === true);
   if (G.phase === 'battle') follow();
   const war = G.phase === 'battle', picked = war && ui.group.length && !G.plansOn;   // in battle the selected squads' orders show
   drawRoutes(picked ? G.placements.filter(p => ui.group.includes(p.grp)) : G.placements, ui.group,

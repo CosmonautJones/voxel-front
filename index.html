@@ -103,6 +103,10 @@
   body[data-phase=setup] #bar, body[data-phase=setup] #feed{display:none}
   body[data-mode=skirmish] #deployBox, body[data-mode=skirmish] #budgetBox, body[data-mode=skirmish] #sideRow, body[data-mode=skirmish] #sbar{display:none}
   .sktip, body[data-mode=skirmish] .tip:not(.sktip){display:none} body[data-mode=skirmish] .sktip{display:block}
+  #buildbar{bottom:18px;left:50%;transform:translateX(-50%);padding:8px 12px 10px} #buildbar h2{margin:0 0 6px} #buildbar h2 small{opacity:.55;font-weight:500;margin-left:6px}
+  #bkinds{display:flex;gap:8px} #bkinds button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:118px;padding:7px 11px;border-radius:10px;background:rgba(0,0,0,.22);border:1px solid transparent;color:var(--chalk);text-align:left}
+  #bkinds button:hover{background:rgba(244,241,232,.1)} #bkinds button.on{border-color:var(--blue);background:rgba(90,150,255,.18)} #bkinds button.poor{opacity:.45}
+  #bkinds b{font-size:15px} #bkinds small{font-size:12px;color:var(--mute)} #bkinds em{font-size:11.5px;font-style:normal;color:var(--mute);opacity:.85}
   #sups{display:none;gap:18px;font-size:15px;font-weight:700} body[data-mode=skirmish] #sups{display:flex} #sup0{color:var(--blue)} #sup1{color:var(--red)} #sups small{font-weight:500;opacity:.7;margin-left:4px}
   @media (max-width:760px){
     #army{top:auto;bottom:96px;left:8px;right:8px;width:auto;max-height:42vh;padding:10px;gap:10px}
@@ -134,6 +138,7 @@
   <div id="speed"><button data-s="0">❚❚</button><button data-s=".5">½×</button><button data-s="1">1×</button><button data-s="2">2×</button><button data-s="4">4×</button></div>
 </div>
 <div id="feed"></div>
+<div id="buildbar" class="panel" hidden><h2>Build <small>B</small></h2><div id="bkinds"></div></div>
 
 <div id="view" class="panel">
   <label>Miniature <input id="tilt" type="range" min="0" max="1.5" step=".05" value=".75"></label>
@@ -161,7 +166,7 @@
 
 <div id="boot"><div><b>VOXEL FRONT</b><span>Setting out the table</span></div></div>
 
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","./js/audio.js":"./js/audio.js?v=10","./js/buildings.js":"./js/buildings.js?v=10","./js/constants.js":"./js/constants.js?v=10","./js/fx.js":"./js/fx.js?v=10","./js/matter.js":"./js/matter.js?v=10","./js/physics.js":"./js/physics.js?v=10","./js/render.js":"./js/render.js?v=21","./js/state.js":"./js/state.js?v=10","./js/world.js":"./js/world.js?v=10","./js/rts/config.js":"./js/rts/config.js?v=6","./js/rts/models.js":"./js/rts/models.js?v=6","./js/rts/nav.js":"./js/rts/nav.js?v=6","./js/rts/map.js":"./js/rts/map.js?v=6","./js/rts/post.js":"./js/rts/post.js?v=6","./js/rts/camera.js":"./js/rts/camera.js?v=6","./js/rts/units.js":"./js/rts/units.js?v=6","./js/rts/ui.js":"./js/rts/ui.js?v=6","./js/rts/cover.js":"./js/rts/cover.js?v=6","./js/rts/sites.js":"./js/rts/sites.js?v=6","./js/rts/routes.js":"./js/rts/routes.js?v=6","./js/rts/routedraw.js":"./js/rts/routedraw.js?v=6","./js/rts/terrain.js":"./js/rts/terrain.js?v=6","./js/rts/select.js":"./js/rts/select.js?v=6","./js/rts/smoke.js":"./js/rts/smoke.js?v=6","./js/rts/conditions.js":"./js/rts/conditions.js?v=6","./js/rts/breach.js":"./js/rts/breach.js?v=6","./js/rts/spots.js":"./js/rts/spots.js?v=6","./js/rts/cutaway.js":"./js/rts/cutaway.js?v=6","./js/rts/skirmish.js":"./js/rts/skirmish.js?v=6","./js/rts/bases.js":"./js/rts/bases.js?v=6","./js/rts/flags.js":"./js/rts/flags.js?v=6"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","./js/audio.js":"./js/audio.js?v=10","./js/buildings.js":"./js/buildings.js?v=10","./js/constants.js":"./js/constants.js?v=10","./js/fx.js":"./js/fx.js?v=10","./js/matter.js":"./js/matter.js?v=10","./js/physics.js":"./js/physics.js?v=10","./js/render.js":"./js/render.js?v=21","./js/state.js":"./js/state.js?v=10","./js/world.js":"./js/world.js?v=10","./js/rts/config.js":"./js/rts/config.js?v=6","./js/rts/models.js":"./js/rts/models.js?v=6","./js/rts/nav.js":"./js/rts/nav.js?v=6","./js/rts/map.js":"./js/rts/map.js?v=6","./js/rts/post.js":"./js/rts/post.js?v=6","./js/rts/camera.js":"./js/rts/camera.js?v=6","./js/rts/units.js":"./js/rts/units.js?v=6","./js/rts/ui.js":"./js/rts/ui.js?v=6","./js/rts/cover.js":"./js/rts/cover.js?v=6","./js/rts/sites.js":"./js/rts/sites.js?v=6","./js/rts/routes.js":"./js/rts/routes.js?v=6","./js/rts/routedraw.js":"./js/rts/routedraw.js?v=6","./js/rts/terrain.js":"./js/rts/terrain.js?v=6","./js/rts/select.js":"./js/rts/select.js?v=6","./js/rts/smoke.js":"./js/rts/smoke.js?v=6","./js/rts/conditions.js":"./js/rts/conditions.js?v=6","./js/rts/breach.js":"./js/rts/breach.js?v=6","./js/rts/spots.js":"./js/rts/spots.js?v=6","./js/rts/cutaway.js":"./js/rts/cutaway.js?v=6","./js/rts/skirmish.js":"./js/rts/skirmish.js?v=6","./js/rts/bases.js":"./js/rts/bases.js?v=6","./js/rts/flags.js":"./js/rts/flags.js?v=6","./js/rts/footprint.js":"./js/rts/footprint.js?v=6"}}</script>
 <!-- Every module address carries a version tag. The engine's tags match index.html; the battle simulator's (js/rts/) move together when any of its files change. -->
 <script type="module" src="./js/rts/main.js?v=6"></script>
 </body>
