@@ -29,13 +29,13 @@ module.exports = async (page, t) => {
   const drop = await page.evaluate(() => { const n = RTS.units.length; RTS.place('tank', 0, 14, 20); return RTS.units.length - n; });
   t.ok(drop === 0, `hqStands: dropping a unit by hand in a skirmish is refused (${drop} added)`);
 
-  // supplyTicks: both start with 600 and their HQ gives 4 a second
+  // supplyTicks: both start with 600 and their HQ gives 4 a second (red's commander spends as it goes: what it earned)
   const s = await page.evaluate(async () => {
     const K = await import('./js/rts/skirmish.js'); RTS.actions.fight();
     const s0 = [...K.SK.supply], inc = [K.income(0), K.income(1)]; RTS.tick(1 / 30, 300);
-    return { s0, s1: [...K.SK.supply], inc, phase: RTS.G.phase };
+    return { s0, s1: [...K.SK.supply], earned: [...K.SK.earned], inc, phase: RTS.G.phase };
   });
-  t.ok(s.phase === 'battle' && s.s0.join() === '600,600' && s.inc.join() === '4,4' && s.s1.every(v => Math.abs(v - 640) <= 1), `supplyTicks: ${JSON.stringify(s)}`);
+  t.ok(s.phase === 'battle' && s.s0.join() === '600,600' && s.inc.join() === '4,4' && Math.abs(s.s1[0] - 640) <= 1 && s.earned.every(v => Math.abs(v - 40) <= 1), `supplyTicks: ${JSON.stringify(s)}`);
 
   // noTimeLimit: past five minutes a skirmish goes on
   const nl = await page.evaluate(() => { RTS.G.time = 301; RTS.tick(1 / 30, 30); return { endT: RTS.G.endT, phase: RTS.G.phase }; });

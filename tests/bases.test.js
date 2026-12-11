@@ -72,8 +72,9 @@ module.exports = async (page, t) => {
     const [x0, z0, x1, z1] = K.SK.hqBox[1].map(v => v * .2), cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     for (let n = 0; n < 45 && K.hqAlive(1); n++) { U.blast(cx + (n % 3 - 1) * 1.8, [.5, 1.5, 2.5, 3.5, 2][n / 9 | 0], cz + ((n / 3 | 0) % 3 - 1) * 1.8, WPN.arty, 1, null, null); RTS.tick(1 / 30, 6); }
     let k = 0; while (RTS.G.phase === 'battle' && k++ < 40) RTS.tick(1 / 30, 15);
-    return { alive: K.hqAlive(1), phase: RTS.G.phase, win: RTS.G.win };
+    return { alive: K.hqAlive(1), phase: RTS.G.phase, win: RTS.G.win, end: document.getElementById('endS').textContent.replace(/\s+/g, ' ') };
   });
   t.ok(!h.alive && h.phase === 'over' && h.win === 0, `hqDeathEnds: ${JSON.stringify(h)}`);
+  t.ok(/Units built\s*\d+\s*·\s*\d+/.test(h.end) && /Supply earned\s*[\d,]+\s*·\s*[\d,]+/.test(h.end), `endCard: the skirmish's end card counts units built and supply earned: ${h.end}`);
   await page.evaluate(() => { RTS.actions.edit(); RTS.actions.setMode(0); });
 };
