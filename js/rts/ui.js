@@ -8,6 +8,7 @@ import { soldierGeo, legGeo, makeTank, makeGun, SS } from './models.js';
 import { MAPS } from './map.js';
 import { cam, groundPick } from './camera.js';
 import { TS } from './post.js';
+import { COND } from './conditions.js';
 import { boxSelect } from './select.js';
 import { units, ghost, canPlace, removeGroupAt, armyCost, stats, alive, strength } from './units.js';
 
@@ -55,6 +56,8 @@ export function initUI(actions) {
   $('budgets').innerHTML = BUDGETS.map((b, i) => `<button data-bud="${i}">${b.n}</button>`).join('');
   $('cards').innerHTML = ORDER.map((k, i) => `<button class="card${ORDER.length % 2 && i === ORDER.length - 1 ? ' wide' : ''}" data-tool="${k}"><img alt=""><span class="nm">${TYPES[k].name}</span><span class="ct">${TYPES[k].cost}</span><span class="bl">${TYPES[k].blurb}</span><kbd>${i + 1}</kbd></button>`).join('');
   $('maps').onclick = e => { const b = e.target.closest('button'); if (b) A.setMap(+b.dataset.map); };
+  $('conds').innerHTML = COND.map((c, i) => `<button data-cond="${i}">${c}</button>`).join('');
+  $('conds').onclick = e => { const b = e.target.closest('button'); if (b) A.setCond(+b.dataset.cond); };
   $('budgets').onclick = e => { const b = e.target.closest('button'); if (b) { ui.budget = +b.dataset.bud; refresh(); } };
   $('cards').onclick = e => { const b = e.target.closest('button'); if (b) pickTool(b.dataset.tool); };
   $('undo').onclick = () => { undo(); refresh(); };
@@ -80,6 +83,7 @@ export function refresh() {
   const ph = A.phase();
   document.body.dataset.phase = ph;
   document.querySelectorAll('#maps button').forEach(b => b.classList.toggle('on', +b.dataset.map === A.map()));
+  document.querySelectorAll('#conds button').forEach(b => b.classList.toggle('on', +b.dataset.cond === A.cond()));
   document.querySelectorAll('#budgets button').forEach(b => b.classList.toggle('on', +b.dataset.bud === ui.budget));
   cards();
   $('sides').innerHTML = TEAMS.map((T, t) => {
@@ -149,8 +153,20 @@ export function bindBoard(el) {
 // sends infantry in (of a group, the nearest infantry squad; the rest wait outside)
 function routeClick(cx, cy) {
   const p = pickWorld(cx, cy) || groundPick(cx, cy); if (!p) return;
+  if (ui.group.length === 1) {   // on one of its own numbered rings: mark smoke there (or take the mark off)
+    const g0 = groundPick(cx, cy), route = A.placementOf(ui.sel)?.route || [];
+    const i = g0 ? route.findIndex(q => Math.hypot(q[0] - g0.x, q[1] - g0.z) < 1.2) : -1;
+    if (i >= 0) {
+      const r = A.toggleSmoke(ui.sel, i);
+      say(r === 'on' ? `Smoke grenade at point ${i + 1}` : r === 'off' ? 'Smoke mark taken off' : r === 'none left' ? 'No more smoke grenades: two a squad' : 'Only infantry carry smoke', 1.6);
+      refresh(); return;
+    }
+  }
   const r = ui.group.length > 1 ? A.addGroupPoint(ui.group, p.x, p.z, ui.form) : A.addPoint(ui.sel, p.x, p.z);
   if (r === 'occupy') { say(ui.group.length > 1 ? 'One squad takes that building; the rest wait outside' : 'They will take that building and hold it', 1.8); ui.group = []; }
+  else if (r === 'assault') { say('Engineers blow a way in; one squad goes through it, the rest wait outside', 2.2); ui.group = []; }
+  else if (r === 'breach') say(ui.group.length > 1 ? 'Engineers will blow a doorway there; the rest wait outside' : 'They will blow a doorway there', 1.8);
+  else if (r === 'taken') say('One breach per engineer squad', 1.6);
   else if (r === 'refused') say("Can't send them there", 1.6);
   refresh();
 }

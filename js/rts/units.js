@@ -6,17 +6,20 @@ import { scene, camera } from '../render.js';
 import { W, idx, addVox, delVox, raycast, damageSphere, solidW } from '../world.js';
 import { fx, burst, puff, emit, fires, VOXM } from '../fx.js';
 import { boom, tone, sample } from '../audio.js';
-import { TEAMS, TYPES, WPN, ZONES, ZZ, GRID } from './config.js';
+import { TEAMS, TYPES, WPN, ZONES, ZZ, GRID, NC } from './config.js';
+import { sites, siteAt } from './sites.js';
 import { soldierGeo, legGeo, headlessGeo, gibParts, makeTank, makeGun, SS } from './models.js';
-import { flowDir, groundAt, canWalk, navAround, buildField, coverToward, rough, cellOf } from './nav.js';
+import { flowDir, groundAt, canWalk, navAround, buildField, coverToward, rough, cellOf, door } from './nav.js';
 import { dig } from './terrain.js';
 import { scorch, blood } from './map.js';
 import { findCover, claimCell, releaseCell, clearClaims, poseFor } from './cover.js';
-import { stepPlans, routeDir, clearPlans, planOf, walkable } from './routes.js';
+import { stepPlans, routeDir, clearPlans, planOf, walkable, threatPoint, leaveDir } from './routes.js';
 import { shake, hotspot, cam } from './camera.js';
+import { clouds, smokeBlocks } from './smoke.js';
+import { sightOf, night, shotUnseen } from './conditions.js';
 
 export const units = [];
-export const stats = { lost: [0, 0], value: [0, 0], shots: 0, kills: [0, 0], feed: [] };
+export const stats = { lost: [0, 0], value: [0, 0], shots: 0, kills: [0, 0], feed: [], seenT: -1 };   // seenT: battle time anyone last had an enemy in sight
 let clock = 0, nextId = 1, nextGrp = 1;
 const tmp = { x: 0, z: 0, d: 0 };
 
@@ -24,7 +27,7 @@ const tmp = { x: 0, z: 0, d: 0 };
 const MAXI = 700;
 const bodyIM = {}, legIM = [];
 for (let t = 0; t < 2; t++) {
-  for (const k of ['rifle', 'rocket', 'sniper']) for (const h of ['', 'h']) { const m = new THREE.InstancedMesh(h ? headlessGeo(t, k) : soldierGeo(t, k), VOXM, h ? MAXI / 2 : MAXI); m.count = 0; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); bodyIM[t + k + h] = m; }
+  for (const k of ['rifle', 'rocket', 'sniper', 'engineer']) for (const h of ['', 'h']) { const m = new THREE.InstancedMesh(h ? headlessGeo(t, k) : soldierGeo(t, k), VOXM, h ? MAXI / 2 : MAXI); m.count = 0; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); bodyIM[t + k + h] = m; }
   const l = new THREE.InstancedMesh(legGeo(t), VOXM, MAXI * 2); l.count = 0; l.castShadow = true; l.frustumCulled = false; scene.add(l); legIM.push(l);
 }
 // rings under every unit, so the sides read at a glance from high up; health bars over the hurt
@@ -57,7 +60,7 @@ export function npcKill(i, tx, tz, pw) { const u = infList[i]; if (u && u.alive)
 export function formation(type, team, x, z) {
   const T = TYPES[type], f = TEAMS[team].face, out = [];
   if (type === 'rifle') for (let i = 0; i < 6; i++) out.push([x + ((i / 3) | 0) * 1.5 * f - .75 * f, z + (i % 3 - 1) * 1.6]);
-  else if (type === 'rocket') for (let i = 0; i < 3; i++) out.push([x, z + (i - 1) * 1.8]);
+  else if (type === 'rocket' || type === 'engineer') for (let i = 0; i < 3; i++) out.push([x, z + (i - 1) * 1.8]);
   else if (type === 'sniper') for (let i = 0; i < 2; i++) out.push([x, z + (i - .5) * 2]);
   else out.push([x, z]);
   return out.slice(0, T.squad);
@@ -87,7 +90,7 @@ function spawn(type, team, x, z, grp) {
   const T = TYPES[type], h = TEAMS[team].face > 0 ? Math.PI / 2 : -Math.PI / 2;
   const u = { id: nextId++, grp, team, type, T, kind: T.kind, x, z, y: groundAt(x, z), h, aim: h, pitch: 0, hp: T.hp, alive: true, deadT: 0,
     tgt: null, los: false, think: Math.random() * .4, cd: .5 + Math.random() * T.rof, walkT: Math.random() * 6, moving: 0, spotT: -99, recoil: 0,
-    vx: 0, vz: 0, fall: 0, fx: 0, fy: 0, fz: 0, spin: 0, stuck: 0, mgCd: 0, mgN: 0, burst: 0, hold: 0, model: null, V: null, dmgT: 0 };
+    vx: 0, vz: 0, fall: 0, fx: 0, fy: 0, fz: 0, spin: 0, stuck: 0, mgCd: 0, mgN: 0, burst: 0, hold: 0, model: null, V: null, dmgT: 0, sup: 0, supT: 9, pinned: false, flashT: -9, blindF: false };
   if (u.kind === 'tank') { u.model = makeTank(team); scene.add(u.model.g); u.V = { g: u.model.g, hp: 20, hitT: 0, parked: true, u }; vehicles.push(u.V); }
   if (u.kind === 'gun') { u.model = makeGun(team); scene.add(u.model.g); u.V = { g: u.model.g, hp: 20, hitT: 0, parked: false, u }; vehicles.push(u.V); }
   units.push(u); syncModel(u); return u;
@@ -110,34 +113,40 @@ function dropUnit(i) {
   units.splice(i, 1);
 }
 export function clearUnits(team) { clearPlans(); for (let i = units.length - 1; i >= 0; i--) if (team == null || units[i].team === team) { releaseCell(units[i]); dropUnit(i); } if (team == null) clearClaims(); for (let i = gibs.length - 1; i >= 0; i--) if (team == null || gibs[i].team === team) gibs.splice(i, 1); if (team == null) { shots.length = 0; stats.feed.length = 0; } }
-export function resetStats() { stats.lost = [0, 0]; stats.value = [0, 0]; stats.shots = 0; stats.kills = [0, 0]; stats.feed.length = 0; clock = 0; }
+export function resetStats() { stats.lost = [0, 0]; stats.value = [0, 0]; stats.shots = 0; stats.kills = [0, 0]; stats.feed.length = 0; stats.seenT = -1; clock = 0; }
 export const alive = t => units.reduce((n, u) => n + (u.alive && u.team === t ? 1 : 0), 0);
 export const strength = t => units.reduce((n, u) => n + (u.alive && u.team === t ? u.T.cost / u.T.squad * (u.hp / u.T.hp) : 0), 0);
 export function armyCost(t) { const g = new Set(); let c = 0; for (const u of units) if (u.team === t && !g.has(u.grp)) { g.add(u.grp); c += u.T.cost; } return c; }
 
 // ───────────────────────── sight
-const eyeH = u => u.kind === 'inf' ? (u.inCover ? u.cv.eye : 1.45) : u.kind === 'tank' ? 1.6 : 1.1;
+const eyeH = u => u.kind === 'inf' ? (u.pinned ? (u.slot ? .7 : .35) : u.inCover ? u.cv.eye : 1.45) : u.kind === 'tank' ? 1.6 : 1.1;
 const pit = u => u.inCover && u.y < -.3;   // down in a crater
-const midH = u => u.kind === 'inf' ? (u.alive ? (u.inCover ? (u.duck && pit(u) ? .3 : u.cv.aim) : u.slot ? (u.duck ? .5 : 1) : .95) : .2) : u.kind === 'tank' ? 1.0 : .7;
+const low = u => pit(u) && !u.rise;   // down in a crater and not up to fire
+// where a man shows: pinned, flat on the ground (at a window, crouched below the sill); in a crater, low unless he is up to fire
+const midH = u => u.kind === 'inf' ? (u.alive ? (u.pinned ? (u.slot ? .5 : .3) : u.inCover ? (low(u) ? .3 : u.cv.aim) : u.slot ? 1 : .95) : .2) : u.kind === 'tank' ? 1.0 : .7;
 function los(a, b) {
   const ox = a.x, oy = a.y + eyeH(a), oz = a.z, dx = b.x - ox, dy = b.y + midH(b) - oy, dz = b.z - oz, d = Math.hypot(dx, dy, dz);
   if (d < .5) return true;
+  if (clouds.length && smokeBlocks(ox, oy, oz, b.x, b.y + midH(b), b.z)) return false;   // a thick cloud between
   const t = raycast(ox + dx / d * .45, oy + dy / d * .45, oz + dz / d * .45, dx / d, dy / d, dz / d, d - .45, 1600, GLASS);   // you can see through a window
   return t < 0 || t > d - .45 - (b.T.r + .2);
 }
 
-const PRIO = { rocket: -20, sniper: -15, rifle: -10 };   // a sniper's marks: the men who can hurt most first
+const PRIO = { rocket: -20, engineer: -18, sniper: -15, rifle: -10 };   // a sniper's marks: the men who can hurt most first
 // could a man standing at (x, z) see e? (a window he might move to)
 export function seesFrom(x, z, e) {
   const oy = groundAt(x, z) + 1.45, dx = e.x - x, dy = e.y + midH(e) - oy, dz = e.z - z, d = Math.hypot(dx, dy, dz); if (d < .5) return true;
+  if (clouds.length && smokeBlocks(x, oy, z, e.x, e.y + midH(e), e.z)) return false;
   const t = raycast(x + dx / d * .45, oy + dy / d * .45, z + dz / d * .45, dx / d, dy / d, dz / d, d - .45, 1600, GLASS);
   return t < 0 || t > d - .45 - (e.T.r + .2);
 }
 function acquire(u) {
-  const T = u.T; let best = null, bd = 1e9, blind = null, bbd = 1e9;
+  const T = u.T; let best = null, bd = 1e9, blind = null, bbd = 1e9, flash = null, fd = 1e9;
+  u.blindF = false;
+  if (u.slot && u.pinned) { u.tgt = null; u.los = false; return; }   // down below the sill
   const cand = [];
   for (const e of units) {
-    if (!e.alive || e.team === u.team) continue;
+    if (!e.alive || e.team === u.team || e.slot && e.pinned) continue;
     const d = Math.hypot(e.x - u.x, e.z - u.z);
     if (u.kind === 'gun') {   // the howitzer fires on whatever anyone on its side has seen lately
       if (d < T.min || d > T.range || clock - e.spotT > 5) continue;
@@ -146,7 +155,10 @@ function acquire(u) {
       continue;
     }
     if (u.slot && Math.abs(wrap(Math.atan2(e.x - u.x, e.z - u.z) - Math.atan2(u.slot.dx, u.slot.dz))) > 1.4) continue;   // at a window he sees only out of it
-    if (d > T.sight) continue;
+    if (d > sightOf(u, e)) {   // out of sight; at night a man who has just fired gives himself away to blind fire
+      if (d <= T.range && d < fd && clock - e.flashT < 1 && night()) { flash = e; fd = d; }
+      continue;
+    }
     if (u.type === 'sniper') { if (e.kind !== 'tank') cand.push([d + (PRIO[e.type] ?? 0), e, d]); continue; }   // a sniper picks his mark, and leaves tanks alone
     cand.push([d - (u.type === 'rocket' && e.kind !== 'inf' ? 10 : 0), e, d]);
   }
@@ -157,8 +169,9 @@ function acquire(u) {
     if (los(u, e)) { e.spotT = clock; best = e; break; }
     if (!blind && cand[i][2] <= T.range && clock - e.spotT < 3) { blind = e; bbd = cand[i][2]; }
   }
-  if (best) { u.tgt = best; u.los = true; }
+  if (best) { u.tgt = best; u.los = true; stats.seenT = clock; }
   else if (blind && u.kind !== 'inf' || blind && u.type === 'rocket' && bbd < T.range * .8) { u.tgt = blind; u.los = false; }   // a tank, or a rocket man, will fire into the wall a seen enemy is behind
+  else if (flash) { u.tgt = flash; u.los = false; u.blindF = true; }   // at the flash, never a sighting
   else { u.tgt = null; u.los = false; }
 }
 
@@ -178,6 +191,7 @@ function fire(kind, team, ox, oy, oz, tx, ty, tz, spread, src) {
     const l = Math.hypot(ux, uy, uz); vx = ux / l * w.speed; vy = uy / l * w.speed; vz = uz / l * w.speed;
   }
   shots.push({ kind, team, x: ox, y: oy, z: oz, vx, vy, vz, t: 0, src, w });
+  if (src) src.flashT = clock;   // the muzzle flash
   stats.shots++;
 }
 
@@ -186,7 +200,7 @@ function unitHit(s, x0, y0, z0, x1, y1, z1) {   // the first unit the segment pa
   let bt = 2, bu = null;
   for (const u of units) {
     if (!u.alive || u.team === s.team) continue;   // nothing hits its own side directly: the blast still can
-    const ih = u.kind !== 'inf' ? .9 : u.duck && pit(u) ? .3 : u.inCover && u.cv.crouch ? (u.cv.eye + .2) / 2 : u.slot && u.duck ? .5 : .9;   // a kneeling man is a smaller mark
+    const ih = u.kind !== 'inf' ? .9 : u.pinned ? (u.slot ? .5 : .3) : low(u) ? .3 : u.inCover && u.cv.crouch ? (u.cv.eye + .2) / 2 : .9;   // a kneeling man is a smaller mark, a man flat on the ground smaller still
     const r = u.kind === 'inf' ? .36 : u.T.r * .85, cy = u.y + ih, hy = u.kind === 'inf' ? ih : 1;
     const ex = u.x - x0, ez = u.z - z0; if (ex * ex + ez * ez > L2 + 16) continue;
     let t = (ex * sx + (cy - y0) * sy + ez * sz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
@@ -195,6 +209,19 @@ function unitHit(s, x0, y0, z0, x1, y1, z1) {   // the first unit the segment pa
   }
   return bu ? [bt, bu] : null;
 }
+
+// a round that passes within 1.5 m of a man without hitting him: he feels it (once a round)
+function nearMiss(s, x0, y0, z0, x1, y1, z1, tmax, struck) {
+  const sx = (x1 - x0) * tmax, sy = (y1 - y0) * tmax, sz = (z1 - z0) * tmax, L2 = sx * sx + sy * sy + sz * sz || 1e-6;
+  for (const u of units) {
+    if (!u.alive || u.kind !== 'inf' || u.team === s.team || u === struck) continue;
+    const ex = u.x - x0, ez = u.z - z0; if (ex * ex + ez * ez > L2 + 9) continue;
+    let t = (ex * sx + (u.y + .8 - y0) * sy + ez * sz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const px = x0 + sx * t - u.x, py = y0 + sy * t - u.y - .8, pz = z0 + sz * t - u.z;
+    if (px * px + py * py + pz * pz < 2.25 && !(s.near ||= new Set()).has(u.id)) { s.near.add(u.id); suppress(u, s.kind === 'snipe' ? .3 : .12); unseenFire(u, s.src); }
+  }
+}
+function suppress(u, a) { if (u.kind !== 'inf' || !u.alive) return; u.sup = Math.min(1, u.sup + a); u.supT = 0; if (u.sup > .6 && !planOf(u)?.dash) u.pinned = true; }   // a squad dashing under its smoke keeps going
 
 function stepShots(dt) {
   for (let i = shots.length - 1; i >= 0; i--) {
@@ -209,6 +236,7 @@ function stepShots(dt) {
     if (s.kind === 'arty' && s.vy < 0 && !s.whistle) { s.whistle = 1; tone('sine', 1500, 380, Math.min(2.5, -y0 / s.vy * 1.2 + .3), .05, { x: s.x, y: 0, z: s.z }, .01); }
     let hit = null;
     if (uh && uh[0] <= tvn) hit = [uh[0], uh[1]]; else if (tv >= 0) hit = [tvn, null];
+    if (w.splash === 0 && s.t > .02) nearMiss(s, x0, y0, z0, x1, y1, z1, hit ? hit[0] : 1, hit && hit[1]);
     if (hit) {
       const t = hit[0], hx = x0 + (x1 - x0) * t, hy = y0 + (y1 - y0) * t, hz = z0 + (z1 - z0) * t;
       impact(s, hx, Math.max(0, hy), hz, hit[1]); shots.splice(i, 1); continue;
@@ -260,6 +288,7 @@ export function blast(x, y, z, w, team, src, direct) {
   for (const u of units) {
     if (!u.alive && u.kind === 'inf') continue;
     const dx = u.x - x, dy = u.y + midH(u) - y, dz = u.z - z, d = Math.hypot(dx, dy * .7, dz), R = w.splash + (u.kind === 'inf' ? 0 : u.T.r * .5);
+    if (u.kind === 'inf' && u.alive && d < w.splash * 2) suppress(u, .6 - .3 * d / (w.splash * 2));   // a close blast puts a man down
     if (d >= R && u !== direct) continue;
     const f = u === direct ? 1 : Math.pow(1 - d / R, 1.2), ff = u.team === team ? .6 : 1;
     const l = d || 1, kick = 4 + 9 * f;
@@ -267,14 +296,21 @@ export function blast(x, y, z, w, team, src, direct) {
   }
 }
 
+// fire from a man none of the victim's squad has in sight: at night the squad sends up a flare toward the enemy
+function unseenFire(u, src) {
+  if (!src || !night() || u.kind !== 'inf') return;
+  for (const m of units) if (m.grp === u.grp && m.alive && m.tgt === src && m.los) return;
+  const [tx, tz] = threatPoint(u.team), L = units.find(m => m.grp === u.grp && m.alive) || u;
+  shotUnseen(u.grp, L, tx, tz);
+}
 function hurt(u, dmg, kx, ky, kz, src, why = 'fire', sev = 0) {
   if (!u.alive || dmg <= 0) return;
-  u.hp -= dmg; u.dmgT = 3;
+  u.hp -= dmg; u.dmgT = 3; unseenFire(u, src);
   if (src && src.alive && !u.tgt) { u.tgt = src; u.think = .4; }
   if (u.hp <= 0) { if (src) stats.kills[src.team]++; kill(u, kx, ky, kz, why, sev); }
 }
 
-const FNAME = { rifle: 'rifleman', rocket: 'rocket trooper', tank: 'tank', arty: 'howitzer', sniper: 'sniper' };
+const FNAME = { rifle: 'rifleman', rocket: 'rocket trooper', tank: 'tank', arty: 'howitzer', sniper: 'sniper', engineer: 'engineer' };
 function kill(u, kx, ky, kz, why, sev = 0) {
   if (!u.alive) return;
   u.alive = false; u.hp = 0; u.deadT = 0; u.tgt = null; releaseCell(u); u.cv = null; u.inCover = false;
@@ -352,8 +388,13 @@ export function stepBattle(dt) {
   clock += dt;
   stepPlans(dt, units, clock);
   if ((fieldT -= dt) <= 0) {   // re-plan each side's routes in turn
-    fieldT = .35; const t = fieldSide, src = [];
-    for (const e of units) if (e.alive && e.team !== t) src.push(e.x, e.z);
+    fieldT = .35; const t = fieldSide, src = [], held = new Set();
+    for (const e of units) if (e.alive && e.team !== t) {
+      src.push(e.x, e.z);
+      const i = siteAt(e.x, e.z), s = sites[i]; if (!s || s.dead || held.has(i)) continue;
+      held.add(i);   // a man in a building is reached at its doors: from just outside them, never in the doorway
+      for (const k of s.doors) for (const n of [k - 1, k + 1, k - NC, k + NC]) if (!door[n] && !s.cells.includes(n) && canWalk(n % NC + .5, (n / NC | 0) + .5)) src.push(n % NC + .5, (n / NC | 0) + .5);
+    }
     buildField(t, src); fieldSide ^= 1;
   }
   screen[0] = screen[1] = 0; for (const u of units) if (u.alive && u.kind !== 'gun') screen[u.team]++;
@@ -366,7 +407,7 @@ export function stepBattle(dt) {
 // cover: when he is fighting, or being shot at, a man goes to ground behind the nearest cover that faces his enemy.
 // Not while his squad is pushing along its route. He keeps it while the enemy is that way, for a while after he loses sight.
 function thinkCover(u) {
-  const e = u.tgt, pm = planOf(u)?.mode, pushing = pm === 'move' || pm === 'occupy';
+  const e = u.tgt, pm = planOf(u)?.mode, pushing = pm === 'move' || pm === 'occupy' || pm === 'breach';
   if (pushing || u.slot) { if (u.cv) { releaseCell(u); u.cv = null; u.inCover = false; } return; }
   if (u.cv) {   // he holds it while the enemy he took it against is alive and near, even when the hedge hides him for a moment
     const f = e || (u.cvFoe && u.cvFoe.alive && Math.hypot(u.cvFoe.x - u.x, u.cvFoe.z - u.z) < u.T.range + 5 ? u.cvFoe : null);
@@ -379,20 +420,20 @@ function thinkCover(u) {
   const c = findCover(u, e.x, e.z); if (!c) return;
   claimCell(u, c.x, c.z); u.cv = { ...c, ...poseFor(c.top) }; u.cvFoe = e;
 }
-export const __test = { move: (u, dt, e) => moveUnit(u, dt, e), los: (a, b) => los(a, b), fire: (...a) => fire(...a), stepShots: dt => stepShots(dt), midH: u => midH(u), kill: u => kill(u, 0, 1, 0) };
+export const __test = { clock: () => clock, suppress: (u, a) => suppress(u, a), move: (u, dt, e) => moveUnit(u, dt, e), los: (a, b) => los(a, b), fire: (...a) => fire(...a), stepShots: dt => stepShots(dt), midH: u => midH(u), kill: u => kill(u, 0, 1, 0) };
 
 function rifleShot(u, e, d, spread) {
   const T = u.T;
   u.cd = T.rof * (.75 + Math.random() * .5);
   const ox = u.x + Math.sin(u.h) * .55, oz = u.z + Math.cos(u.h) * .55, oy = u.y + 1.02;
-  fire('bullet', u.team, ox, oy, oz, e.x, e.y + midH(e), e.z, (.028 + d * .0006) * spread, u);
+  fire('bullet', u.team, ox, oy, oz, e.x, e.y + midH(e), e.z, (.028 + d * .0006) * spread * (u.pinned ? 2 : 1), u);
   fx(ox, oy, oz, 0, .2, 0, .35, .05, 1, 0);
   sample('rifle', .3, { x: ox, y: oy, z: oz }, .02, 1.05 + Math.random() * .2, 30);
 }
 function sniperShot(u, e, d) {
   u.cd = u.T.rof * (.85 + Math.random() * .3);
   const ox = u.x + Math.sin(u.h) * .75, oz = u.z + Math.cos(u.h) * .75, oy = u.y + 1.02;
-  fire('snipe', u.team, ox, oy, oz, e.x, e.y + midH(e), e.z, .004 + d * .00005, u);
+  fire('snipe', u.team, ox, oy, oz, e.x, e.y + midH(e), e.z, (.004 + d * .00005) * (u.pinned ? 2 : 1) * (u.blindF ? 3 : 1), u);
   fx(ox, oy, oz, 0, .2, 0, .5, .08, 1, 0);
   sample('rifle', .55, { x: ox, y: oy, z: oz }, .012, .72 + Math.random() * .08, 60);   // a heavier crack, heard further off
 }
@@ -408,7 +449,11 @@ function rocketShot(u, e) {
 
 function stepUnit(u, dt) {
   const T = u.T;
-  u.cd -= dt; u.recoil = Math.max(0, u.recoil - dt * 3); if (u.dmgT > 0) u.dmgT -= dt;
+  u.cd -= u.pinned ? dt * .5 : dt; u.recoil = Math.max(0, u.recoil - dt * 3); if (u.dmgT > 0) u.dmgT -= dt;   // a pinned man reloads slowly
+  if (u.kind === 'inf') {   // the meter drains once the fire has stopped for 1.5 s
+    if ((u.supT += dt) > 1.5 && u.sup > 0) u.sup = Math.max(0, u.sup - .25 * dt);
+    if (u.pinned && u.sup < .3) u.pinned = false;
+  }
   if ((u.think -= dt) <= 0 || (u.tgt && !u.tgt.alive)) { u.think = .3 + Math.random() * .25; acquire(u); if (u.kind === 'inf') thinkCover(u); }
   const e = u.tgt;
   const dx = e ? e.x - u.x : 0, dz = e ? e.z - u.z : 0, d = Math.hypot(dx, dz);
@@ -416,20 +461,19 @@ function stepUnit(u, dt) {
   let move = true;
   if (u.kind === 'inf') {
     if (u.cv) { u.inCover = Math.hypot(u.cv.x - u.x, u.cv.z - u.z) < .35; move = !u.inCover; }
-    const pm = planOf(u)?.mode, push = (pm === 'move' || pm === 'occupy') && !u.slot, shoot = (!u.cv || u.inCover) && inRange && (u.los || u.type === 'rocket');
+    const pm = planOf(u)?.mode, push = (pm === 'move' || pm === 'occupy' || pm === 'breach') && !u.slot && !u.pinned, shoot = (!u.cv || u.inCover) && inRange && (u.los || u.blindF || u.type === 'rocket') && !(u.slot && u.pinned) && !u.planting, spr = u.blindF ? 3 : 1;
     const bear = Math.atan2(dx, dz);
     if (push && u.type === 'rifle') {   // on the march: he fires as he walks, less steadily
-      if (shoot && u.los && u.cd <= 0 && Math.abs(wrap(bear - u.h)) < 1.6) rifleShot(u, e, d, 2.2);
+      if (shoot && (u.los || u.blindF) && u.cd <= 0 && Math.abs(wrap(bear - u.h)) < 1.6) rifleShot(u, e, d, 2.2 * spr);
     } else if (push) {   // a rocket man, or a sniper, stops for a moment to fire, then goes on
-      if (u.halt > 0) { u.halt -= dt; move = false; turnTo(u, bear, 9, dt); if (shoot && u.cd <= 0 && Math.abs(wrap(bear - u.h)) < .25) shotAt(u, e, d, 1); }
-      else if (shoot && u.los && u.cd <= 0) { u.halt = .4; move = false; }
+      if (u.halt > 0) { u.halt -= dt; move = false; turnTo(u, bear, 9, dt); if (shoot && u.cd <= 0 && Math.abs(wrap(bear - u.h)) < .25) shotAt(u, e, d, spr); }
+      else if (shoot && (u.los || u.blindF) && u.cd <= 0) { u.halt = .4; move = false; }
     }
-    // at a window he is up while he has a mark and is about to fire, and for half of every 1.2 s to look; the rest of the time below the sill
-    if (u.slot || pit(u)) u.duck = !(shoot && u.cd < .6) && (clock + u.id * .37) % 1.2 >= .5;   // the same, lying in a crater
+    u.rise = pit(u) && shoot && u.cd < .6;   // lying in a crater, he comes up to fire
     if (push) {} else if (u.slot && !shoot) { move = false; turnTo(u, Math.atan2(u.slot.dx, u.slot.dz), 4, dt); }   // at his window, watching out of it
     else if (shoot) {
       move = false; turnTo(u, bear, 9, dt);
-      if (u.cd <= 0 && Math.abs(wrap(bear - u.h)) < .25) shotAt(u, e, d, 1);
+      if (u.cd <= 0 && Math.abs(wrap(bear - u.h)) < .25) shotAt(u, e, d, spr);
     }
   } else if (u.kind === 'tank') {
     const want = e ? Math.atan2(dx, dz) : u.h;
@@ -469,6 +513,7 @@ function stepUnit(u, dt) {
     } else if (u.pitch > .05) u.pitch -= dt * .3;
     if (move && screen[u.team] && planOf(u)?.mode !== 'move') { flowDir(u.team, u.x, u.z, tmp); if (tmp.d < T.range * .55 && !(e && d < T.min)) move = false; }   // guns stay back behind a screen of troops; alone, they go looking
   }
+  if (u.pinned && !(u.cv && !u.inCover && Math.hypot(u.cv.x - u.x, u.cv.z - u.z) < 6)) move = false;   // pinned: he goes nowhere, but crawls to cover close by
   if (move) moveUnit(u, dt, e); else u.moving = Math.max(0, u.moving - dt * 4);
   if (u.kind === 'inf') u.walkT += dt * u.moving * T.speed * 2.2;
   // tanks run down enemy infantry in their way
@@ -505,6 +550,7 @@ function moveUnit(u, dt, e) {
   if (u.cv && !u.inCover) { const l = Math.hypot(u.cv.x - u.x, u.cv.z - u.z) || 1; tmp.x = (u.cv.x - u.x) / l; tmp.z = (u.cv.z - u.z) / l; if (l < .25) { u.x = u.cv.x; u.z = u.cv.z; } }   // to his cover, straight
   else if (routeDir(u, tmp)) { if (!tmp.x && !tmp.z) { u.moving = Math.max(0, u.moving - dt * 4); return; } }   // on his squad's route, or waiting for it
   else if (u.type === 'sniper' && perchDir(u, dt, tmp)) { if (!tmp.x && !tmp.z) { u.moving = Math.max(0, u.moving - dt * 4); return; } }   // to his perch, or on it
+  else if (u.kind === 'inf' && leaveDir(u, tmp)) {}   // called out of a building: out by its door first
   else flowDir(u.team, u.x, u.z, tmp);
   let dx = tmp.x, dz = tmp.z;
   if (!dx && !dz) {   // no route: walk straight at the enemy, or hold
@@ -513,7 +559,7 @@ function moveUnit(u, dt, e) {
   }
   const want = Math.atan2(dx, dz), rate = u.kind === 'inf' ? 8 : u.kind === 'tank' ? 1.5 : .9;
   const off = turnTo(u, want, rate, dt);
-  let sp = T.speed * (u.kind === 'inf' ? 1 : Math.max(0, 1 - Math.abs(off) * 1.3)) * (1 - (u.kind === 'inf' ? .3 : .5) * rough[cellOf(u.x, u.z)]);   // churned ground is slow going
+  let sp = T.speed * (u.kind === 'inf' ? (u.pinned ? .35 : 1) : Math.max(0, 1 - Math.abs(off) * 1.3)) * (1 - (u.kind === 'inf' ? .3 : .5) * rough[cellOf(u.x, u.z)]);   // churned ground is slow going
   u.moving += (Math.min(1, sp / T.speed) - u.moving) * Math.min(1, dt * 6);
   if (sp <= 0) return;
   const hx = Math.sin(u.h), hz = Math.cos(u.h);
@@ -675,9 +721,11 @@ export function draw() {
       const key = u.team + u.type + (u.head === false ? 'h' : ''), im = bodyIM[key], k = cnt[key]++;
       if (k >= im.instanceMatrix.count) continue;
       const bob = u.alive ? Math.abs(Math.sin(u.walkT * 2.6)) * .045 * u.moving : 0;
-      const kneel = !u.alive ? 0 : u.inCover && u.cv.crouch ? Math.max(0, 1.45 - u.cv.eye) : u.slot && u.duck ? .5 : 0;   // down on one knee behind low cover, or below a sill
+      const kneel = !u.alive ? 0 : u.inCover && u.cv.crouch ? Math.max(0, 1.45 - u.cv.eye) : u.slot && u.pinned || u.planting ? .5 : 0;   // down on one knee behind low cover, or below a sill
       u.kn = (u.kn || 0) + ((kneel ? 1 : 0) - (u.kn || 0)) * .25;
-      M1.makeRotationY(u.h).setPosition(u.x, u.y + bob - kneel * u.kn, u.z);
+      u.pr = (u.pr || 0) + ((u.alive && u.pinned && !u.slot ? 1 : 0) - (u.pr || 0)) * .2;   // pinned in the open: flat on his front
+      M1.makeRotationY(u.h).setPosition(u.x, u.y + bob - kneel * u.kn + u.pr * .14, u.z);
+      if (u.pr > .01) { M2.makeRotationX(u.pr * 1.45); M1.multiply(M2); }
       if (!u.alive) { M2.makeRotationX(u.rx); M1.multiply(M2); if (u.piv) { M2.makeTranslation(0, -u.piv, 0); M1.multiply(M2); } }
       else if (u.type === 'rocket' && u.recoil > 0) { M2.makeRotationX(-u.recoil * .12); M1.multiply(M2); }
       im.setMatrixAt(k, M1);

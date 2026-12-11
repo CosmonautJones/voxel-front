@@ -25,7 +25,8 @@ export function soldierGeo(team, kind) {
         [-1, 23, -2, 2, 1, 3, 7]] : [      // its crown
         [-3, 21, -3, 6, 2, 6, 4],          // helmet
         [-2, 23, -2, 4, 1, 4, 7]],         // its crown, in the team's bright colour: it is what you see from above
-      [-2, 12, -4, 4, 5, 2, 8],            // pack
+      ...kind === 'engineer' ? [[-2, 12, -5, 4, 5, 3, 5], [-1, 17, -5, 2, 1, 2, 8], [3, 9, -1, 1, 3, 3, 8]]   // a dark demolition pack, its flap, a satchel on the hip
+        : [[-2, 12, -4, 4, 5, 2, 8]],      // pack
     ];
     if (kind === 'sniper') L.push(
       [-4, 13, 0, 2, 2, 5, 1, 1],

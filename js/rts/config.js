@@ -22,8 +22,9 @@ export const TYPES = {
   tank:   { name: 'Tank', short: 'Tank', cost: 650, squad: 1, hp: 1100, speed: 3.4, range: 40, sight: 42, rof: 3.6, kind: 'tank', r: 1.9, blurb: 'Heavy gun and a machine gun. Rams through.' },
   arty:   { name: 'Howitzer', short: 'Howitzer', cost: 480, squad: 1, hp: 300, speed: 1.3, range: 92, min: 14, sight: 22, rof: 6.5, kind: 'gun', r: 1.4, blurb: 'Shells anything its side can see.' },
   sniper: { name: 'Sniper team', short: 'Snipers', cost: 300, squad: 2, hp: 100, speed: 2.4, range: 70, sight: 60, rof: 3.0, kind: 'inf', r: .35, blurb: 'Two marksmen. See far, kill with one shot.' },
+  engineer: { name: 'Engineers', short: 'Engineers', cost: 260, squad: 3, hp: 100, speed: 2.6, range: 20, sight: 34, rof: 1.2, kind: 'inf', r: .35, blurb: 'Three sappers. Blow a new doorway through a wall.' },
 };
-export const ORDER = ['rifle', 'rocket', 'tank', 'arty', 'sniper'];
+export const ORDER = ['rifle', 'rocket', 'tank', 'arty', 'sniper', 'engineer'];
 
 // what each weapon does: to the blocks (r, pw), and to units (dmg at the centre, falling to nothing at splash)
 export const WPN = {
@@ -32,6 +33,7 @@ export const WPN = {
   mg:     { speed: 150, grav: 0, r: .26, pw: 14, dmg: 16, splash: 0, vs: { inf: 1, tank: .02, gun: .25 } },
   rocket: { speed: 36, grav: 1.2, r: 1.25, pw: 190, dmg: 120, splash: 3.2, vs: { inf: 1, tank: 3.2, gun: 2 }, crater: [.9, .35] },
   shell:  { speed: 120, grav: 2.5, r: 1.6, pw: 280, dmg: 170, splash: 3.8, vs: { inf: 1, tank: 1.9, gun: 1.6 }, crater: [1.1, .45] },
+  charge: { speed: 0, grav: 0, r: .6, pw: 60, dmg: 160, splash: 2.5, vs: { inf: 1, tank: .6, gun: .8 } },   // an engineer's demolition charge: the wall itself is cut by blowCharge
   arty:   { speed: 0, grav: 9.81, r: 2.3, pw: 340, dmg: 190, splash: 5.2, vs: { inf: 1, tank: 1.3, gun: 1.4 }, crater: [1.75, .75] },   // crater: [radius, depth] dug when it bursts on the ground
 };
 

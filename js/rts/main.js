@@ -11,17 +11,20 @@ import { GRID, MAP_M, TYPES, ORDER, ZONES, ZZ, BUDGETS } from './config.js';
 import { groundSetup, buildMap, zoneMeshes, MAPS } from './map.js';
 import { navAll, navRows } from './nav.js';
 import { scanSites } from './sites.js';
-import { startPlans } from './routes.js';
+import { startPlans, releasePlans } from './routes.js';
+import { stepSmoke, clearSmoke, setWind } from './smoke.js';
+import { COND, cond, setCond, armFlares, clearFlares, stepFlares } from './conditions.js';
 import { sites, siteAt } from './sites.js';
 import { canWalk } from './nav.js';
 import { drawRoutes } from './routedraw.js';
+import { wallAt, wallFacing } from './breach.js';
 import { formation } from './select.js';
 import { cam, stepCam, bindCam, frameMap, zoomK, shake, hotspot } from './camera.js';
 import { TS, initTilt, resizeTilt, renderFrame } from './post.js';
-import { units, combat, npcKill, placeSquad, canPlace, groupAt, clearUnits, resetStats, stepBattle, afterPhysics, stepDead, draw, setRings, alive, strength, armyCost, stats } from './units.js';
+import { units, combat, npcKill, placeSquad, canPlace, groupAt, removeGroupAt, clearUnits, resetStats, stepBattle, afterPhysics, stepDead, draw, setRings, alive, strength, armyCost, stats } from './units.js';
 import { ui, makeThumbs, initUI, refresh, bindBoard, bindKeys, stepGhost, drawBattle, showEnd, hideEnd, say, stepMsg, budgetLeft } from './ui.js';
 
-const G = { gidN: 0, phase: 'setup', map: 0, speed: 1, time: 0, endT: 0, blocks0: 0, slowT: 0, placements: [], battleMs: 0, battleN: 0, plansOn: false };   // battleMs/N: time spent in the battle step, read by the tests
+const G = { gidN: 0, battles: 0, phase: 'setup', map: 0, speed: 1, time: 0, endT: 0, blocks0: 0, slowT: 0, placements: [], battleMs: 0, battleN: 0, plansOn: false };   // battleMs/N: time spent in the battle step, read by the tests
 
 // ───────────────────────── hooks the engine calls upward
 Object.assign(hooks, {
@@ -47,7 +50,7 @@ function resetWorld() {
   W.sup.fill(0, 0, W.yUse * W.NXZ); W.yUse = 0; ihReset();
   if (W.NX !== GRID) setGrid(GRID);
   for (const L of LAYERS) { L.m.count = 0; if (L.stress) L.stress.fill(0); resizeLayer(L, 65536); }
-  resetDust(); tX0.fill(W.NX); tX1.fill(-1); tZ0.fill(W.NZ); tZ1.fill(-1); resetFx(); matter.reset(); fuelQ.length = 0; timers.length = 0;
+  resetDust(); clearSmoke(); clearFlares(); tX0.fill(W.NX); tX1.fill(-1); tZ0.fill(W.NZ); tZ1.fill(-1); resetFx(); matter.reset(); fuelQ.length = 0; timers.length = 0;
   S.structDirty = false; S.solveWait = 0; S.peakLoad = 0; S.blast = null;
   buildMap(G.map);
   bakeAO();
@@ -82,7 +85,7 @@ function setPhase(p) {
 const actions = {
   phase: () => G.phase, map: () => G.map, speed: () => G.speed,
   setMap(i) {   // squads that fit stay; their routes and building orders were drawn for the old map
-    if (G.phase !== 'setup' || i === G.map) return; G.map = i; for (const p of G.placements) { p.route = []; p.occ = -1; untie(p); }
+    if (G.phase !== 'setup' || i === G.map) return; G.map = i; for (const p of G.placements) { p.route = []; p.smoke = []; p.occ = -1; delete p.breach; untie(p); }
     resetWorld(); respawn(); syncPlacements(); refresh(); say(MAPS[i].name + ': ' + MAPS[i].blurb, 3); },
   place(type, team, x, z) { const grp = placeSquad(type, team, x, z); G.placements.push({ type, team, x, z, grp }); },
   removed() { syncPlacements(); },
@@ -92,13 +95,23 @@ const actions = {
   placementOf: g => G.placements.find(p => p.grp === g) || null,
   addPoint(g, x, z) {
     const p = actions.placementOf(g); if (!p || (p.occ ?? -1) >= 0) return 'refused';
+    if (p.type === 'engineer') { const r = actions.addBreach(g, x, z); if (r !== 'refused') return r; }   // engineers on a wall: a breach, never an occupy
     const si = siteAt(x, z), s = sites[si];
-    if (s && TYPES[p.type].kind === 'inf') {
+    if (s && TYPES[p.type].kind === 'inf' && p.type !== 'engineer') {
       if (G.placements.some(q => q !== p && q.team === p.team && q.occ === si)) return 'refused';   // one squad of a side per building
       (p.route ||= []).push([(s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2]); p.occ = si; return 'occupy';
     }
     const best = snap(x, z); if (!best) return 'refused';
     (p.route ||= []).push(best); return 'ok';
+  },
+  // engineers' breach on the wall at (x, z) (or the wall b, worked out by the caller): the route gains the point 1.2 m
+  // out from the mark; one breach a squad. 'breach', 'taken' or 'refused' (no wall there)
+  addBreach(g, x, z, b) {
+    const p = actions.placementOf(g); if (!p || p.type !== 'engineer') return 'refused';
+    b ||= wallAt(x, z); if (!b) return 'refused';
+    if (p.breach) return 'taken';
+    const q = snap(b.x + b.nx * 1.2, b.z + b.nz * 1.2, true); if (!q) return 'refused';
+    (p.route ||= []).push(q); p.breach = { ...b, i: p.route.length - 1 }; return 'breach';
   },
   // a group sent to (x, z): one point each, 4 m apart across the march ('line') or all the same ('column'). On a
   // building, the nearest infantry squad goes in and the rest stop outside it, on the side they come from. The
@@ -110,10 +123,17 @@ const actions = {
     const from = p => p.route?.length ? p.route.at(-1) : [p.x, p.z];
     let occ = false, ok = false;
     const s = sites[siteAt(x, z)];
+    let blow = false;
     if (s) {
-      const inf = ps.filter(p => TYPES[p.type].kind === 'inf').sort((a, b) => Math.hypot(from(a)[0] - x, from(a)[1] - z) - Math.hypot(from(b)[0] - x, from(b)[1] - z));
+      // engineers in the group blow a way in on the wall facing the group, and the nearest other infantry goes through it
+      const si = siteAt(x, z), eng = ps.find(p => p.type === 'engineer' && !p.breach);
+      if (eng) {
+        const gx = ps.reduce((a, p) => a + from(p)[0], 0) / ps.length, gz = ps.reduce((a, p) => a + from(p)[1], 0) / ps.length, b = wallFacing(si, gx, gz);
+        if (b && actions.addBreach(eng.grp, 0, 0, b) === 'breach') { blow = true; ps = ps.filter(q => q !== eng); }
+      }
+      const inf = ps.filter(p => TYPES[p.type].kind === 'inf' && p.type !== 'engineer').sort((a, b) => Math.hypot(from(a)[0] - x, from(a)[1] - z) - Math.hypot(from(b)[0] - x, from(b)[1] - z));
       for (const p of inf) if (actions.addPoint(p.grp, x, z) === 'occupy') { occ = true; ps = ps.filter(q => q !== p); break; }
-      if (!ps.length) return 'occupy';
+      if (!ps.length) return blow ? (occ ? 'assault' : 'breach') : 'occupy';
       // outside: 3 m beyond the building's edge, toward the rest of the group's centre
       const mx = (s.x0 + s.x1) / 2, mz = (s.z0 + s.z1) / 2, cx = ps.reduce((a, p) => a + from(p)[0], 0) / ps.length, cz = ps.reduce((a, p) => a + from(p)[1], 0) / ps.length;
       let dx = cx - mx, dz = cz - mz; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
@@ -124,41 +144,67 @@ const actions = {
       const p = ps[f.i], q = snap(f.x, f.z, true); if (!q) continue;
       (p.route ||= []).push(q); p.rank = f.rank; ok = true;
     }
-    return occ ? 'occupy' : ok ? 'ok' : 'refused';
+    return blow ? (occ ? 'assault' : 'breach') : occ ? 'occupy' : ok ? 'ok' : 'refused';
   },
-  undoPoint(g) { const p = actions.placementOf(g); if (!p || !p.route || !p.route.length) return false; p.route.pop(); p.occ = -1; if (p.route.length <= (p.g0 || 0)) untie(p); return true; },
+  // a smoke grenade marked on waypoint i (infantry only; two a squad): 'on', 'off', 'none left' or 'refused'
+  toggleSmoke(g, i) {
+    const p = actions.placementOf(g); if (!p || TYPES[p.type].kind !== 'inf' || !p.route || !p.route[i]) return 'refused';
+    const m = p.smoke ||= [], k = m.indexOf(i);
+    if (k >= 0) { m.splice(k, 1); return 'off'; }
+    if (m.length >= 2) return 'none left';
+    m.push(i); m.sort((a, b) => a - b); return 'on';
+  },
+  undoPoint(g) { const p = actions.placementOf(g); if (!p || !p.route || !p.route.length) return false; p.route.pop(); if (p.smoke) p.smoke = p.smoke.filter(i => i < p.route.length); if (p.breach && p.breach.i >= p.route.length) delete p.breach; p.occ = -1; if (p.route.length <= (p.g0 || 0)) untie(p); return true; },
   togglePlans() { G.plansOn = !G.plansOn; say(G.plansOn ? 'Plans shown' : 'Plans hidden', 1); refresh(); },
   plansOn: () => G.plansOn,
   clearSide(t) { clearUnits(t); syncPlacements(); },
   autofill,
   fight() {
     if (G.phase !== 'setup' || !alive(0) || !alive(1)) { if (G.phase === 'setup') say('Both sides need an army: place units, or press Auto-fill for each side', 2.6); return; }
-    resetStats(); G.time = 0; G.endT = 0; ui.sel = null; startPlans(G.placements, units); setPhase('battle'); setSpeed(1);
+    resetStats(); G.time = 0; G.endT = 0; G.attackT = null; ui.sel = null; setWind(G.map * 7 + ++G.battles); armFlares(units); startPlans(G.placements, units); setPhase('battle'); setSpeed(1);
     say('Battle!', 1.4); hotspot(MAP_M / 2, MAP_M / 2, 1);
   },
   setSpeed,
   rematch() { hideEnd(); resetWorld(); respawn(); syncPlacements(); setPhase('setup'); actions.fight(); },
   edit() { hideEnd(); resetWorld(); respawn(); syncPlacements(); setPhase('setup'); },
-  cycleTod() { setTod((S.tod + 1) % TOD.length); fogFit(); say(TOD[S.tod].name, 1.2); },
+  // conditions: part of the setup, like the map; fixed once the battle starts
+  cond: () => cond.i,
+  setCond(i) { if (G.phase !== 'setup') return false; setCond(i); fogFit(); refresh(); say(['Day', 'Dusk', 'Night: men see 15 m, except what flares and fires light', 'Fog: men see 18 m'][cond.i], 2); return true; },
+  cycleTod() { if (G.phase === 'setup') actions.setCond(cond.i + 1); else say('Conditions are set before the battle', 1.4); },
 };
 function setSpeed(s) { G.speed = s; }
 
 // an army that spends the budget: a backbone of riflemen, rockets to answer armour, some tanks and a gun or two
 function autofill(t) {
   const B = Math.min(BUDGETS[ui.budget].v, 5200), [a, b] = ZONES[t], f = t ? -1 : 1;
-  let left = B - armyCost(t), tries = 0; const from = G.placements.length;
+  let left = B - armyCost(t); const from = G.placements.length;
+  const keep = left >= 2000 && !G.placements.some(p => p.team === t && p.type === 'engineer') ? TYPES.engineer.cost : 0;   // money kept back for engineers, if a building is to be taken
   const want = left > 3000 ? ['tank', 'rifle', 'rocket', 'rifle', 'arty', 'tank', 'sniper', 'rocket', 'rifle', 'rifle', 'rocket', 'tank', 'rifle'] : ['rifle', 'rocket', 'tank', 'rifle', 'sniper', 'rocket', 'arty', 'rifle'];
   let snipers = G.placements.filter(p => p.team === t && p.type === 'sniper').length;
-  for (let i = 0; tries < 400 && left >= 240; tries++) {
-    const type = want[i % want.length], T = TYPES[type];
-    if (type === 'sniper' && snipers) { i++; continue; }   // one sniper team an army
-    if (T.cost > left) { i++; if (i > want.length * 2) break; continue; }
-    const depth = type === 'arty' ? .15 : type === 'sniper' ? .35 : type === 'tank' ? .55 : .8, span = (b - a) - 5;
-    const x = (t ? b - 2.5 : a + 2.5) + f * span * (depth * (.6 + Math.random() * .4)) * (t ? 1 : 1), z = ZZ[0] + 5 + Math.random() * (ZZ[1] - ZZ[0] - 10);
-    if (!canPlace(type, t, x, z)) continue;
-    actions.place(type, t, x, z); left -= T.cost; i++; if (type === 'sniper') snipers++;
+  const fill = res => {
+    for (let i = 0, tries = 0; tries < 400 && left - res >= 240; tries++) {
+      const type = want[i % want.length], T = TYPES[type];
+      if (type === 'sniper' && snipers) { i++; continue; }   // one sniper team an army
+      if (T.cost > left - res) { i++; if (i > want.length * 2) break; continue; }
+      const depth = type === 'arty' ? .15 : type === 'sniper' ? .35 : type === 'tank' ? .55 : .8, span = (b - a) - 5;
+      const x = (t ? b - 2.5 : a + 2.5) + f * span * (depth * (.6 + Math.random() * .4)), z = ZZ[0] + 5 + Math.random() * (ZZ[1] - ZZ[0] - 10);
+      if (!canPlace(type, t, x, z)) continue;
+      actions.place(type, t, x, z); left -= T.cost; i++; if (type === 'sniper') snipers++;
+    }
+  };
+  fill(keep); autoPlans(t, from);
+  // engineers, for the first building the side was sent to take: they blow the wall that faces their zone (never one
+  // with a door in it) and the squad sent there goes in through the hole. With no building to take, the money is spent
+  const occ = G.placements.find(p => p.team === t && (p.occ ?? -1) >= 0), w = keep && occ && wallFacing(occ.occ, (a + b) / 2, (ZZ[0] + ZZ[1]) / 2, true);
+  let sappers = false;
+  for (let k = 0; w && left >= keep && k < 30 && !sappers; k++) {
+    const x = (t ? b - 2.5 : a + 2.5) + f * ((b - a) - 5) * (.7 + Math.random() * .3), z = Math.min(ZZ[1] - 5, Math.max(ZZ[0] + 5, (w.nx ? w.z : (sites[w.si].z0 + sites[w.si].z1) / 2) + (Math.random() - .5) * 16));
+    if (!canPlace('engineer', t, x, z)) continue;
+    actions.place('engineer', t, x, z);
+    if (actions.addBreach(G.placements.at(-1).grp, 0, 0, w) === 'breach') { left -= keep; sappers = true; }
+    else { const p = G.placements.at(-1); removeGroupAt(p.x, p.z, t); syncPlacements(); break; }
   }
-  autoPlans(t, from);
+  if (keep && !sappers) { const n = G.placements.length; fill(0); autoPlans(t, n); }
   refresh();
 }
 
@@ -185,6 +231,18 @@ function autoPlans(t, from) {
   }
 }
 
+// a stand-off: no one has seen anyone for 90 s from the start, or 60 s since the last contact. The stronger side (both,
+// within 5 %) leaves its buildings and perches and goes looking; it fires once a quiet spell, contact re-arms it
+function stalemate() {
+  if (G.endT) return;
+  const s = stats.seenT, quiet = s < 0 ? G.time : G.time - s;
+  if (quiet < (s < 0 ? 90 : 60) || G.attackT != null && s <= G.attackT) return;
+  const s0 = strength(0), s1 = strength(1), both = Math.abs(s0 - s1) <= .05 * Math.max(s0, s1);
+  for (const t of both ? [0, 1] : [s0 > s1 ? 0 : 1]) releasePlans(t, units);
+  say(both ? 'Both sides go on the attack' : `${s0 > s1 ? 'Blue' : 'Red'} goes on the attack`, 2.6);
+  G.attackT = G.time;
+}
+
 function fogFit() { scene.fog.near = 170; scene.fog.far = 900; }
 
 // ───────────────────────── loop
@@ -206,10 +264,11 @@ function tick(rdt) {
     const t0 = performance.now(); solve(); S.solveMs = performance.now() - t0; S.solveWait = Math.min(.45, S.solveMs * .003);
     S.structDirty = anyDirty(); if (!S.structDirty) S.blast = null;
   }
-  stepDust(dt); stepFx(dt); stepFires(dt);
+  stepDust(dt); stepFx(dt); stepFires(dt); stepSmoke(dt); if (G.phase === 'battle') stepFlares(dt);
   navRows(G.phase === 'battle' ? 3 : 1);
   if (G.phase === 'battle') {
     const a0 = alive(0), a1 = alive(1);
+    stalemate();
     if ((!a0 || !a1) && !G.endT) { G.endT = .01; G.slowT = 1.6; G.win = a0 ? 0 : a1 ? 1 : -1; }
     else if (G.time > 300 && !G.endT) { const s0 = strength(0), s1 = strength(1); G.endT = .01; G.win = s0 > s1 * 1.05 ? 0 : s1 > s0 * 1.05 ? 1 : -2; }   // five minutes in, the stronger side has it
     if (G.endT && (G.endT += rdt) > 3.2) { G.phase = 'over'; refresh(); showEnd(G.win, G.time, G.blocks0 - LS.m.count - LG.m.count); }

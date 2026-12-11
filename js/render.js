@@ -219,6 +219,7 @@ export function setTod(i) {
   sun.color.setHex(T.sun[0]); sun.intensity = T.sun[1]; hemi.color.setHex(T.hemi[0]); hemi.groundColor.setHex(T.hemi[1]); hemi.intensity = R.HEMI = T.hemi[2];
   scene.fog.color.setHex(T.fog); if (R.env) scene.fog.color.lerp(SANDC, .4); renderer.toneMappingExposure = T.exp;
   glassMat.emissive.setRGB(1, .7, .36); glassMat.emissiveIntensity = T.win * .5; nightU.value = T.win;
+  if (hooks.afterTod) hooks.afterTod();   // a game's own adjustments to the look (the battle simulator's conditions)
   skyCube.update(renderer, scene); placeSun(); S.shadowDirty = true;
 }
 

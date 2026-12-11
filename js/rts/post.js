@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { renderer, scene, camera } from '../render.js';
 import { dustMat } from '../fx.js';
 
+export const fogU = { value: 0 }, nightU = { value: 0 };   // the Fog and Night conditions' grades: 0 off, 1 on
 export const TS = { on: true, amount: .75, focus: .5, band: .12, comp: null, tiltH: null, tiltV: null, grade: null, bloom: null, ready: false };
 
 const blurFrag = `uniform sampler2D tDiffuse;uniform vec2 uDir;uniform vec2 uRes;uniform float uAmt,uFocus,uBand;varying vec2 vUv;
@@ -17,14 +18,18 @@ const blurFrag = `uniform sampler2D tDiffuse;uniform vec2 uDir;uniform vec2 uRes
     gl_FragColor=acc/wt;
   }`;
 const vert = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
-const gradeFrag = `uniform sampler2D tDiffuse;uniform float uT,uSat,uVig;varying vec2 vUv;
+const gradeFrag = `uniform sampler2D tDiffuse;uniform float uT,uSat,uVig,uFog,uNight;varying vec2 vUv;
   void main(){
     vec3 c=texture2D(tDiffuse,vUv).rgb;
     float l=dot(c,vec3(.299,.587,.114));
-    c=mix(vec3(l),c,uSat);
+    c=mix(vec3(l),c,uSat*(1.-.4*uFog));
+    // fog: lifted toward a pale grey-blue, flatter, and thicker toward the top of the frame (the far side of the board)
+    float hz=uFog*(.2+.5*smoothstep(.3,1.,vUv.y));c=mix(c*(1.-.18*uFog)+.1*uFog,vec3(.74,.78,.82),hz);
+    // night: moonlight, colour drained from the mid-tones and cooled toward blue; lamps, fires and flares stay warm
+    vec3 moon=mix(vec3(l),c,.5)*vec3(.82,.93,1.2)*1.04;c=mix(c,mix(moon,c,smoothstep(.55,.95,l)),uNight);
     c=mix(c,c*c*(3.-2.*c),.22);
     c*=mix(vec3(.98,1.,1.04),vec3(1.05,1.01,.95),smoothstep(.35,.9,l));
-    vec2 d=vUv-.5;c*=1.-uVig*dot(d,d)*1.6;
+    vec2 d=vUv-.5;c*=1.-uVig*(1.+.7*uNight)*dot(d,d)*1.6;
     c+=(fract(sin(dot(gl_FragCoord.xy+uT,vec2(12.9898,78.233)))*43758.5453)-.5)*.018;
     gl_FragColor=vec4(c,1.);
   }`;
@@ -38,7 +43,7 @@ export async function initTilt() {
     const mk = dir => new SP.ShaderPass({ uniforms: { tDiffuse: { value: null }, uDir: { value: new THREE.Vector2(...dir) }, uRes: { value: new THREE.Vector2(1, 1) }, uAmt: { value: 1 }, uFocus: { value: .5 }, uBand: { value: .12 } }, vertexShader: vert, fragmentShader: blurFrag });
     TS.tiltH = mk([1, 0]); TS.tiltV = mk([0, 1]); P.addPass(TS.tiltH); P.addPass(TS.tiltV);
     P.addPass(new O.OutputPass());
-    TS.grade = new SP.ShaderPass({ uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uSat: { value: 1.28 }, uVig: { value: .55 } }, vertexShader: vert, fragmentShader: gradeFrag });
+    TS.grade = new SP.ShaderPass({ uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uSat: { value: 1.28 }, uVig: { value: .55 }, uFog: fogU, uNight: nightU }, vertexShader: vert, fragmentShader: gradeFrag });
     P.addPass(TS.grade);
     for (const p of [TS.tiltH, TS.tiltV, TS.grade]) { p.material.depthTest = false; p.material.depthWrite = false; }   // the engine renders with autoClear off, so stale depth must not hide a full-screen pass
     TS.comp = P; TS.ready = true; resizeTilt();
@@ -58,7 +63,8 @@ export function renderFrame(zoomK) {   // zoomK: 0 close in, 1 far out; the furt
     const amt = TS.amount * (.55 + .7 * zoomK) * renderer.getPixelRatio(), band = TS.band * (1.25 - .55 * zoomK);
     for (const p of [TS.tiltH, TS.tiltV]) { const u = p.uniforms; u.uAmt.value = amt; u.uFocus.value = TS.focus; u.uBand.value = band; }
     TS.tiltH.enabled = TS.tiltV.enabled = TS.amount > .01;
-    TS.grade.uniforms.uT.value = (fN++) % 61; TS.grade.uniforms.uSat.value = 1 + .35 * Math.min(1, TS.amount * 1.3);
+    TS.grade.uniforms.uT.value = (fN++) % 61; TS.grade.uniforms.uFog.value = fogU.value; TS.grade.uniforms.uNight.value = nightU.value;   // (a ShaderPass keeps its own copy of the uniforms)
+    TS.grade.uniforms.uSat.value = 1 + .35 * Math.min(1, TS.amount * 1.3);
     dustMat.uniforms.uLin.value = 1; TS.comp.render();
   } else { dustMat.uniforms.uLin.value = 0; renderer.clear(); renderer.render(scene, camera); }
 }

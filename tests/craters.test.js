@@ -60,6 +60,7 @@ module.exports = async (page, t) => {
       const rnd = Math.random; eval(SEED);
       RTS.units.filter(u => u.grp === grps[0]).forEach((u, i) => { u.x = 10 + (i % 3) * .8; u.z = 49 + (i / 3 | 0) * .8; });
       if (dig) for (const x of [14, 17.5, 21]) for (const z of [48.3, 51.7]) U.blast(x, 0, z, WPN.arty, 1, null, null);
+      RTS.units.forEach(u => { u.sup = 0; u.pinned = false; });   // the digging is setup: the squad has not been shelled
       const N = await import('./js/rts/nav.js'), plan = R.plans.get(grps[0]); let at = -1;
       const pace = [[0, 0], [0, 0]];   // [metres, seconds] walked by the leader on flat and on churned ground
       for (let k = 0; k < 30 * 30 && at < 0; k++) {
