@@ -26,7 +26,7 @@ const tmp = { x: 0, z: 0, d: 0 };
 const MAXI = 700;
 const bodyIM = {}, legIM = [];
 for (let t = 0; t < 2; t++) {
-  for (const k of ['rifle', 'rocket', 'sniper']) for (const h of ['', 'h']) { const m = new THREE.InstancedMesh(h ? headlessGeo(t, k) : soldierGeo(t, k), VOXM, h ? MAXI / 2 : MAXI); m.count = 0; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); bodyIM[t + k + h] = m; }
+  for (const k of ['rifle', 'rocket', 'sniper', 'engineer']) for (const h of ['', 'h']) { const m = new THREE.InstancedMesh(h ? headlessGeo(t, k) : soldierGeo(t, k), VOXM, h ? MAXI / 2 : MAXI); m.count = 0; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); bodyIM[t + k + h] = m; }
   const l = new THREE.InstancedMesh(legGeo(t), VOXM, MAXI * 2); l.count = 0; l.castShadow = true; l.frustumCulled = false; scene.add(l); legIM.push(l);
 }
 // rings under every unit, so the sides read at a glance from high up; health bars over the hurt
@@ -59,7 +59,7 @@ export function npcKill(i, tx, tz, pw) { const u = infList[i]; if (u && u.alive)
 export function formation(type, team, x, z) {
   const T = TYPES[type], f = TEAMS[team].face, out = [];
   if (type === 'rifle') for (let i = 0; i < 6; i++) out.push([x + ((i / 3) | 0) * 1.5 * f - .75 * f, z + (i % 3 - 1) * 1.6]);
-  else if (type === 'rocket') for (let i = 0; i < 3; i++) out.push([x, z + (i - 1) * 1.8]);
+  else if (type === 'rocket' || type === 'engineer') for (let i = 0; i < 3; i++) out.push([x, z + (i - 1) * 1.8]);
   else if (type === 'sniper') for (let i = 0; i < 2; i++) out.push([x, z + (i - .5) * 2]);
   else out.push([x, z]);
   return out.slice(0, T.squad);
@@ -131,7 +131,7 @@ function los(a, b) {
   return t < 0 || t > d - .45 - (b.T.r + .2);
 }
 
-const PRIO = { rocket: -20, sniper: -15, rifle: -10 };   // a sniper's marks: the men who can hurt most first
+const PRIO = { rocket: -20, engineer: -18, sniper: -15, rifle: -10 };   // a sniper's marks: the men who can hurt most first
 // could a man standing at (x, z) see e? (a window he might move to)
 export function seesFrom(x, z, e) {
   const oy = groundAt(x, z) + 1.45, dx = e.x - x, dy = e.y + midH(e) - oy, dz = e.z - z, d = Math.hypot(dx, dy, dz); if (d < .5) return true;
@@ -309,7 +309,7 @@ function hurt(u, dmg, kx, ky, kz, src, why = 'fire', sev = 0) {
   if (u.hp <= 0) { if (src) stats.kills[src.team]++; kill(u, kx, ky, kz, why, sev); }
 }
 
-const FNAME = { rifle: 'rifleman', rocket: 'rocket trooper', tank: 'tank', arty: 'howitzer', sniper: 'sniper' };
+const FNAME = { rifle: 'rifleman', rocket: 'rocket trooper', tank: 'tank', arty: 'howitzer', sniper: 'sniper', engineer: 'engineer' };
 function kill(u, kx, ky, kz, why, sev = 0) {
   if (!u.alive) return;
   u.alive = false; u.hp = 0; u.deadT = 0; u.tgt = null; releaseCell(u); u.cv = null; u.inCover = false;
@@ -401,7 +401,7 @@ export function stepBattle(dt) {
 // cover: when he is fighting, or being shot at, a man goes to ground behind the nearest cover that faces his enemy.
 // Not while his squad is pushing along its route. He keeps it while the enemy is that way, for a while after he loses sight.
 function thinkCover(u) {
-  const e = u.tgt, pm = planOf(u)?.mode, pushing = pm === 'move' || pm === 'occupy';
+  const e = u.tgt, pm = planOf(u)?.mode, pushing = pm === 'move' || pm === 'occupy' || pm === 'breach';
   if (pushing || u.slot) { if (u.cv) { releaseCell(u); u.cv = null; u.inCover = false; } return; }
   if (u.cv) {   // he holds it while the enemy he took it against is alive and near, even when the hedge hides him for a moment
     const f = e || (u.cvFoe && u.cvFoe.alive && Math.hypot(u.cvFoe.x - u.x, u.cvFoe.z - u.z) < u.T.range + 5 ? u.cvFoe : null);
@@ -455,7 +455,7 @@ function stepUnit(u, dt) {
   let move = true;
   if (u.kind === 'inf') {
     if (u.cv) { u.inCover = Math.hypot(u.cv.x - u.x, u.cv.z - u.z) < .35; move = !u.inCover; }
-    const pm = planOf(u)?.mode, push = (pm === 'move' || pm === 'occupy') && !u.slot && !u.pinned, shoot = (!u.cv || u.inCover) && inRange && (u.los || u.blindF || u.type === 'rocket') && !(u.slot && u.pinned), spr = u.blindF ? 3 : 1;
+    const pm = planOf(u)?.mode, push = (pm === 'move' || pm === 'occupy' || pm === 'breach') && !u.slot && !u.pinned, shoot = (!u.cv || u.inCover) && inRange && (u.los || u.blindF || u.type === 'rocket') && !(u.slot && u.pinned) && !u.planting, spr = u.blindF ? 3 : 1;
     const bear = Math.atan2(dx, dz);
     if (push && u.type === 'rifle') {   // on the march: he fires as he walks, less steadily
       if (shoot && (u.los || u.blindF) && u.cd <= 0 && Math.abs(wrap(bear - u.h)) < 1.6) rifleShot(u, e, d, 2.2 * spr);
@@ -714,7 +714,7 @@ export function draw() {
       const key = u.team + u.type + (u.head === false ? 'h' : ''), im = bodyIM[key], k = cnt[key]++;
       if (k >= im.instanceMatrix.count) continue;
       const bob = u.alive ? Math.abs(Math.sin(u.walkT * 2.6)) * .045 * u.moving : 0;
-      const kneel = !u.alive ? 0 : u.inCover && u.cv.crouch ? Math.max(0, 1.45 - u.cv.eye) : u.slot && u.pinned ? .5 : 0;   // down on one knee behind low cover, or below a sill
+      const kneel = !u.alive ? 0 : u.inCover && u.cv.crouch ? Math.max(0, 1.45 - u.cv.eye) : u.slot && u.pinned || u.planting ? .5 : 0;   // down on one knee behind low cover, or below a sill
       u.kn = (u.kn || 0) + ((kneel ? 1 : 0) - (u.kn || 0)) * .25;
       u.pr = (u.pr || 0) + ((u.alive && u.pinned && !u.slot ? 1 : 0) - (u.pr || 0)) * .2;   // pinned in the open: flat on his front
       M1.makeRotationY(u.h).setPosition(u.x, u.y + bob - kneel * u.kn + u.pr * .14, u.z);

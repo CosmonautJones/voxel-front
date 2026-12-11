@@ -4,7 +4,7 @@
 // slots: a place by a ground-floor window or doorway for one man to fire out of, with the direction he faces.
 import { VS, AIR, GLASS } from '../constants.js';
 import { W, idx } from '../world.js';
-import { walk, hgt, door, doorOpen, navAround } from './nav.js';
+import { walk, hgt, door, doorOpen, navAround, nav } from './nav.js';
 import { NC } from './config.js';
 import { keepOut, clearKeep } from './terrain.js';
 
@@ -102,3 +102,21 @@ export function claimSlot(i, u, fx, fz) {
   return best;
 }
 export function freeSlots(i, u) { const s = sites[i]; if (s) for (const q of s.slots) if (q.by === u.id) q.by = null; }
+
+// a doorway blown through the wall of site i at (x, z), outward (nx, nz): every nav cell of the wall line within a
+// metre of the mark becomes one of its doors, as scanSites marks them; free window slots there go, and the cells are
+// re-read so the hole is walked by squads sent in and by no one else
+export function addDoor(i, x, z, nx, nz) {
+  const s = sites[i]; if (!s || s.dead) return;
+  const alongX = nz !== 0, w = nx < 0 ? s.x0 : nx > 0 ? s.x1 - VS : nz < 0 ? s.z0 : s.z1 - VS, line = Math.floor(w + 1e-6), m = alongX ? x : z;
+  const add = [];
+  for (let a = Math.floor(m - 1); a <= Math.floor(m + 1); a++) {
+    const k = alongX ? line * NC + a : a * NC + line;
+    if (a < 0 || a >= NC || s.doors.includes(k)) continue;
+    s.doors.push(k); door[k] = 1; add.push(k);
+  }
+  if (!add.length) return;
+  s.slots = s.slots.filter(q => q.by !== null || !add.includes(q.k));
+  s.n0 = s.cells.filter(k => !door[k]).length; delete s.reserve;
+  navAround(alongX ? m : line + .5, alongX ? line + .5 : m, 1.6); nav.ver++;
+}

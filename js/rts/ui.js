@@ -164,6 +164,9 @@ function routeClick(cx, cy) {
   }
   const r = ui.group.length > 1 ? A.addGroupPoint(ui.group, p.x, p.z, ui.form) : A.addPoint(ui.sel, p.x, p.z);
   if (r === 'occupy') { say(ui.group.length > 1 ? 'One squad takes that building; the rest wait outside' : 'They will take that building and hold it', 1.8); ui.group = []; }
+  else if (r === 'assault') { say('Engineers blow a way in; one squad goes through it, the rest wait outside', 2.2); ui.group = []; }
+  else if (r === 'breach') say(ui.group.length > 1 ? 'Engineers will blow a doorway there; the rest wait outside' : 'They will blow a doorway there', 1.8);
+  else if (r === 'taken') say('One breach per engineer squad', 1.6);
   else if (r === 'refused') say("Can't send them there", 1.6);
   refresh();
 }
