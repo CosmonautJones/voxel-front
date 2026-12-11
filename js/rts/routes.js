@@ -7,6 +7,7 @@ import { NC, ZONES, ZZ } from './config.js';
 import { sites, siteAt, siteAlive, claimSlot, freeSlots, retireDoors } from './sites.js';
 import { seesFrom } from './units.js';
 import { addCloud } from './smoke.js';
+import { sightOf } from './conditions.js';
 import { puff } from '../fx.js';
 
 export const plans = new Map();
@@ -90,7 +91,7 @@ function shiftWindows(plan, s, dt) {
       for (const e of all) {
         if (!e.alive || e.team === u.team) continue;
         const ex = e.x - q.x, ez = e.z - q.z, d = Math.hypot(ex, ez);
-        if (d <= u.T.sight && (q.dx * ex + q.dz * ez) / (d || 1) > Math.cos(1.4)) cand.push([d, q, e]);
+        if (d <= sightOf(u, e) && (q.dx * ex + q.dz * ez) / (d || 1) > Math.cos(1.4)) cand.push([d, q, e]);
       }
     }
     cand.sort((a, b) => a[0] - b[0]);

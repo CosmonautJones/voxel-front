@@ -13,6 +13,7 @@ import { navAll, navRows } from './nav.js';
 import { scanSites } from './sites.js';
 import { startPlans } from './routes.js';
 import { stepSmoke, clearSmoke, setWind } from './smoke.js';
+import { COND, cond, setCond, armFlares, clearFlares, stepFlares } from './conditions.js';
 import { sites, siteAt } from './sites.js';
 import { canWalk } from './nav.js';
 import { drawRoutes } from './routedraw.js';
@@ -48,7 +49,7 @@ function resetWorld() {
   W.sup.fill(0, 0, W.yUse * W.NXZ); W.yUse = 0; ihReset();
   if (W.NX !== GRID) setGrid(GRID);
   for (const L of LAYERS) { L.m.count = 0; if (L.stress) L.stress.fill(0); resizeLayer(L, 65536); }
-  resetDust(); clearSmoke(); tX0.fill(W.NX); tX1.fill(-1); tZ0.fill(W.NZ); tZ1.fill(-1); resetFx(); matter.reset(); fuelQ.length = 0; timers.length = 0;
+  resetDust(); clearSmoke(); clearFlares(); tX0.fill(W.NX); tX1.fill(-1); tZ0.fill(W.NZ); tZ1.fill(-1); resetFx(); matter.reset(); fuelQ.length = 0; timers.length = 0;
   S.structDirty = false; S.solveWait = 0; S.peakLoad = 0; S.blast = null;
   buildMap(G.map);
   bakeAO();
@@ -142,13 +143,16 @@ const actions = {
   autofill,
   fight() {
     if (G.phase !== 'setup' || !alive(0) || !alive(1)) { if (G.phase === 'setup') say('Both sides need an army: place units, or press Auto-fill for each side', 2.6); return; }
-    resetStats(); G.time = 0; G.endT = 0; ui.sel = null; setWind(G.map * 7 + ++G.battles); startPlans(G.placements, units); setPhase('battle'); setSpeed(1);
+    resetStats(); G.time = 0; G.endT = 0; ui.sel = null; setWind(G.map * 7 + ++G.battles); armFlares(units); startPlans(G.placements, units); setPhase('battle'); setSpeed(1);
     say('Battle!', 1.4); hotspot(MAP_M / 2, MAP_M / 2, 1);
   },
   setSpeed,
   rematch() { hideEnd(); resetWorld(); respawn(); syncPlacements(); setPhase('setup'); actions.fight(); },
   edit() { hideEnd(); resetWorld(); respawn(); syncPlacements(); setPhase('setup'); },
-  cycleTod() { setTod((S.tod + 1) % TOD.length); fogFit(); say(TOD[S.tod].name, 1.2); },
+  // conditions: part of the setup, like the map; fixed once the battle starts
+  cond: () => cond.i,
+  setCond(i) { if (G.phase !== 'setup') return false; setCond(i); fogFit(); refresh(); say(['Day', 'Dusk', 'Night: men see 15 m, except what flares and fires light', 'Fog: men see 18 m'][cond.i], 2); return true; },
+  cycleTod() { if (G.phase === 'setup') actions.setCond(cond.i + 1); else say('Conditions are set before the battle', 1.4); },
 };
 function setSpeed(s) { G.speed = s; }
 
@@ -215,7 +219,7 @@ function tick(rdt) {
     const t0 = performance.now(); solve(); S.solveMs = performance.now() - t0; S.solveWait = Math.min(.45, S.solveMs * .003);
     S.structDirty = anyDirty(); if (!S.structDirty) S.blast = null;
   }
-  stepDust(dt); stepFx(dt); stepFires(dt); stepSmoke(dt);
+  stepDust(dt); stepFx(dt); stepFires(dt); stepSmoke(dt); if (G.phase === 'battle') stepFlares(dt);
   navRows(G.phase === 'battle' ? 3 : 1);
   if (G.phase === 'battle') {
     const a0 = alive(0), a1 = alive(1);

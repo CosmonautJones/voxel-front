@@ -8,6 +8,7 @@ import { soldierGeo, legGeo, makeTank, makeGun, SS } from './models.js';
 import { MAPS } from './map.js';
 import { cam, groundPick } from './camera.js';
 import { TS } from './post.js';
+import { COND } from './conditions.js';
 import { boxSelect } from './select.js';
 import { units, ghost, canPlace, removeGroupAt, armyCost, stats, alive, strength } from './units.js';
 
@@ -55,6 +56,8 @@ export function initUI(actions) {
   $('budgets').innerHTML = BUDGETS.map((b, i) => `<button data-bud="${i}">${b.n}</button>`).join('');
   $('cards').innerHTML = ORDER.map((k, i) => `<button class="card${ORDER.length % 2 && i === ORDER.length - 1 ? ' wide' : ''}" data-tool="${k}"><img alt=""><span class="nm">${TYPES[k].name}</span><span class="ct">${TYPES[k].cost}</span><span class="bl">${TYPES[k].blurb}</span><kbd>${i + 1}</kbd></button>`).join('');
   $('maps').onclick = e => { const b = e.target.closest('button'); if (b) A.setMap(+b.dataset.map); };
+  $('conds').innerHTML = COND.map((c, i) => `<button data-cond="${i}">${c}</button>`).join('');
+  $('conds').onclick = e => { const b = e.target.closest('button'); if (b) A.setCond(+b.dataset.cond); };
   $('budgets').onclick = e => { const b = e.target.closest('button'); if (b) { ui.budget = +b.dataset.bud; refresh(); } };
   $('cards').onclick = e => { const b = e.target.closest('button'); if (b) pickTool(b.dataset.tool); };
   $('undo').onclick = () => { undo(); refresh(); };
@@ -80,6 +83,7 @@ export function refresh() {
   const ph = A.phase();
   document.body.dataset.phase = ph;
   document.querySelectorAll('#maps button').forEach(b => b.classList.toggle('on', +b.dataset.map === A.map()));
+  document.querySelectorAll('#conds button').forEach(b => b.classList.toggle('on', +b.dataset.cond === A.cond()));
   document.querySelectorAll('#budgets button').forEach(b => b.classList.toggle('on', +b.dataset.bud === ui.budget));
   cards();
   $('sides').innerHTML = TEAMS.map((T, t) => {
