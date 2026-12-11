@@ -29,9 +29,9 @@ import { SK, findHQs, startSkirmish, stepSkirmish, skirmishWinner, placePoints }
 import { drawFlags } from './flags.js';
 import { hqSpot, buildHQ, KINDS, buildings, resetBuildings, registerHQ, canBuild, startBuilding, cancelBuilding, stepBuildings, unlocked, queue, unqueue, stepProduction, doorSpot, buildingAt, BUILD_T } from './bases.js';
 import { drawFootprint, drawRising } from './footprint.js';
-import { stepCommander, resetCommander } from './commander.js';
+import { stepCommander, resetCommander, setDifficulty } from './commander.js';
 
-const G = { gidN: 0, battles: 0, phase: 'setup', map: 0, speed: 1, time: 0, endT: 0, blocks0: 0, slowT: 0, placements: [], battleMs: 0, battleN: 0, plansOn: false, cut: false, mode: 'battle' };   // mode: 'battle' (the simulator) or 'skirmish'   // cut: the cutaway (V) is on   // battleMs/N: time spent in the battle step, read by the tests
+const G = { gidN: 0, battles: 0, phase: 'setup', map: 0, speed: 1, time: 0, endT: 0, blocks0: 0, slowT: 0, placements: [], battleMs: 0, battleN: 0, plansOn: false, cut: false, mode: 'battle', diff: 1 };   // diff: the red commander's (0 Recruit, 1 Regular, 2 Veteran)   // mode: 'battle' (the simulator) or 'skirmish'   // cut: the cutaway (V) is on   // battleMs/N: time spent in the battle step, read by the tests
 
 // ───────────────────────── hooks the engine calls upward
 Object.assign(hooks, {
@@ -248,7 +248,7 @@ const actions = {
     G.saved = structuredClone(G.placements);   // the board as set out: Edit and Rematch go back to it, whatever orders were given
     planOpts.hunt = G.mode !== 'skirmish'; POSTS[0] = []; POSTS[1] = []; postT = 0;
     if (G.mode === 'skirmish') for (const p of G.placements) if (!(p.route || []).length && (p.occ ?? -1) < 0) p.route = [[p.x, p.z]];   // no orders: hold there
-    startPlans(G.placements, units); if (G.mode === 'skirmish') { startSkirmish(); resetCommander(); } setPhase('battle'); setSpeed(1);
+    startPlans(G.placements, units); if (G.mode === 'skirmish') { setDifficulty(G.diff); startSkirmish(); resetCommander(); } setPhase('battle'); setSpeed(1);
     say('Battle!', 1.4); hotspot(MAP_M / 2, MAP_M / 2, 1);
   },
   setSpeed,
@@ -256,6 +256,8 @@ const actions = {
   edit() { hideEnd(); if (G.saved) { G.placements = G.saved; G.saved = null; } resetWorld(); respawn(); syncPlacements(); setPhase('setup'); },
   // conditions: part of the setup, like the map; fixed once the battle starts
   cond: () => cond.i,
+  diff: () => G.diff,
+  setDiff(i) { if (G.phase !== 'setup' || ![0, 1, 2].includes(i)) return false; G.diff = i; refresh(); return true; },
   setCond(i) { if (G.phase !== 'setup') return false; setCond(i); fogFit(); refresh(); say(['Day', 'Dusk', 'Night: men see 15 m, except what flares and fires light', 'Fog: men see 18 m'][cond.i], 2); return true; },
   cycleTod() { if (G.phase === 'setup') actions.setCond(cond.i + 1); else say('Conditions are set before the battle', 1.4); },
 };

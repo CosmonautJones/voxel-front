@@ -62,6 +62,8 @@ export function initUI(actions) {
   $('maps').onclick = e => { const b = e.target.closest('button'); if (b) A.setMap(+b.dataset.map); };
   $('conds').innerHTML = COND.map((c, i) => `<button data-cond="${i}">${c}</button>`).join('');
   $('conds').onclick = e => { const b = e.target.closest('button'); if (b) A.setCond(+b.dataset.cond); };
+  $('diffs').innerHTML = ['Recruit', 'Regular', 'Veteran'].map((d, i) => `<button data-diff="${i}">${d}</button>`).join('');
+  $('diffs').onclick = e => { const b = e.target.closest('button'); if (b) A.setDiff(+b.dataset.diff); };
   $('budgets').onclick = e => { const b = e.target.closest('button'); if (b) { ui.budget = +b.dataset.bud; refresh(); } };
   $('cards').onclick = e => { const b = e.target.closest('button'); if (b) pickTool(b.dataset.tool); };
   $('undo').onclick = () => { undo(); refresh(); };
@@ -126,6 +128,7 @@ export function refresh() {
   document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', +b.dataset.mode === (sk ? 1 : 0)));
   document.querySelectorAll('#maps button').forEach(b => b.classList.toggle('on', +b.dataset.map === A.map()));
   document.querySelectorAll('#conds button').forEach(b => b.classList.toggle('on', +b.dataset.cond === A.cond()));
+  document.querySelectorAll('#diffs button').forEach(b => b.classList.toggle('on', +b.dataset.diff === A.diff()));
   document.querySelectorAll('#budgets button').forEach(b => b.classList.toggle('on', +b.dataset.bud === ui.budget));
   cards();
   $('sides').innerHTML = TEAMS.map((T, t) => {

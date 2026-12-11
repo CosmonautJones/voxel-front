@@ -113,7 +113,8 @@
   #pkinds b{font-size:15px} #pkinds small{font-size:12px;color:var(--mute)} #pkinds .pb{position:absolute;left:8px;right:8px;bottom:4px;height:3px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden}
   #pkinds .pb i{display:block;height:100%;width:0;background:var(--blue)} #pkinds .qn{position:absolute;top:5px;right:8px;font-weight:700;font-size:15px;color:var(--blue)}
   #prod .ptip{margin-top:6px;font-size:11.5px;color:var(--mute)}
-  #sups{display:none;gap:18px;font-size:15px;font-weight:700} body[data-mode=skirmish] #sups{display:flex} #sup0{color:var(--blue)} #sup1{color:var(--red)} #sups small{font-weight:500;opacity:.7;margin-left:4px}
+  #sups{display:none;gap:18px;font-size:15px;font-weight:700} body[data-mode=skirmish] #sups{display:flex}
+#diffs{display:none} body[data-mode=skirmish] #diffs, body[data-mode=campaign] #diffs{display:flex} #sup0{color:var(--blue)} #sup1{color:var(--red)} #sups small{font-weight:500;opacity:.7;margin-left:4px}
   @media (max-width:760px){
     #army{top:auto;bottom:96px;left:8px;right:8px;width:auto;max-height:42vh;padding:10px;gap:10px}
     #cards{grid-template-columns:repeat(4,1fr)} .card .bl,.card kbd{display:none} .card .nm{font-size:13px} .card.wide{grid-template-columns:34px 1fr} .card.wide img{width:34px}
@@ -126,7 +127,7 @@
 <div id="brand"><b>VOXEL FRONT</b><span>Tilt-shift RTS <i>v0.6.0</i></span></div>
 
 <aside id="army" class="panel">
-  <div><h2>Battlefield</h2><div id="modes" class="seg" title="Battle: set out two armies. Skirmish: earn, build and fight"></div><div id="maps" class="seg"></div><div id="conds" class="seg" title="Conditions (L)"></div></div>
+  <div><h2>Battlefield</h2><div id="modes" class="seg" title="Battle: set out two armies. Skirmish: earn, build and fight"></div><div id="maps" class="seg"></div><div id="conds" class="seg" title="Conditions (L)"></div><div id="diffs" class="seg" title="How good the red commander is"></div></div>
   <div><h2>Armies <kbd>Tab</kbd></h2><div id="sides"></div></div>
   <div id="deployBox"><h2>Deploy</h2><div id="cards"></div></div>
   <div id="budgetBox"><h2>Budget per side</h2><div id="budgets" class="seg"></div></div>

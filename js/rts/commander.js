@@ -12,7 +12,20 @@ export function resetCommander() {
   Object.assign(cmd, { t: 0, think: 0, attackT: 0, attacking: false, hqSeen: false, want: null, scan: 0, roomT: -1e9, log: [] });
   cmd.seen.clear(); cmd.spot.clear(); cmd.task.clear(); cmd.skip.clear();
 }
-const RESERVE = 150, ORDER_OF_BUILD = ['barracks', 'motor', 'pit'];
+const ORDER_OF_BUILD = ['barracks', 'motor', 'pit'];
+// how good it is: how often it thinks (s), how much stronger than what it has seen it waits to be before it attacks,
+// with how many squads, the supply it keeps back, its income (× the rules') and (battle missions) its army (× budget)
+export const DIFFS = [
+  { n: 'Recruit', think: 2, ratio: 2, squads: 6, reserve: 250, income: .75, fill: .8 },
+  { n: 'Regular', think: 1, ratio: 1.5, squads: 5, reserve: 150, income: 1, fill: 1 },
+  { n: 'Veteran', think: .7, ratio: 1.25, squads: 4, reserve: 100, income: 1.25, fill: 1.2 },
+];
+export const knobs = { ...DIFFS[1] };
+// harder: one notch up (a Veteran gets half as much income again)
+export function setDifficulty(i, team = 1, harder = false) {
+  Object.assign(knobs, DIFFS[Math.min(2, i + (harder ? 1 : 0))]); if (harder && i >= 2) knobs.income = 1.5;
+  SK.mult[team] = knobs.income; SK.mult[1 - team] = 1;
+}
 const note = e => { cmd.log.push({ t: Math.round(cmd.t * 10) / 10, ...e }); if (cmd.log.length > 4000) cmd.log.splice(0, 1000); };
 const mid = b => [(b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2];
 const dist = (a, x, z) => Math.hypot(a.x - x, a.z - z);
@@ -61,7 +74,7 @@ function build(team, sq, api, hq) {
   }
   cmd.want = null;
   const k = ORDER_OF_BUILD.find(k => !buildings.some(b => b.team === team && b.kind === k && !b.dead)); if (!k || !engs.length) return;
-  const K = KINDS[k], spare = SK.supply[team] - RESERVE;
+  const K = KINDS[k], spare = SK.supply[team] - knobs.reserve;
   if (k === 'barracks' ? cmd.t < 120 && spare < 500 : false) return;
   if (cmd.t - cmd.roomT < 30) return;   // nowhere to put it lately: buy and take ground instead
   if (spare < K.cost) { cmd.want = k; return; }   // saving for it
@@ -92,7 +105,7 @@ function buy(team, sq) {
       : U.has('tank') && has('tank') < 1 + Math.floor(sq.length / 6) ? 'tank'
       : U.has('sniper') && !has('sniper') ? 'sniper' : 'rifle';
     const save = cmd.want ? KINDS[cmd.want].cost : 0;
-    if (SK.supply[team] - TYPES[t].cost < (t === 'engineer' ? 0 : RESERVE + save)) return;
+    if (SK.supply[team] - TYPES[t].cost < (t === 'engineer' ? 0 : knobs.reserve + save)) return;
     const b = mine.filter(b => KINDS[b.kind].makes.includes(t)).sort((a, c) => a.q.length - c.q.length)[0];
     if (!b || b.q.length >= 2 || queue(b, t) !== 'ok') return;
   }
@@ -127,8 +140,8 @@ export function points(team, sq, api, hq, pool) {   // the points it doesn't hol
 }
 function attack(team, sq, api, hq) {
   const mine = strength(team), theirs = seenStrength();
-  cmd.attackT = mine >= 1.5 * theirs ? cmd.attackT + 1 : 0;
-  if (!cmd.attacking && cmd.attackT >= 30 && sq.length >= 5) cmd.attacking = true;
+  cmd.attackT = mine >= knobs.ratio * theirs ? cmd.attackT + knobs.think : 0;   // seconds at that strength
+  if (!cmd.attacking && cmd.attackT >= 30 && sq.length >= knobs.squads) cmd.attacking = true;
   if (cmd.attacking && theirs > 0 && mine < theirs) cmd.attacking = false;
   if (!cmd.attacking) return false;
   // the target: the enemy's nearest held point, then his HQ once seen, then the nearest enemy seen, else a point to take
@@ -148,7 +161,7 @@ function attack(team, sq, api, hq) {
 // once a second. api (from main): squads(team) -> [{ grp, type, x, z, mode }], order(grps, x, z) -> result,
 // build(grp, kind, x, z) -> result
 export function stepCommander(dt, team, api) {
-  cmd.t += dt; if ((cmd.think -= dt) > 0) return; cmd.think = 1;
+  cmd.t += dt; if ((cmd.think -= dt) > 0) return; cmd.think = knobs.think;
   const hq = buildings.find(b => b.team === team && b.kind === 'hq' && !b.dead); if (!hq) return;
   look(team);
   const sq = api.squads(team);

@@ -5,7 +5,7 @@ import { canWalk } from './nav.js';
 
 export const START = 600, HQ_INCOME = 4, POINT_INCOME = 3, POINT_R = 6, TAKE = 10;
 // supply and earned: per side; hq: each side's HQ site index; hqBox: its box in voxels (to find it again after a rescan)
-export const SK = { supply: [0, 0], earned: [0, 0], built: [0, 0], hq: [-1, -1], hqBox: [null, null], checkT: 0, points: [] };
+export const SK = { supply: [0, 0], earned: [0, 0], built: [0, 0], hq: [-1, -1], hqBox: [null, null], checkT: 0, points: [], mult: [1, 1] };   // mult: each side's income × (difficulty)
 // a point: { x, z, holder (-1 none, 0, 1: whose it is, and earns), prog (0..1, how far side has it), side (-1, 0, 1) }
 
 // the HQ sites, found again after the sites are scanned
@@ -15,7 +15,7 @@ export function findHQs() {
 export function startSkirmish() { SK.supply = [START, START]; SK.earned = [0, 0]; SK.built = [0, 0]; SK.checkT = 0; resetPoints(); }
 
 export const hqAlive = t => SK.hq[t] >= 0 && !sites[SK.hq[t]].dead && siteAlive(SK.hq[t]);
-export const income = t => (hqAlive(t) ? HQ_INCOME : 0) + POINT_INCOME * SK.points.reduce((n, p) => n + (p.holder === t ? 1 : 0), 0);
+export const income = t => ((hqAlive(t) ? HQ_INCOME : 0) + POINT_INCOME * SK.points.reduce((n, p) => n + (p.holder === t ? 1 : 0), 0)) * SK.mult[t];
 
 // five supply points: one in front of each zone, three down the middle; each on the open cell nearest its mark that
 // is outside every building, with open ground round it
