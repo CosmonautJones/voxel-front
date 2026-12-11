@@ -24,8 +24,9 @@ import { TS, initTilt, resizeTilt, renderFrame } from './post.js';
 import { units, combat, npcKill, placeSquad, canPlace, groupAt, removeGroupAt, clearUnits, resetStats, stepBattle, afterPhysics, stepDead, draw, setRings, alive, strength, armyCost, stats } from './units.js';
 import { ui, makeThumbs, initUI, refresh, bindBoard, bindKeys, stepGhost, drawBattle, showEnd, hideEnd, say, stepMsg, budgetLeft } from './ui.js';
 import { lastSpots } from './spots.js';
+import { stepCut } from './cutaway.js';
 
-const G = { gidN: 0, battles: 0, phase: 'setup', map: 0, speed: 1, time: 0, endT: 0, blocks0: 0, slowT: 0, placements: [], battleMs: 0, battleN: 0, plansOn: false };   // battleMs/N: time spent in the battle step, read by the tests
+const G = { gidN: 0, battles: 0, phase: 'setup', map: 0, speed: 1, time: 0, endT: 0, blocks0: 0, slowT: 0, placements: [], battleMs: 0, battleN: 0, plansOn: false, cut: false };   // cut: the cutaway (V) is on   // battleMs/N: time spent in the battle step, read by the tests
 
 // ───────────────────────── hooks the engine calls upward
 Object.assign(hooks, {
@@ -180,6 +181,7 @@ const actions = {
     m.push(i); m.sort((a, b) => a - b); return 'on';
   },
   undoPoint(g) { const p = actions.placementOf(g); if (!p || !p.route || !p.route.length) return false; p.route.pop(); if (p.smoke) p.smoke = p.smoke.filter(i => i < p.route.length); if (p.breach && p.breach.i >= p.route.length) delete p.breach; p.occ = -1; if (p.route.length <= (p.g0 || 0)) untie(p); return true; },
+  toggleCut() { G.cut = !G.cut; say(G.cut ? 'Cutaway on' : 'Cutaway off', 1.2); },
   togglePlans() { G.plansOn = !G.plansOn; say(G.plansOn ? 'Plans shown' : 'Plans hidden', 1); refresh(); },
   plansOn: () => G.plansOn,
   clearSide(t) { clearUnits(t); syncPlacements(); },
@@ -306,6 +308,7 @@ function frame(now) {
   tick(rdt);
   stepCam(rdt * (G.slowT > 0 ? .6 : 1), rdt);
   stepGhost(); draw(); stepMsg(rdt);
+  stepCut(G.cut);
   drawRoutes(G.placements, ui.group, G.phase === 'setup' ? 1 : G.plansOn ? .6 : G.phase === 'battle' ? Math.max(0, 1 - G.time / 2) : 0, G.phase === 'setup' && ui.group.length ? ui.aim : null, G.phase === 'setup' ? ui.draft : null);   // routes fade out as the battle starts
   uploadLayers();
   const moving = G.phase === 'battle' || chunks.length > 0 || getPc() > 0;
