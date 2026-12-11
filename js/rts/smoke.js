@@ -82,7 +82,10 @@ let acc = 0;
 export function stepSmoke(dt) {
   for (let i = clouds.length - 1; i >= 0; i--) {
     const c = clouds[i];
-    c.age += dt; c.life -= dt; c.x += wx * dt; c.z += wz * dt;
+    c.age += dt; c.life -= dt;
+    const nx = c.x + wx * dt, nz = c.z + wz * dt;   // it drifts, but not off the board or into a building
+    if (nx >= 2 && nx <= MAP_M - 2 && !sites.some(s => !s.dead && inBox(s, nx, c.z, 1.2))) c.x = nx;
+    if (nz >= 2 && nz <= MAP_M - 2 && !sites.some(s => !s.dead && inBox(s, c.x, nz, 1.2))) c.z = nz;
     if (c.life <= 0) { clouds.splice(i, 1); continue; }
     c.r = c.age < GROW ? .6 + (R - .6) * c.age / GROW : R + .25 * Math.max(0, c.age - GROW - HOLD);   // spreads a little as it thins
   }

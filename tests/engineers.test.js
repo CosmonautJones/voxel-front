@@ -169,4 +169,18 @@ module.exports = async (page, t) => {
     RTS.ui.budget = 1; return { bad, tally };
   });
   t.ok(af.tally.eng > 0 && af.bad.length === 0, `autofillBreach: engineers in ${af.tally.eng} of ${af.tally.runs} fills; problems: ${af.bad.join('; ') || 'none'}`);
+
+  // releaseKeepsCharge: a stand-off release while the engineers back off from their charge: it still blows and its
+  // lamp goes; a release before the charge is set calls it off with no lamp left on the wall
+  const rel = async when => { await fresh([['engineer', 0, 22, 68], FAR]); return page.evaluate(async when => {
+    const A = RTS.actions, R = await import('./js/rts/routes.js');
+    const gp = RTS.G.placements[0].grp; A.addPoint(gp, 53.8, 68.5); A.fight(); RTS.units.forEach(u => { if (u.team === 0) u.hp = 1e9; });
+    const b = R.plans.get(gp).breach; let k = 0;
+    while (b.state !== when && k++ < 40 * 30) RTS.tick(1 / 30, 1);
+    const at = b.state; R.releasePlans(0, RTS.units);
+    for (k = 0; k < 15 * 30 && b.state !== 'blown'; k++) RTS.tick(1 / 30, 1);
+    return { at, state: b.state, lamp: !!b.lamp };
+  }, when); };
+  const rb = await rel('back'), rgo = await rel('go');
+  t.ok(rb.at === 'back' && rb.state === 'blown' && !rb.lamp && rgo.state === 'off' && !rgo.lamp, `releaseKeepsCharge: released in ${rb.at}: ${rb.state}, lamp ${rb.lamp}; released in ${rgo.at}: ${rgo.state}, lamp ${rgo.lamp}`);
 };

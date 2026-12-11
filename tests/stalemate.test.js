@@ -48,13 +48,38 @@ module.exports = async (page, t) => {
   q = await camp([['rifle', 14, 30, 0]], [['rifle', 80, 30, -1]]);
   const d = await page.evaluate(async () => {
     const N = await import('./js/rts/nav.js'), S = await import('./js/rts/sites.js'), { NC } = await import('./js/rts/config.js');
-    let k = 0; while (k++ < 20 * 30 && !S.sites[RTS.G.placements[0].occ].cells.includes(N.cellOf(RTS.units.find(u => u.team === 0 && u.alive).x, RTS.units.find(u => u.team === 0 && u.alive).z))) RTS.tick(1 / 30, 1);
+    const s0 = S.sites[RTS.G.placements[0].occ], allIn = () => RTS.units.every(u => u.team !== 0 || !u.alive || s0.cells.includes(N.cellOf(u.x, u.z)) && !N.door[N.cellOf(u.x, u.z)]);
+    let k = 0; while (k++ < 30 * 30 && !allIn()) RTS.tick(1 / 30, 1);   // every blue man in a room, none still in the doorway
     RTS.tick(1 / 30, 30);   // red's field rebuilt with blue inside
     const s = S.sites[RTS.G.placements[0].occ], F = N.field[1];
     const inDoor = s.doors.map(c => F[c]), outside = s.doors.map(c => Math.min(...[c - 1, c + 1, c - NC, c + NC].filter(n => !s.cells.includes(n) && !N.door[n]).map(n => F[n])));
     return { inside: k / 30, inDoor, outside };
   });
   t.ok(d.inDoor.every(v => v > 0) && d.outside.every(v => v < 1), `huntersStayOutOfDoors: blue inside after ${d.inside.toFixed(1)} s; red's field in the doorways ${d.inDoor.map(v => v > 1e8 ? '∞' : v.toFixed(1))}, just outside ${d.outside.map(v => v.toFixed(1))}`);
+  await reset();
+
+  // releaseIgnoresGuns: a howitzer with a route is left holding when its side goes on the attack
+  const rg = await page.evaluate(async () => {
+    const A = RTS.actions, R = await import('./js/rts/routes.js');
+    if (RTS.G.phase !== 'setup') A.edit(); A.setMap(2); A.clearSide(0); A.clearSide(1);
+    RTS.place('arty', 0, 10, 50); RTS.G.placements[0].route = [[14, 50]]; RTS.place('rifle', 0, 10, 30); RTS.G.placements[1].route = [[14, 30]]; RTS.place('rifle', 1, 85, 50);
+    A.fight(); R.releasePlans(0, RTS.units);
+    return RTS.G.placements.slice(0, 2).map(p => R.plans.get(p.grp)?.mode);
+  });
+  t.ok(rg[0] !== 'hunt' && rg[1] === 'hunt', `releaseIgnoresGuns: after the release the howitzer's plan is ${rg[0]}, the riflemen's ${rg[1]}`);
+  await reset();
+
+  // leaveOnlyWhenCalledOut: a man with no orders in a house stays put; a man whose squad gave the house up heads out
+  const lo = await page.evaluate(async () => {
+    const A = RTS.actions, R = await import('./js/rts/routes.js'), S = await import('./js/rts/sites.js'), N = await import('./js/rts/nav.js'), { NC } = await import('./js/rts/config.js');
+    if (RTS.G.phase !== 'setup') A.edit(); A.setMap(0); A.clearSide(0); A.clearSide(1);
+    RTS.place('rifle', 0, 12, 50); RTS.place('rifle', 1, 85, 50); A.fight();
+    const s = S.sites.find(s => s.kind === 'house' && s.cells.filter(k => !N.door[k]).length > 3), k = s.cells.find(k => !N.door[k]);
+    const u = RTS.units.find(u => u.team === 0); R.plans.delete(u.grp); u.x = k % NC + .5; u.z = (k / NC | 0) + .5; u.leaving = false;
+    const out = { x: 0, z: 0 }, idle = R.leaveDir(u, out); u.leaving = true; const called = R.leaveDir(u, out);
+    return { idle, called };
+  });
+  t.ok(!lo.idle && lo.called, `leaveOnlyWhenCalledOut: no orders, leaves ${lo.idle}; called out, leaves ${lo.called}`);
   await reset();
 
   // contactNeverTriggers: an ordinary Auto-fill battle on the Farmland

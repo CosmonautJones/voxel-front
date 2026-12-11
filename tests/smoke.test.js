@@ -117,4 +117,19 @@ module.exports = async (page, t) => {
   }, g);
   const t0 = im.throws[0], t1 = im.throws[1];
   t.ok(t0 && t0.t <= 10 && t0.toward > .7 && (!t1 || t1.t - t0.t >= 15), `improvisedSmoke: throws ${JSON.stringify(im.throws.map(x => ({ t: +x.t.toFixed(1), at: x.c.map(v => +v.toFixed(1)), toward: +x.toward.toFixed(2) })))}; grenades left ${im.nades}`);
+
+  // smokeDriftStaysOut: with the wind blowing east, a cloud by the east edge and one beside a building's west wall
+  // drift for 25 s and stay on the board and out of the building
+  const dr = await page.evaluate(async () => {
+    const A = RTS.actions, Sm = await import('./js/rts/smoke.js'), S = await import('./js/rts/sites.js'), { MAP_M } = await import('./js/rts/config.js');
+    if (RTS.G.phase !== 'setup') A.edit(); A.setMap(0); A.clearSide(0); A.clearSide(1);
+    let seed = 0; for (; seed < 200; seed++) { Sm.clearSmoke(); Sm.setWind(seed); const c = Sm.addCloud(40, 2.5); const x0 = c.x; Sm.stepSmoke(1); if (c.x - x0 > .09) break; }
+    Sm.clearSmoke();
+    const s = S.sites.filter(s => !s.dead && s.x0 > 6).sort((a, b) => (b.z1 - b.z0) - (a.z1 - a.z0))[0], zm = (s.z0 + s.z1) / 2;
+    const edge = Sm.addCloud(MAP_M - 2.2, 50), wall = Sm.addCloud(s.x0 - 1.5, zm);
+    for (let i = 0; i < 25 * 30; i++) Sm.stepSmoke(1 / 30);
+    const inside = S.sites.some(q => !q.dead && wall.x > q.x0 && wall.x < q.x1 && wall.z > q.z0 && wall.z < q.z1);
+    Sm.clearSmoke(); return { seed, edge: edge.x, max: MAP_M - 2, wall: wall.x, x0: s.x0, inside };
+  });
+  t.ok(dr.edge <= dr.max + 1e-6 && dr.wall < dr.x0 - 1 && !dr.inside, `smokeDriftStaysOut: wind seed ${dr.seed}; edge cloud at x ${dr.edge.toFixed(2)} (limit ${dr.max}); wall cloud at ${dr.wall.toFixed(2)}, the wall at ${dr.x0}`);
 };

@@ -63,7 +63,8 @@ export function renderFrame(zoomK) {   // zoomK: 0 close in, 1 far out; the furt
     const amt = TS.amount * (.55 + .7 * zoomK) * renderer.getPixelRatio(), band = TS.band * (1.25 - .55 * zoomK);
     for (const p of [TS.tiltH, TS.tiltV]) { const u = p.uniforms; u.uAmt.value = amt; u.uFocus.value = TS.focus; u.uBand.value = band; }
     TS.tiltH.enabled = TS.tiltV.enabled = TS.amount > .01;
-    TS.grade.uniforms.uT.value = (fN++) % 61; TS.grade.uniforms.uFog.value = fogU.value; TS.grade.uniforms.uNight.value = nightU.value;   // (a ShaderPass keeps its own copy of the uniforms) TS.grade.uniforms.uSat.value = 1 + .35 * Math.min(1, TS.amount * 1.3);
+    TS.grade.uniforms.uT.value = (fN++) % 61; TS.grade.uniforms.uFog.value = fogU.value; TS.grade.uniforms.uNight.value = nightU.value;   // (a ShaderPass keeps its own copy of the uniforms)
+    TS.grade.uniforms.uSat.value = 1 + .35 * Math.min(1, TS.amount * 1.3);
     dustMat.uniforms.uLin.value = 1; TS.comp.render();
   } else { dustMat.uniforms.uLin.value = 0; renderer.clear(); renderer.render(scene, camera); }
 }

@@ -71,7 +71,7 @@ function advance(plan) {
 function giveUp(plan, units) {   // the building is gone (or the squad is): back to hunting
   const s = sites[plan.occ];
   if (s && s.holder[plan.team] === plan.grp) s.holder[plan.team] = null;
-  for (const u of units) if (u.grp === plan.grp) { if (s) freeSlots(plan.occ, u); u.slot = u.slotQ = null; }
+  for (const u of units) if (u.grp === plan.grp) { if (s) freeSlots(plan.occ, u); u.slot = u.slotQ = null; u.leaving = true; }   // out by a door
   plan.mode = 'hunt';
 }
 
@@ -206,8 +206,10 @@ export function stepPlans(dt, units, t = 0) {
 // snipers come down off their perches to go looking with the rest
 export function releasePlans(team, units) {
   for (const plan of plans.values()) {
-    if (plan.team !== team || plan.mode === 'hunt') continue;
-    const b = plan.breach; if (b && (b.state === 'go' || b.state === 'plant' || b.state === 'back')) { b.state = 'off'; if (b.planter) b.planter.planting = false; }
+    if (plan.team !== team || plan.mode === 'hunt' || plan.leader?.kind === 'gun') continue;   // guns stay where they were put
+    const b = plan.breach;
+    if (b && (b.state === 'plant' || b.state === 'back' || b.state === 'fuse')) continue;   // a charge being set goes off first
+    if (b && b.state === 'go') b.state = 'off';
     if (plan.occ >= 0) giveUp(plan, units); else plan.mode = 'hunt';
   }
   for (const u of units) if (u.team === team && u.type === 'sniper') { u.perch = null; }   // null: no perch, and none picked again
@@ -301,9 +303,10 @@ function breachDir(u, plan, out) {
 }
 // may he stand at (x, z)? Men sent into a building may also use doorways
 export const walkable = (u, x, z) => canWalk(x, z) || !!(doorOpen[cellOf(x, z)] && (planOf(u)?.mode === 'occupy' || u.leaving));
-// a man with no orders inside a building (a squad called out of it): to its nearest doorway, and out. False once he is
-// in the doorway (the side's field leads him on) or outside
+// a man whose squad was called out of a building (giveUp): to its nearest doorway, and out. False once he is in the
+// doorway (the side's field leads him on) or outside, and for anyone else
 export function leaveDir(u, out) {
+  if (!u.leaving) return false;
   const k = cellOf(u.x, u.z), s = sites[siteAt(u.x, u.z)];
   if (!s || s.dead || !s.doors.length || !s.cells.includes(k) && !s.doors.includes(k)) { u.leaving = false; return false; }
   u.leaving = true; if (s.doors.includes(k)) return false;

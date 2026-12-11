@@ -74,13 +74,14 @@ module.exports = async (page, t) => {
   t.ok(cs.join() === '2,2,2,2' && inBattle === 2 && inSetup === 3, `condSurvives: fight/edit/rematch/map ${cs.join(',')}; L in battle ${inBattle}; L in setup ${inSetup}`);
 
   // nightBoardReadable: the same squad at the default view, by day and by night; the night pixels keep 60 % of the light
-  const shot = async c => {
-    const pts = await page.evaluate(async c => {
+  const shot = async (c, team = 0) => {
+    const pts = await page.evaluate(async ([c, team]) => {
       const A = RTS.actions; if (RTS.G.phase !== 'setup') A.edit(); A.setCond(c); A.setMap(0); A.clearSide(0); A.clearSide(1);
       RTS.place('rifle', 0, 16, 40); RTS.place('rifle', 1, 82, 50);
+      if (team === 1) { const b = RTS.units.filter(u => u.team === 0), r = RTS.units.filter(u => u.team === 1); r.forEach((u, i) => { const v = b[i % b.length]; [u.x, u.z, v.x, v.z] = [v.x, v.z, 82, 50 + i]; }); }
       Object.assign(RTS.cam, { tx: 17, gx: 17, tz: 41, gz: 41, dist: 46, gdist: 46, yaw: -.62, gyaw: -.62, pitch: .86, gpitch: .86 });
-      return RTS.units.filter(u => u.team === 0).map(u => RTS.toScreen(u.x, u.y + .8, u.z));
-    }, c);
+      return RTS.units.filter(u => u.team === team).map(u => RTS.toScreen(u.x, u.y + .8, u.z));
+    }, [c, team]);
     await page.waitForTimeout(1500);
     const png = (await page.screenshot()).toString('base64');
     return page.evaluate(async ([png, pts]) => {
@@ -91,7 +92,13 @@ module.exports = async (page, t) => {
       return sum / n;
     }, [png, pts]);
   };
-  const day = await shot(0), night = await shot(2);
+  const day = await shot(0), night = await shot(2), rday = await shot(0, 1), rnight = await shot(2, 1);
   await page.evaluate(() => RTS.actions.setCond(0));
   t.ok(night >= .6 * day, `nightBoardReadable: mean luminance round the squad by day ${day.toFixed(3)}, by night ${night.toFixed(3)} (${(night / day * 100).toFixed(0)} %)`);
+  t.ok(rnight >= .6 * rday, `nightBoardReadable: red at the same spot by day ${rday.toFixed(3)}, by night ${rnight.toFixed(3)} (${(rnight / rday * 100).toFixed(0)} %)`);
+
+  // gradeFollowsMiniature: the grade's saturation follows the Miniature amount (none with tilt-shift at 0)
+  const sat = async a => { await page.evaluate(a => { RTS.TS.amount = a; }, a); await page.waitForTimeout(200); return page.evaluate(() => RTS.TS.grade.uniforms.uSat.value); };
+  const s0 = await sat(0), s1 = await sat(.75); await page.evaluate(() => { RTS.TS.amount = .75; });
+  t.ok(Math.abs(s0 - 1) < 1e-6 && Math.abs(s1 - (1 + .35 * Math.min(1, .75 * 1.3))) < 1e-6, `gradeFollowsMiniature: saturation ${s0} at 0, ${s1} at 0.75`);
 };
