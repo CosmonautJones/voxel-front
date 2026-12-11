@@ -14,9 +14,10 @@ import { units, ghost, canPlace, removeGroupAt, armyCost, stats, alive, strength
 
 const $ = id => document.getElementById(id);
 // team: the side Auto-fill and Clear act on; group: the selected squads (one, from a click, or several, from a dragged
-// box); sel: the selected squad when there is exactly one
+// box); sel: the selected squad when there is exactly one; aim: where the selected squads' men would stand for a click
+// where the pointer is ([{ team, spots }], see actions.preview)
 export const ui = {
-  team: 0, tool: 'rifle', budget: 1, hover: null, msgT: 0, group: [],
+  team: 0, tool: 'rifle', budget: 1, hover: null, msgT: 0, group: [], aim: null,
   get sel() { return this.group.length === 1 ? this.group[0] : null; }, set sel(g) { this.group = g == null ? [] : [g]; },
 };
 export const sideAt = x => x < MAP_M / 2 ? 0 : 1;   // a unit dropped in the west is blue's, in the east red's
@@ -122,9 +123,10 @@ export function bindBoard(el) {
       const [x0, y0] = down; Object.assign(box.style, { left: Math.min(x0, e.clientX) + 'px', top: Math.min(y0, e.clientY) + 'px', width: Math.abs(e.clientX - x0) + 'px', height: Math.abs(e.clientY - y0) + 'px' }); box.hidden = false;
     }
     const was = shown(), p = groundPick(e.clientX, e.clientY); ui.hover = p ? [p.x, p.z] : null;
+    const q = ui.group.length && !(e.buttons & 1) && (pickWorld(e.clientX, e.clientY) || p); ui.aim = q ? A.preview(ui.group, q.x, q.z) : null;   // the same pick as a click
     if (shown() !== was) cards();
   });
-  el.addEventListener('pointerleave', () => { const was = shown(); ui.hover = null; if (shown() !== was) cards(); });
+  el.addEventListener('pointerleave', () => { const was = shown(); ui.hover = null; ui.aim = null; if (shown() !== was) cards(); });
   el.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY, e.button, performance.now(), e.shiftKey]; });
   el.addEventListener('pointerup', e => {
     if (!down || A.phase() !== 'setup') { down = null; box.hidden = true; return; }
@@ -152,6 +154,7 @@ export function bindBoard(el) {
 // with squads selected, a click on the map adds a waypoint (for a group, one each, in line or column); a building
 // sends infantry in (of a group, the nearest infantry squad; the rest wait outside)
 function routeClick(cx, cy) {
+  ui.aim = null;   // shown again from the new end of the route when the pointer next moves
   const p = pickWorld(cx, cy) || groundPick(cx, cy); if (!p) return;
   if (ui.group.length === 1) {   // on one of its own numbered rings: mark smoke there (or take the mark off)
     const g0 = groundPick(cx, cy), route = A.placementOf(ui.sel)?.route || [];
