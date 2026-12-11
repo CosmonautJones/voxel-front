@@ -100,8 +100,9 @@ export function drawRoutes(placements, sel, alpha, aim, draft, battle) {
     const a = alpha * (!on.length || on.includes(p.grp) ? 1 : .6);
     col.setHex(TEAMS[p.team].ring).lerp(WHITE, .35);   // lifted toward white so it reads over the zone wash
     let px = p.x, pz = p.z, k = 0;
+    const done = battle ? p.done || 0 : 0;   // in battle, the points already reached are not drawn: the line runs from the squad
     for (const [x, z] of p.route) {
-      k++;
+      k++; if (k <= done) continue;
       dashLine(px, pz, x, z, col, a); px = x; pz = z;
       if (nm < MAXM) {
         rings.setMatrixAt(nm, m4.compose(pos.set(x, groundAt(x, z) + .07, z), q.identity(), scl.set(1, 1, 1)));

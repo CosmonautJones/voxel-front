@@ -125,7 +125,7 @@ export function bindBoard(el) {
   const onSelected = p => units.some(u => u.alive && ui.group.includes(u.grp) && Math.hypot(u.x - p.x, u.z - p.z) < 1.5)
     || ui.group.some(g => { const q = A.placementOf(g)?.route?.at(-1); return q && Math.hypot(q[0] - p.x, q[1] - p.z) < 1.5; });
   el.addEventListener('pointermove', e => {
-    if (A.phase() !== 'setup' || e.pointerType === 'touch') { box.hidden = true; return; }
+    if (A.phase() === 'over' || e.pointerType === 'touch') { box.hidden = true; return; }
     if (!(e.buttons & 1)) { box.hidden = true; if (down && down[2] === 0) down = null; }   // let go somewhere else (over a panel)
     else if (path) {   // drawing a path: the line follows the pointer over the ground
       const g = groundPick(e.clientX, e.clientY), l = path.at(-1);
@@ -142,37 +142,39 @@ export function bindBoard(el) {
   el.addEventListener('pointerleave', () => { const was = shown(); ui.hover = null; ui.aim = null; if (shown() !== was) cards(); });
   el.addEventListener('pointerdown', e => {
     down = [e.clientX, e.clientY, e.button, performance.now(), e.shiftKey]; path = null; ui.draft = null;
-    if (A.phase() !== 'setup' || e.button !== 0 || e.shiftKey || e.pointerType === 'touch' || !ui.group.length) return;
+    if (A.phase() === 'over' || e.button !== 0 || e.shiftKey || e.pointerType === 'touch' || !ui.group.length) return;
     const p = groundPick(e.clientX, e.clientY);
     if (p && onSelected(p)) { path = [[p.x, p.z]]; ui.draft = { team: A.placementOf(ui.group[0])?.team ?? ui.team, pts: path }; ui.aim = null; }
   });
   el.addEventListener('pointerup', e => {
-    if (!down || A.phase() !== 'setup') { down = null; box.hidden = true; return; }
+    const war = A.phase() === 'battle';   // in battle: select squads (in a skirmish, your own) and give them orders
+    if (!down || A.phase() === 'over') { down = null; box.hidden = true; return; }
     const drag = boxOn(e), [x0, y0, btn, t0, sh] = down, line = path; down = null; path = null; ui.draft = null; box.hidden = true;
     if (line && Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) > 7) {   // a drawn path: into waypoints (a short one is a click)
       let L = 0; for (let i = 1; i < line.length; i++) L += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
       if (L < 3) { routeClick(e.clientX, e.clientY); return; }
       const w = pickWorld(e.clientX, e.clientY); if (w) line[line.length - 1] = [w.x, w.z];   // let go over a roof: that building, as a click
-      sayRoute(A.addPath(ui.group, simplify(line)), true); refresh(); return;
+      sayRoute(war ? A.order(ui.group, 0, 0, simplify(line)) : A.addPath(ui.group, simplify(line)), true); refresh(); return;
     }
     if (drag) {   // the squads in the box, of the side with more there
-      ui.group = boxSelect(x0, y0, e.clientX, e.clientY);
+      ui.group = boxSelect(x0, y0, e.clientX, e.clientY, war ? A.commandable : null);
       if (ui.group.length) { ui.team = A.placementOf(ui.group[0])?.team ?? ui.team; say(ui.group.length > 1 ? `${ui.group.length} squads: click the map to send them, or drag from one of them to draw a path` : 'Squad selected: click to add a point, or drag from it to draw a path', 2.2); }
       refresh(); return;
     }
     if (Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) > 7 || sh) return;
     const p = groundPick(e.clientX, e.clientY), long = performance.now() - t0 > 600;
     const remove = () => { if (!p) return; const k = removeGroupAt(p.x, p.z, 0) ?? removeGroupAt(p.x, p.z, 1); if (k) { A.removed(); refresh(); } };
-    if (long) { if (e.pointerType === 'touch') remove(); return; }   // on a touch screen, a long press takes a squad back
+    if (long) { if (e.pointerType === 'touch' && !war) remove(); return; }   // on a touch screen, a long press takes a squad back
     if (btn === 2) {   // undo the selected squad's last point (with none left, let go of it); with none selected, take back the squad
-      if (ui.group.length) { undo(); refresh(); } else remove();
+      if (war) ui.group = []; else if (ui.group.length) undo(); else remove();   // in battle: let go
+      refresh();
       return;
     }
     if (btn !== 0) return;
     const g = p && A.groupAt(p.x, p.z);   // a squad, of either side, under the pointer: select it to route it, or let go of it
-    if (g != null) { ui.sel = ui.sel === g ? null : g; if (ui.sel != null) ui.team = A.placementOf(g)?.team ?? ui.team; refresh(); return; }
+    if (g != null && (!war || A.commandable(g))) { ui.sel = ui.sel === g ? null : g; if (ui.sel != null) ui.team = A.placementOf(g)?.team ?? ui.team; refresh(); return; }
     if (ui.group.length) { routeClick(e.clientX, e.clientY); return; }
-    if (p) tryPlace(p.x, p.z);
+    if (p && !war) tryPlace(p.x, p.z);
   });
 }
 // with squads selected, a click on the map adds a waypoint (for a group, one each, fanned out across the march); a building
@@ -180,6 +182,7 @@ export function bindBoard(el) {
 function routeClick(cx, cy) {
   ui.aim = null;   // shown again from the new end of the route when the pointer next moves
   const p = pickWorld(cx, cy) || groundPick(cx, cy); if (!p) return;
+  if (A.phase() === 'battle') { sayRoute(A.order(ui.group, p.x, p.z)); refresh(); return; }   // an order: off they go
   if (ui.group.length === 1) {   // on one of its own numbered rings: mark smoke there (or take the mark off)
     const g0 = groundPick(cx, cy), route = A.placementOf(ui.sel)?.route || [];
     const i = g0 ? route.findIndex(q => Math.hypot(q[0] - g0.x, q[1] - g0.z) < 1.2) : -1;
@@ -199,6 +202,7 @@ function sayRoute(r, drawn) {
   else if (r === 'breach') say(ui.group.length > 1 ? 'Engineers will blow a doorway there; the rest wait outside' : 'They will blow a doorway there', 1.8);
   else if (r === 'taken') say('One breach per engineer squad', 1.6);
   else if (r === 'refused') say("Can't send them there", 1.6);
+  else if (r === 'busy') say('They are setting a charge: they go once it has blown', 1.8);
   else if (drawn) say(ui.group.length > 1 ? 'Path drawn: they follow it in file and fan out at the end' : 'Path drawn', 1.4);
 }
 // what is under the pointer: the first block the view ray meets (a roof, a wall), else the ground

@@ -11,7 +11,7 @@ import { GRID, MAP_M, TYPES, ORDER, ZONES, ZZ, BUDGETS } from './config.js';
 import { groundSetup, buildMap, zoneMeshes, MAPS } from './map.js';
 import { navAll, navRows } from './nav.js';
 import { scanSites } from './sites.js';
-import { startPlans, releasePlans } from './routes.js';
+import { startPlans, releasePlans, reorder, plans, planOpts } from './routes.js';
 import { stepSmoke, clearSmoke, setWind } from './smoke.js';
 import { COND, cond, setCond, armFlares, clearFlares, stepFlares } from './conditions.js';
 import { sites, siteAt } from './sites.js';
@@ -84,6 +84,13 @@ function startForce() {
     const spots = [[6, -5], [6, 5], [9, 0], [6, -9], [6, 9], [10, -6], [10, 6], [3, -8], [3, 8], [12, 0]];
     for (const type of ['rifle', 'rifle', 'engineer']) for (const [dx, dz] of spots) { const x = cx + f * dx, z = cz + dz; if (canPlace(type, t, x, z)) { actions.place(type, t, x, z); break; } }
   }
+}
+// engineers in the middle of setting a charge: they can't be sent off until it has blown
+const busy = g => { const b = plans.get(g)?.breach; return !!b && (b.state === 'plant' || b.state === 'back' || b.state === 'fuse'); };
+// a squad's placement made ready for a new order in battle: no route, starting from its leader
+function fresh(p) {
+  p.route = []; p.smoke = []; p.occ = -1; delete p.breach; untie(p);
+  const L = units.find(u => u.grp === p.grp && u.alive); if (L) { p.x = L.x; p.z = L.z; }
 }
 function untie(p) { delete p.gid; delete p.g0; delete p.rank; }   // out of its group: its group points are gone
 function respawn() { ui.sel = null; clearUnits(); for (const p of G.placements) p.grp = canPlace(p.type, p.team, p.x, p.z) ? placeSquad(p.type, p.team, p.x, p.z) : -1; }
@@ -186,10 +193,14 @@ const actions = {
   },
   // where each selected squad's men would stand for a click at (x, z): the click is made and taken back, so the dots
   // are what the click would really do. [{ team, spots }]
-  // With pts (a drawn line, simplified), the dots are where the path would leave them.
+  // With pts (a drawn line, simplified), the dots are where the path would leave them. In battle, as an order would:
+  // from where each squad is now
   preview(gs, x, z, pts) {
-    const ps = gs.map(actions.placementOf).filter(Boolean), K = ['route', 'occ', 'breach', 'gid', 'g0', 'rank'], n = G.gidN;
+    const war = G.phase === 'battle';
+    if (war) gs = gs.filter(g => actions.commandable(g) && !busy(g));
+    const ps = gs.map(actions.placementOf).filter(Boolean), K = ['route', 'occ', 'breach', 'gid', 'g0', 'rank', 'smoke', 'x', 'z'], n = G.gidN;
     const kept = ps.map(p => { const o = {}; for (const k of K) if (k in p) o[k] = structuredClone(p[k]); return o; });
+    if (war) ps.forEach(fresh);
     if (pts) { if (pts.length) actions.addPath(gs, pts); }
     else if (ps.length > 1) actions.addGroupPoint(gs, x, z); else if (ps.length) actions.addPoint(ps[0].grp, x, z);
     const out = ps.map(p => ({ team: p.team, spots: lastSpots(p) })).filter(o => o.spots);
@@ -205,6 +216,23 @@ const actions = {
     m.push(i); m.sort((a, b) => a - b); return 'on';
   },
   undoPoint(g) { const p = actions.placementOf(g); if (!p || !p.route || !p.route.length) return false; p.route.pop(); if (p.smoke) p.smoke = p.smoke.filter(i => i < p.route.length); if (p.breach && p.breach.i >= p.route.length) delete p.breach; p.occ = -1; if (p.route.length <= (p.g0 || 0)) untie(p); return true; },
+  // an order in battle: the selected squads drop what they were doing and go, from where they are, by click (x, z) or a
+  // drawn path (pts); what addPoint/addGroupPoint/addPath give, or 'busy' (engineers setting a charge) or 'refused'.
+  // In a skirmish, only blue's squads take orders. Edit puts every squad back as it was set out (G.saved)
+  order(gs, x, z, pts) {
+    if (G.phase !== 'battle') return 'refused';
+    gs = gs.filter(g => actions.commandable(g) && units.some(u => u.grp === g && u.alive)); if (!gs.length) return 'refused';
+    const free = gs.filter(g => !busy(g)); if (!free.length) return 'busy';
+    const ps = free.map(actions.placementOf), K = ['route', 'occ', 'breach', 'gid', 'g0', 'rank', 'smoke', 'x', 'z'];
+    const kept = ps.map(p => { const o = {}; for (const k of K) if (k in p) o[k] = structuredClone(p[k]); return o; });
+    ps.forEach(fresh);
+    const r = pts ? actions.addPath(free, pts) : free.length > 1 ? actions.addGroupPoint(free, x, z) : actions.addPoint(free[0], x, z);
+    if (r === 'refused' || r === 'taken') { ps.forEach((p, i) => { for (const k of K) delete p[k]; Object.assign(p, kept[i]); }); return r; }
+    for (const p of ps) reorder(p, units);
+    return r;
+  },
+  // whether the player can give this squad orders: any squad in setup, and in battle any squad except the enemy's in a skirmish
+  commandable(g) { const p = actions.placementOf(g); return !!p && (G.phase === 'setup' || G.mode !== 'skirmish' || p.team === 0); },
   toggleCut() { G.cut = !G.cut; say(G.cut ? 'Cutaway on' : 'Cutaway off', 1.2); },
   togglePlans() { G.plansOn = !G.plansOn; say(G.plansOn ? 'Plans shown' : 'Plans hidden', 1); refresh(); },
   plansOn: () => G.plansOn,
@@ -212,12 +240,16 @@ const actions = {
   autofill,
   fight() {
     if (G.phase !== 'setup' || !alive(0) || !alive(1)) { if (G.phase === 'setup') say('Both sides need an army: place units, or press Auto-fill for each side', 2.6); return; }
-    resetStats(); G.time = 0; G.endT = 0; G.attackT = null; ui.sel = null; setWind(G.map * 7 + ++G.battles); armFlares(units); startPlans(G.placements, units); if (G.mode === 'skirmish') startSkirmish(); setPhase('battle'); setSpeed(1);
+    resetStats(); G.time = 0; G.endT = 0; G.attackT = null; ui.sel = null; setWind(G.map * 7 + ++G.battles); armFlares(units);
+    G.saved = structuredClone(G.placements);   // the board as set out: Edit and Rematch go back to it, whatever orders were given
+    planOpts.hunt = G.mode !== 'skirmish';
+    if (G.mode === 'skirmish') for (const p of G.placements) if (!(p.route || []).length && (p.occ ?? -1) < 0) p.route = [[p.x, p.z]];   // no orders: hold there
+    startPlans(G.placements, units); if (G.mode === 'skirmish') startSkirmish(); setPhase('battle'); setSpeed(1);
     say('Battle!', 1.4); hotspot(MAP_M / 2, MAP_M / 2, 1);
   },
   setSpeed,
-  rematch() { hideEnd(); resetWorld(); respawn(); syncPlacements(); setPhase('setup'); actions.fight(); },
-  edit() { hideEnd(); resetWorld(); respawn(); syncPlacements(); setPhase('setup'); },
+  rematch() { actions.edit(); actions.fight(); },
+  edit() { hideEnd(); if (G.saved) { G.placements = G.saved; G.saved = null; } resetWorld(); respawn(); syncPlacements(); setPhase('setup'); },
   // conditions: part of the setup, like the map; fixed once the battle starts
   cond: () => cond.i,
   setCond(i) { if (G.phase !== 'setup') return false; setCond(i); fogFit(); refresh(); say(['Day', 'Dusk', 'Night: men see 15 m, except what flares and fires light', 'Fog: men see 18 m'][cond.i], 2); return true; },
@@ -326,6 +358,13 @@ function tick(rdt) {
   }
 }
 
+// in battle a placement follows its squad: its leader, and the waypoints already reached (drawn no more)
+function follow() {
+  for (const p of G.placements) {
+    const pl = plans.get(p.grp), L = pl?.leader?.alive ? pl.leader : units.find(u => u.grp === p.grp && u.alive); if (!L) continue;
+    p.x = L.x; p.z = L.z; p.done = pl ? Math.min(pl.i, (p.route || []).length) : 0;
+  }
+}
 function frame(now) {
   requestAnimationFrame(frame);
   const rdt = Math.min(.05, (now - last) / 1000); last = now; frameN++;
@@ -333,7 +372,11 @@ function frame(now) {
   stepCam(rdt * (G.slowT > 0 ? .6 : 1), rdt);
   stepGhost(); draw(); stepMsg(rdt);
   stepCut(G.cut); drawFlags(SK.points, now / 1000);
-  drawRoutes(G.placements, ui.group, G.phase === 'setup' ? 1 : G.plansOn ? .6 : G.phase === 'battle' ? Math.max(0, 1 - G.time / 2) : 0, G.phase === 'setup' && ui.group.length ? ui.aim : null, G.phase === 'setup' ? ui.draft : null, G.phase !== 'setup');   // routes fade out as the battle starts
+  if (G.phase === 'battle') follow();
+  const war = G.phase === 'battle', picked = war && ui.group.length && !G.plansOn;   // in battle the selected squads' orders show
+  drawRoutes(picked ? G.placements.filter(p => ui.group.includes(p.grp)) : G.placements, ui.group,
+    G.phase === 'setup' ? 1 : picked ? .9 : G.plansOn ? .6 : war ? Math.max(0, 1 - G.time / 2) : 0,
+    (G.phase === 'setup' || war) && ui.group.length ? ui.aim : null, G.phase === 'setup' || war ? ui.draft : null, G.phase !== 'setup');   // routes fade out as the battle starts
   uploadLayers();
   const moving = G.phase === 'battle' || chunks.length > 0 || getPc() > 0;
   if (S.shadowDirty || (moving && frameN % (fps < 40 ? 3 : 1) === 0)) { renderer.shadowMap.needsUpdate = true; S.shadowDirty = false; }
