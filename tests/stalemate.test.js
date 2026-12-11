@@ -42,6 +42,21 @@ module.exports = async (page, t) => {
   t.ok(r.at90 && r.at90.every(m => m === 'hunt') && /Both sides go on the attack/.test(r.msg), `evenBothAttack: modes at 92 s ${r.at90}; said "${r.msg}"`);
   await reset();
 
+  // huntersStayOutOfDoors: blue holds the west house. A house with an enemy in it is reached at its doors: in red's
+  // field the cells just outside each doorway are where blue is, never the doorway itself (no one but its own squad
+  // stands in a doorway)
+  q = await camp([['rifle', 14, 30, 0]], [['rifle', 80, 30, -1]]);
+  const d = await page.evaluate(async () => {
+    const N = await import('./js/rts/nav.js'), S = await import('./js/rts/sites.js'), { NC } = await import('./js/rts/config.js');
+    let k = 0; while (k++ < 20 * 30 && !S.sites[RTS.G.placements[0].occ].cells.includes(N.cellOf(RTS.units.find(u => u.team === 0 && u.alive).x, RTS.units.find(u => u.team === 0 && u.alive).z))) RTS.tick(1 / 30, 1);
+    RTS.tick(1 / 30, 30);   // red's field rebuilt with blue inside
+    const s = S.sites[RTS.G.placements[0].occ], F = N.field[1];
+    const inDoor = s.doors.map(c => F[c]), outside = s.doors.map(c => Math.min(...[c - 1, c + 1, c - NC, c + NC].filter(n => !s.cells.includes(n) && !N.door[n]).map(n => F[n])));
+    return { inside: k / 30, inDoor, outside };
+  });
+  t.ok(d.inDoor.every(v => v > 0) && d.outside.every(v => v < 1), `huntersStayOutOfDoors: blue inside after ${d.inside.toFixed(1)} s; red's field in the doorways ${d.inDoor.map(v => v > 1e8 ? '∞' : v.toFixed(1))}, just outside ${d.outside.map(v => v.toFixed(1))}`);
+  await reset();
+
   // contactNeverTriggers: an ordinary Auto-fill battle on the Farmland
   const c = await page.evaluate(async () => {
     const A = RTS.actions, U = await import('./js/rts/units.js');
@@ -77,6 +92,6 @@ module.exports = async (page, t) => {
     return { fireT, moved, gunMoved, err, msg: document.getElementById('msg').textContent, seenT: U.stats.seenT, time: RTS.G.time, phase: RTS.G.phase };
   });
   t.ok(sn.fireT > 0 && sn.moved > 5 && !sn.err, `stalemateSnipersHunt: the rule fired at ${sn.fireT.toFixed(1)} s ("${sn.msg}"); the snipers went ${sn.moved.toFixed(1)} m from their perch in 20 s; ${sn.err || 'no error'} (seen ${sn.seenT}, ${sn.time.toFixed(0)} s, ${sn.phase})`);
-  t.ok(sn.gunMoved < 1, `stalemateSnipersHunt: the howitzer moved ${sn.gunMoved.toFixed(2)} m`);
+  t.ok(sn.gunMoved < 3, `stalemateSnipersHunt: the howitzer stays (moved ${sn.gunMoved.toFixed(2)} m: men squeezing past nudge it, a gun that joined the hunt would go much further)`);
   await reset();
 };

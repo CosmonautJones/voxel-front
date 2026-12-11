@@ -9,7 +9,7 @@ import { boom, tone, sample } from '../audio.js';
 import { TEAMS, TYPES, WPN, ZONES, ZZ, GRID, NC } from './config.js';
 import { sites, siteAt } from './sites.js';
 import { soldierGeo, legGeo, headlessGeo, gibParts, makeTank, makeGun, SS } from './models.js';
-import { flowDir, groundAt, canWalk, navAround, buildField, coverToward, rough, cellOf } from './nav.js';
+import { flowDir, groundAt, canWalk, navAround, buildField, coverToward, rough, cellOf, door } from './nav.js';
 import { dig } from './terrain.js';
 import { scorch, blood } from './map.js';
 import { findCover, claimCell, releaseCell, clearClaims, poseFor } from './cover.js';
@@ -388,10 +388,12 @@ export function stepBattle(dt) {
   clock += dt;
   stepPlans(dt, units, clock);
   if ((fieldT -= dt) <= 0) {   // re-plan each side's routes in turn
-    fieldT = .35; const t = fieldSide, src = [];
+    fieldT = .35; const t = fieldSide, src = [], held = new Set();
     for (const e of units) if (e.alive && e.team !== t) {
       src.push(e.x, e.z);
-      const s = sites[siteAt(e.x, e.z)]; if (s && !s.dead) for (const k of s.doors) src.push(k % NC + .5, (k / NC | 0) + .5);   // a man in a building is reached at its doors
+      const i = siteAt(e.x, e.z), s = sites[i]; if (!s || s.dead || held.has(i)) continue;
+      held.add(i);   // a man in a building is reached at its doors: from just outside them, never in the doorway
+      for (const k of s.doors) for (const n of [k - 1, k + 1, k - NC, k + NC]) if (!door[n] && !s.cells.includes(n) && canWalk(n % NC + .5, (n / NC | 0) + .5)) src.push(n % NC + .5, (n / NC | 0) + .5);
     }
     buildField(t, src); fieldSide ^= 1;
   }
