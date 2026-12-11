@@ -29,6 +29,7 @@ import { SK, findHQs, startSkirmish, stepSkirmish, skirmishWinner, placePoints }
 import { drawFlags } from './flags.js';
 import { hqSpot, buildHQ, KINDS, buildings, resetBuildings, registerHQ, canBuild, startBuilding, stepBuildings, unlocked, queue, unqueue, stepProduction, doorSpot, buildingAt, BUILD_T } from './bases.js';
 import { drawFootprint, drawRising } from './footprint.js';
+import { stepCommander, resetCommander } from './commander.js';
 
 const G = { gidN: 0, battles: 0, phase: 'setup', map: 0, speed: 1, time: 0, endT: 0, blocks0: 0, slowT: 0, placements: [], battleMs: 0, battleN: 0, plansOn: false, cut: false, mode: 'battle' };   // mode: 'battle' (the simulator) or 'skirmish'   // cut: the cutaway (V) is on   // battleMs/N: time spent in the battle step, read by the tests
 
@@ -220,35 +221,10 @@ const actions = {
   // an order in battle: the selected squads drop what they were doing and go, from where they are, by click (x, z) or a
   // drawn path (pts); what addPoint/addGroupPoint/addPath give, or 'busy' (engineers setting a charge) or 'refused'.
   // In a skirmish, only blue's squads take orders. Edit puts every squad back as it was set out (G.saved)
-  order(gs, x, z, pts) {
-    if (G.phase !== 'battle') return 'refused';
-    gs = gs.filter(g => actions.commandable(g) && units.some(u => u.grp === g && u.alive)); if (!gs.length) return 'refused';
-    const free = gs.filter(g => !busy(g)); if (!free.length) return 'busy';
-    const ps = free.map(actions.placementOf), K = ['route', 'occ', 'breach', 'gid', 'g0', 'rank', 'smoke', 'x', 'z'];
-    const kept = ps.map(p => { const o = {}; for (const k of K) if (k in p) o[k] = structuredClone(p[k]); return o; });
-    ps.forEach(fresh);
-    const r = pts ? actions.addPath(free, pts) : free.length > 1 ? actions.addGroupPoint(free, x, z) : actions.addPoint(free[0], x, z);
-    if (r === 'refused' || r === 'taken') { ps.forEach((p, i) => { for (const k of K) delete p[k]; Object.assign(p, kept[i]); }); return r; }
-    for (const p of ps) reorder(p, units);
-    return r;
-  },
+  order(gs, x, z, pts) { return G.phase === 'battle' ? command(gs.filter(actions.commandable), x, z, pts) : 'refused'; },
   // a skirmish building by an engineer squad of the player's: paid now, put up as the engineers work at it. The engineers
   // are sent to its nearer side. 'ok', or why not ('supply', 'zone', 'road', 'building', 'blocked', 'refused')
-  build(g, kind, x, z) {
-    const p = actions.placementOf(g);
-    if (G.phase !== 'battle' || G.mode !== 'skirmish' || !p || p.type !== 'engineer' || !actions.commandable(g)) return 'refused';
-    const L = units.find(u => u.grp === g && u.alive); if (!L) return 'refused';
-    const ok = canBuild(p.team, kind, x, z); if (ok !== true) return ok;
-    const b = startBuilding(p.team, kind, x, z, g);
-    // where they work from: the point 1.5 m out from the side nearest them
-    const cl = (v, a, c) => Math.min(c, Math.max(a, v));
-    let wx = cl(L.x, b.x0 - 1.5, b.x1 + 1.5), wz = cl(L.z, b.z0 - 1.5, b.z1 + 1.5);
-    if (wx > b.x0 - 1.5 && wx < b.x1 + 1.5 && wz > b.z0 - 1.5 && wz < b.z1 + 1.5) {   // standing on it: out by the nearest side
-      const e = [[wx - b.x0, b.x0 - 1.5, wz], [b.x1 - wx, b.x1 + 1.5, wz], [wz - b.z0, wx, b.z0 - 1.5], [b.z1 - wz, wx, b.z1 + 1.5]].sort((a, c) => a[0] - c[0])[0]; wx = e[1]; wz = e[2];
-    }
-    if (!busy(g)) { const q = snap(wx, wz); fresh(p); if (q) p.route = [q]; reorder(p, units); }   // a plain move: never a breach on a wall nearby
-    return 'ok';
-  },
+  build(g, kind, x, z) { return actions.commandable(g) ? buildFor(g, kind, x, z) : 'refused'; },
   unlocked: t => unlocked(t),
   // production at a building (skirmish): queue one ('ok', 'locked', 'full', 'poor'), take the last off (its type, or null),
   // and where new units go
@@ -271,7 +247,7 @@ const actions = {
     G.saved = structuredClone(G.placements);   // the board as set out: Edit and Rematch go back to it, whatever orders were given
     planOpts.hunt = G.mode !== 'skirmish';
     if (G.mode === 'skirmish') for (const p of G.placements) if (!(p.route || []).length && (p.occ ?? -1) < 0) p.route = [[p.x, p.z]];   // no orders: hold there
-    startPlans(G.placements, units); if (G.mode === 'skirmish') startSkirmish(); setPhase('battle'); setSpeed(1);
+    startPlans(G.placements, units); if (G.mode === 'skirmish') { startSkirmish(); resetCommander(); } setPhase('battle'); setSpeed(1);
     say('Battle!', 1.4); hotspot(MAP_M / 2, MAP_M / 2, 1);
   },
   setSpeed,
@@ -281,6 +257,41 @@ const actions = {
   cond: () => cond.i,
   setCond(i) { if (G.phase !== 'setup') return false; setCond(i); fogFit(); refresh(); say(['Day', 'Dusk', 'Night: men see 15 m, except what flares and fires light', 'Fog: men see 18 m'][cond.i], 2); return true; },
   cycleTod() { if (G.phase === 'setup') actions.setCond(cond.i + 1); else say('Conditions are set before the battle', 1.4); },
+};
+// an order (the player's, or the red commander's): the squads drop what they were doing and go, from where they are, by click
+// (x, z) or a drawn path (pts); what addPoint/addGroupPoint/addPath give, or 'busy' (engineers setting a charge) or 'refused'
+function command(gs, x, z, pts) {
+  gs = gs.filter(g => units.some(u => u.grp === g && u.alive)); if (!gs.length) return 'refused';
+  const free = gs.filter(g => !busy(g)); if (!free.length) return 'busy';
+  const ps = free.map(actions.placementOf), K = ['route', 'occ', 'breach', 'gid', 'g0', 'rank', 'smoke', 'x', 'z'];
+  const kept = ps.map(p => { const o = {}; for (const k of K) if (k in p) o[k] = structuredClone(p[k]); return o; });
+  ps.forEach(fresh);
+  const r = pts ? actions.addPath(free, pts) : free.length > 1 ? actions.addGroupPoint(free, x, z) : actions.addPoint(free[0], x, z);
+  if (r === 'refused' || r === 'taken') { ps.forEach((p, i) => { for (const k of K) delete p[k]; Object.assign(p, kept[i]); }); return r; }
+  for (const p of ps) reorder(p, units);
+  return r;
+}
+// a building begun by an engineer squad (see actions.build)
+function buildFor(g, kind, x, z) {
+  const p = actions.placementOf(g);
+  if (G.phase !== 'battle' || G.mode !== 'skirmish' || !p || p.type !== 'engineer') return 'refused';
+  const L = units.find(u => u.grp === g && u.alive); if (!L) return 'refused';
+  const ok = canBuild(p.team, kind, x, z); if (ok !== true) return ok;
+  const b = startBuilding(p.team, kind, x, z, g);
+  // where they work from: the point 1.5 m out from the side nearest them
+  const cl = (v, a, c) => Math.min(c, Math.max(a, v));
+  let wx = cl(L.x, b.x0 - 1.5, b.x1 + 1.5), wz = cl(L.z, b.z0 - 1.5, b.z1 + 1.5);
+  if (wx > b.x0 - 1.5 && wx < b.x1 + 1.5 && wz > b.z0 - 1.5 && wz < b.z1 + 1.5) {   // standing on it: out by the nearest side
+    const e = [[wx - b.x0, b.x0 - 1.5, wz], [b.x1 - wx, b.x1 + 1.5, wz], [wz - b.z0, wx, b.z0 - 1.5], [b.z1 - wz, wx, b.z1 + 1.5]].sort((a, c) => a[0] - c[0])[0]; wx = e[1]; wz = e[2];
+  }
+  if (!busy(g)) { const q = snap(wx, wz); fresh(p); if (q) p.route = [q]; reorder(p, units); }   // a plain move: never a breach on a wall nearby
+  return 'ok';
+}
+// the red commander's hands: its squads, its orders and its builds go through the same rules as the player's
+const red = {
+  squads: t => G.placements.filter(p => p.team === t).map(p => { const L = units.find(u => u.grp === p.grp && u.alive); return L && { grp: p.grp, type: p.type, x: L.x, z: L.z, mode: plans.get(p.grp)?.mode || null }; }).filter(Boolean),
+  order: (gs, x, z) => command(gs, x, z),
+  build: (g, kind, x, z) => buildFor(g, kind, x, z),
 };
 function setSpeed(s) { G.speed = s; }
 
@@ -361,7 +372,7 @@ function tick(rdt) {
   let sp = G.phase === 'battle' ? G.speed : 1;
   if (G.slowT > 0) { G.slowT -= rdt; sp *= .3; }
   const dt = rdt * sp;
-  if (G.phase === 'battle' && dt > 0) { const t0 = performance.now(); stepBattle(dt); if (G.mode === 'skirmish') { stepSkirmish(dt, units); stepBuildings(dt, units); stepProduction(dt, produce); } G.battleMs += performance.now() - t0; G.battleN++; G.time += dt; }
+  if (G.phase === 'battle' && dt > 0) { const t0 = performance.now(); stepBattle(dt); if (G.mode === 'skirmish') { stepSkirmish(dt, units); stepBuildings(dt, units); stepProduction(dt, produce); stepCommander(dt, 1, red); } G.battleMs += performance.now() - t0; G.battleN++; G.time += dt; }
   runTimers(dt);
   acc += dt; let steps = 0; const maxS = Math.ceil(4 * Math.max(1, sp));
   while (acc >= STEP && steps < maxS) { stepChunks(STEP); stepParticles(STEP); acc -= STEP; steps++; }

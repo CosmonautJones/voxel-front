@@ -17,4 +17,14 @@ module.exports = async (page, t) => {
   if (process.env.RECORD) { fs.writeFileSync(FILE, JSON.stringify({ stepBattleMs: +mean.toFixed(4), perMap: per.map(v => +v.toFixed(4)) }, null, 2) + '\n'); t.ok(true, `recorded baseline ${mean.toFixed(3)} ms`); return; }
   const base = JSON.parse(fs.readFileSync(FILE, 'utf8')).stepBattleMs;
   t.ok(mean <= base * 1.3, `mean step ${mean.toFixed(3)} ms within 1.3× baseline ${base} ms`);
+  // skirmishWithinBaseline: both bases, five points and the red commander, three minutes in (red has built and bought)
+  const sk = await page.evaluate(async () => {
+    const A = RTS.actions; if (A.phase() !== 'setup') A.edit(); A.setMode(1); A.setMap(0); A.fight();
+    for (let i = 0; i < 15; i++) { RTS.tick(1 / 30, 300); await new Promise(r => setTimeout(r, 0)); }
+    RTS.G.battleMs = 0; RTS.G.battleN = 0;
+    for (let i = 0; i < 15; i++) { RTS.tick(1 / 30, 30); await new Promise(r => setTimeout(r, 0)); if (A.phase() !== 'battle') break; }
+    const ms = RTS.G.battleMs / Math.max(1, RTS.G.battleN), n = RTS.units.filter(u => u.alive).length;
+    A.edit(); A.setMode(0); return [ms, n];
+  });
+  t.ok(sk[0] <= base * 1.3, `skirmishWithinBaseline: ${sk[0].toFixed(3)} ms a step with ${sk[1]} men, within 1.3× baseline ${base} ms`);
 };
