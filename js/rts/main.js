@@ -17,6 +17,7 @@ import { COND, cond, setCond, armFlares, clearFlares, stepFlares } from './condi
 import { sites, siteAt, siteAlive, retireDoors } from './sites.js';
 import { canWalk } from './nav.js';
 import { drawRoutes } from './routedraw.js';
+import { toScreen, stepWorldUI } from './worldui.js';
 import { wallAt, wallFacing } from './breach.js';
 import { formation } from './select.js';
 import { cam, stepCam, bindCam, frameMap, zoomK, shake, hotspot } from './camera.js';
@@ -119,7 +120,7 @@ function waveTarget(to, z) {
   return null;   // 'hunt'
 }
 const waveApi = {
-  warn(w, x, z) { if (w.say) say(w.say, 3.4); addMark(x, z, 6); hotspot(x, z, 1); },
+  warn(w, x, z) { if (w.say) say(w.say, 3.4, [x, z]); addMark(x, z, 6); hotspot(x, z, 1); },
   spawn(w, x, z) {
     const to = waveTarget(w.to, z), q = to && snap(to[0], to[1]);
     for (const type of w.units) {
@@ -613,7 +614,7 @@ function frame(now) {
   const rdt = Math.min(.05, (now - last) / 1000); last = now; frameN++;
   tick(rdt);
   stepCam(rdt * (G.slowT > 0 ? .6 : 1), rdt);
-  stepGhost(); draw(); stepMsg(rdt);
+  stepGhost(); draw(); stepMsg(rdt); stepWorldUI();
   stepCut(G.cut); drawFlags(SK.points, now / 1000); drawMarks(now / 1000); drawPins(now / 1000); drawRising(buildings, now / 1000);
   const fp = G.phase === 'battle' && ui.build && ui.hover; drawFootprint(fp ? ui.build : null, fp && ui.hover[0], fp && ui.hover[1], fp && canBuild(0, ui.build, ui.hover[0], ui.hover[1]) === true);
   if (G.phase === 'battle') follow();
@@ -656,7 +657,7 @@ document.getElementById('boot').classList.add('gone');
 // ───────────────────────── console and test hooks
 window.RTS = {
   G, units, stats, actions, cam, TS, S, ui,
-  toScreen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; },
+  camera, toScreen,
   place: (type, team, x, z) => { if (G.mode === 'skirmish' || !canPlace(type, team, x, z)) return false; actions.place(type, team, x, z); refresh(); return true; },
   autofill: t => autofill(t),
   tick: (dt, n = 1) => { for (let i = 0; i < n; i++) tick(dt); draw(); },
