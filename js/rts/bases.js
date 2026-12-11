@@ -5,11 +5,13 @@ import { CONC, BRICK, STEEL, AIR, VS } from '../constants.js';
 import { W, idx } from '../world.js';
 import { S } from '../state.js';
 import { B, put } from '../buildings.js';
-import { ZONES, ZZ, TEAMS, MAP_M } from './config.js';
+import { ZONES, ZZ, TEAMS, MAP_M, NC } from './config.js';
 import { sites, addSite, addSiteNow, siteAlive, retireDoors } from './sites.js';
 import { canWalk, hgt, cellOf, navAround } from './nav.js';
 import { roadLines } from './map.js';
 import { SK } from './skirmish.js';
+import { TYPES } from './config.js';
+import { units } from './units.js';
 
 const HQ = 30;   // the command post: 6 m square (in voxels)
 const SAND = [.70, .62, .46];
@@ -72,7 +74,7 @@ export function resetBuildings() { buildings.length = 0; }
 export function registerHQ(team, box, site) {
   if (!box) return;
   const [vx0, vz0, vx1, vz1] = box;
-  buildings.push({ kind: 'hq', team, x0: vx0 * VS, z0: vz0 * VS, x1: vx1 * VS, z1: vz1 * VS, vx0, vz0, vox: [], n: 0, top: 0, done: 1, site, dead: false, grp: -1 });
+  buildings.push({ kind: 'hq', team, x0: vx0 * VS, z0: vz0 * VS, x1: vx1 * VS, z1: vz1 * VS, vx0, vz0, vox: [], n: 0, top: 0, done: 1, site, dead: false, grp: -1, chk: 0, q: [], qt: 0, rally: null, made: null });
 }
 
 const OLIVE = [.40, .43, .30], TAN = [.66, .58, .44], GREY = [.36, .37, .37];
@@ -148,7 +150,7 @@ export function startBuilding(team, kind, x, z, grp = -1) {
   const K = KINDS[kind], [vx0, vz0, vx1, vz1] = rectOf(kind, x, z);
   SK.supply[team] -= K.cost;
   const vox = model(kind, team).map(([x, y, z, ...r]) => [idx(vx0 + x, y, vz0 + z), x, y, z, ...r]);
-  const b = { kind, team, x0: vx0 * VS, z0: vz0 * VS, x1: vx1 * VS, z1: vz1 * VS, vx0, vz0, vox, n: 0, top: 0, done: 0, site: -1, dead: false, grp, chk: 0, navT: 0, work: 0 };
+  const b = { kind, team, x0: vx0 * VS, z0: vz0 * VS, x1: vx1 * VS, z1: vz1 * VS, vx0, vz0, vox, n: 0, top: 0, done: 0, site: -1, dead: false, grp, chk: 0, navT: 0, work: 0, q: [], qt: 0, rally: null, made: null };
   buildings.push(b); return b;
 }
 // called off before it is finished: the unbuilt share of its cost comes back (what is up stays up)
@@ -172,7 +174,7 @@ export function stepBuildings(dt, units) {
     if ((b.chk -= dt) <= 0) {   // lost: a finished building whose site can no longer be held (a pit: half its bags gone); a rising one shot to bits
       b.chk = .5;
       const gone = b.done >= 1 ? (b.site >= 0 ? sites[b.site].dead || !siteAlive(b.site) : share(b) < .5) : b.n > 200 && share(b) < .45;
-      if (gone) { b.dead = true; if (b.site >= 0) retireDoors(b.site); buildings.splice(i, 1); continue; }
+      if (gone) { b.dead = true; while (b.q.length) unqueue(b); if (b.site >= 0) retireDoors(b.site); buildings.splice(i, 1); continue; }   // what it had queued is paid back
     }
     if (b.done >= 1 || !working(b, units)) continue;
     const K = KINDS[b.kind]; b.work += dt; b.done = Math.min(1, b.done + dt / K.time);
@@ -186,3 +188,39 @@ export function stepBuildings(dt, units) {
     if (b.done >= 1 && b.kind !== 'pit') b.site = addSiteNow(b.vx0, b.vz0, b.vx0 + Math.round(K.w / VS), b.vz0 + Math.round(K.d / VS), b.kind);
   }
 }
+
+// ───────────────────────── production: units bought from a building, paid for when queued, out of its door in turn
+export const BUILD_T = { rifle: 12, engineer: 14, rocket: 15, sniper: 18, tank: 28, arty: 24 };   // seconds each
+export const QMAX = 5;
+const aliveGrp = g => g != null && units.some(u => u.grp === g && u.alive);
+// 'ok', 'locked' (it doesn't make that, or isn't finished), 'full' (five queued; a gun pit: one howitzer at a time) or 'poor'
+export function queue(b, type) {
+  if (!b || b.dead || b.done < 1 || !KINDS[b.kind].makes.includes(type)) return 'locked';
+  if (b.q.length >= QMAX || b.kind === 'pit' && (b.q.length || aliveGrp(b.made))) return 'full';
+  const c = TYPES[type].cost; if (SK.supply[b.team] < c) return 'poor';
+  SK.supply[b.team] -= c; b.q.push(type); return 'ok';
+}
+// the last one queued taken off, its cost paid back: its type, or null
+export function unqueue(b) {
+  if (!b || !b.q.length) return null;
+  const t = b.q.pop(); SK.supply[b.team] += TYPES[t].cost; if (!b.q.length) b.qt = 0; return t;
+}
+// spawn(b, type) puts the squad out of the door and returns its group, or -1 when there is no room there yet (it waits)
+export function stepProduction(dt, spawn) {
+  for (const b of buildings) if (!b.dead && b.done >= 1 && b.q.length) {
+    const T = BUILD_T[b.q[0]]; b.qt = Math.min(T, b.qt + dt);
+    if (b.qt >= T) { const g = spawn(b, b.q[0]); if (g >= 0) { b.q.shift(); b.qt = 0; b.made = g; } }
+  }
+}
+// where new units come out: [x, z, outward x, outward z], just outside the door (a gun pit's: its open rear)
+export function doorSpot(b) {
+  const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, s = b.site >= 0 && sites[b.site];
+  let x = cx, z = cz;
+  if (s && s.doors.length) { x = 0; z = 0; for (const k of s.doors) { x += k % NC + .5; z += ((k / NC) | 0) + .5; } x /= s.doors.length; z /= s.doors.length; }
+  else x = b.team ? b.x1 : b.x0;   // a pit opens to the rear
+  const e = [[x - b.x0, -1, 0], [b.x1 - x, 1, 0], [z - b.z0, 0, -1], [b.z1 - z, 0, 1]].sort((p, q) => p[0] - q[0])[0];
+  const nx = e[1], nz = e[2];
+  return [nx ? (nx < 0 ? b.x0 : b.x1) + nx * 2 : x, nz ? (nz < 0 ? b.z0 : b.z1) + nz * 2 : z, nx, nz];
+}
+// the building at (x, z) (metres), or null
+export const buildingAt = (x, z) => buildings.find(b => !b.dead && x >= b.x0 - .3 && x <= b.x1 + .3 && z >= b.z0 - .3 && z <= b.z1 + .3) || null;

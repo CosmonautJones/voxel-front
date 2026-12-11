@@ -107,6 +107,12 @@
   #bkinds{display:flex;gap:8px} #bkinds button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:118px;padding:7px 11px;border-radius:10px;background:rgba(0,0,0,.22);border:1px solid transparent;color:var(--chalk);text-align:left}
   #bkinds button:hover{background:rgba(244,241,232,.1)} #bkinds button.on{border-color:var(--blue);background:rgba(90,150,255,.18)} #bkinds button.poor{opacity:.45}
   #bkinds b{font-size:15px} #bkinds small{font-size:12px;color:var(--mute)} #bkinds em{font-size:11.5px;font-style:normal;color:var(--mute);opacity:.85}
+  #prod{bottom:18px;left:50%;transform:translateX(-50%);padding:8px 12px 9px} #prod h2{margin:0 0 6px} #pkinds{display:flex;gap:8px}
+  #pkinds button{position:relative;display:grid;grid-template-columns:44px auto;grid-template-rows:auto auto;column-gap:8px;align-items:center;min-width:150px;padding:6px 10px 9px 6px;border-radius:10px;background:rgba(0,0,0,.22);color:var(--chalk);text-align:left}
+  #pkinds button:hover{background:rgba(244,241,232,.1)} #pkinds button.poor{opacity:.45} #pkinds img{grid-row:span 2;width:44px;height:44px;object-fit:contain}
+  #pkinds b{font-size:15px} #pkinds small{font-size:12px;color:var(--mute)} #pkinds .pb{position:absolute;left:8px;right:8px;bottom:4px;height:3px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden}
+  #pkinds .pb i{display:block;height:100%;width:0;background:var(--blue)} #pkinds .qn{position:absolute;top:5px;right:8px;font-weight:700;font-size:15px;color:var(--blue)}
+  #prod .ptip{margin-top:6px;font-size:11.5px;color:var(--mute)}
   #sups{display:none;gap:18px;font-size:15px;font-weight:700} body[data-mode=skirmish] #sups{display:flex} #sup0{color:var(--blue)} #sup1{color:var(--red)} #sups small{font-weight:500;opacity:.7;margin-left:4px}
   @media (max-width:760px){
     #army{top:auto;bottom:96px;left:8px;right:8px;width:auto;max-height:42vh;padding:10px;gap:10px}
@@ -138,6 +144,7 @@
   <div id="speed"><button data-s="0">❚❚</button><button data-s=".5">½×</button><button data-s="1">1×</button><button data-s="2">2×</button><button data-s="4">4×</button></div>
 </div>
 <div id="feed"></div>
+<div id="prod" class="panel" hidden><h2 id="prodT"></h2><div id="pkinds"></div><div class="ptip">Click: buy · right-click: take one off · map: rally point</div></div>
 <div id="buildbar" class="panel" hidden><h2>Build <small>B</small></h2><div id="bkinds"></div></div>
 
 <div id="view" class="panel">

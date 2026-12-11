@@ -65,6 +65,14 @@ export function formation(type, team, x, z) {
   else out.push([x, z]);
   return out.slice(0, T.squad);
 }
+// a squad's formation at (x, z) on open ground, clear of other men (anywhere: new units out of a building's door)
+export function canStand(type, team, x, z) {
+  for (const [px, pz] of formation(type, team, x, z)) {
+    if (!canWalk(px, pz)) return false;
+    for (const u of units) if (u.alive && Math.hypot(u.x - px, u.z - pz) < (u.T.r + TYPES[type].r) * .9 + .3) return false;
+  }
+  return true;
+}
 export function canPlace(type, team, x, z) {
   const [a, b] = ZONES[team], m = TYPES[type].kind === 'inf' ? .5 : 2;
   for (const [px, pz] of formation(type, team, x, z)) {

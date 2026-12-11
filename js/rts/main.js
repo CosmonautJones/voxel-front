@@ -11,7 +11,7 @@ import { GRID, MAP_M, TYPES, ORDER, ZONES, ZZ, BUDGETS } from './config.js';
 import { groundSetup, buildMap, zoneMeshes, MAPS } from './map.js';
 import { navAll, navRows } from './nav.js';
 import { scanSites } from './sites.js';
-import { startPlans, releasePlans, reorder, plans, planOpts } from './routes.js';
+import { startPlans, startPlan, releasePlans, reorder, plans, planOpts } from './routes.js';
 import { stepSmoke, clearSmoke, setWind } from './smoke.js';
 import { COND, cond, setCond, armFlares, clearFlares, stepFlares } from './conditions.js';
 import { sites, siteAt } from './sites.js';
@@ -21,13 +21,13 @@ import { wallAt, wallFacing } from './breach.js';
 import { formation } from './select.js';
 import { cam, stepCam, bindCam, frameMap, zoomK, shake, hotspot } from './camera.js';
 import { TS, initTilt, resizeTilt, renderFrame } from './post.js';
-import { units, combat, npcKill, placeSquad, canPlace, groupAt, removeGroupAt, clearUnits, resetStats, stepBattle, afterPhysics, stepDead, draw, setRings, alive, strength, armyCost, stats } from './units.js';
+import { units, combat, npcKill, placeSquad, canPlace, canStand, groupAt, removeGroupAt, clearUnits, resetStats, stepBattle, afterPhysics, stepDead, draw, setRings, alive, strength, armyCost, stats } from './units.js';
 import { ui, makeThumbs, initUI, refresh, bindBoard, bindKeys, stepGhost, drawBattle, showEnd, hideEnd, say, stepMsg, budgetLeft } from './ui.js';
 import { lastSpots } from './spots.js';
 import { stepCut } from './cutaway.js';
 import { SK, findHQs, startSkirmish, stepSkirmish, skirmishWinner, placePoints } from './skirmish.js';
 import { drawFlags } from './flags.js';
-import { hqSpot, buildHQ, KINDS, buildings, resetBuildings, registerHQ, canBuild, startBuilding, stepBuildings, unlocked } from './bases.js';
+import { hqSpot, buildHQ, KINDS, buildings, resetBuildings, registerHQ, canBuild, startBuilding, stepBuildings, unlocked, queue, unqueue, stepProduction, doorSpot, buildingAt, BUILD_T } from './bases.js';
 import { drawFootprint, drawRising } from './footprint.js';
 
 const G = { gidN: 0, battles: 0, phase: 'setup', map: 0, speed: 1, time: 0, endT: 0, blocks0: 0, slowT: 0, placements: [], battleMs: 0, battleN: 0, plansOn: false, cut: false, mode: 'battle' };   // mode: 'battle' (the simulator) or 'skirmish'   // cut: the cutaway (V) is on   // battleMs/N: time spent in the battle step, read by the tests
@@ -250,6 +250,13 @@ const actions = {
     return 'ok';
   },
   unlocked: t => unlocked(t),
+  // production at a building (skirmish): queue one ('ok', 'locked', 'full', 'poor'), take the last off (its type, or null),
+  // and where new units go
+  queue: (b, type) => G.phase === 'battle' ? queue(b, type) : 'locked',
+  unqueue: b => unqueue(b),
+  setRally(b, x, z) { if (!b || b.dead) return false; b.rally = [x, z]; return true; },
+  buildingAt: (x, z) => buildingAt(x, z),
+  buildTime: t => BUILD_T[t],
   buildingKinds: () => KINDS,
   // whether the player can give this squad orders: any squad in setup, and in battle any squad except the enemy's in a skirmish
   commandable(g) { const p = actions.placementOf(g); return !!p && (G.phase === 'setup' || G.mode !== 'skirmish' || p.team === 0); },
@@ -354,7 +361,7 @@ function tick(rdt) {
   let sp = G.phase === 'battle' ? G.speed : 1;
   if (G.slowT > 0) { G.slowT -= rdt; sp *= .3; }
   const dt = rdt * sp;
-  if (G.phase === 'battle' && dt > 0) { const t0 = performance.now(); stepBattle(dt); if (G.mode === 'skirmish') { stepSkirmish(dt, units); stepBuildings(dt, units); } G.battleMs += performance.now() - t0; G.battleN++; G.time += dt; }
+  if (G.phase === 'battle' && dt > 0) { const t0 = performance.now(); stepBattle(dt); if (G.mode === 'skirmish') { stepSkirmish(dt, units); stepBuildings(dt, units); stepProduction(dt, produce); } G.battleMs += performance.now() - t0; G.battleN++; G.time += dt; }
   runTimers(dt);
   acc += dt; let steps = 0; const maxS = Math.ceil(4 * Math.max(1, sp));
   while (acc >= STEP && steps < maxS) { stepChunks(STEP); stepParticles(STEP); acc -= STEP; steps++; }
@@ -378,6 +385,20 @@ function tick(rdt) {
   }
 }
 
+// a squad bought from building b comes out of its door (the nearest room there) and goes to the rally point, to hold:
+// its group, or -1 when there is no room yet
+function produce(b, type) {
+  const [x, z, nx, nz] = doorSpot(b), T = TYPES[type].kind === 'inf' ? 1.6 : 3.2;
+  for (const k of [0, 1, 2, 3]) for (const s of [0, 1, -1, 2, -2]) {
+    const px = x + nx * k * T - nz * s * T, pz = z + nz * k * T + nx * s * T;
+    if (!canStand(type, b.team, px, pz)) continue;
+    const grp = placeSquad(type, b.team, px, pz), p = { type, team: b.team, x: px, z: pz, grp, route: [] };
+    const [rx, rz] = b.rally || [x + nx * 6, z + nz * 6], q = snap(rx, rz); if (q) p.route.push(q);
+    G.placements.push(p); startPlan(p, units); SK.built[b.team]++;
+    return grp;
+  }
+  return -1;
+}
 // in battle a placement follows its squad: its leader, and the waypoints already reached (drawn no more)
 function follow() {
   for (const p of G.placements) {
@@ -394,8 +415,9 @@ function frame(now) {
   stepCut(G.cut); drawFlags(SK.points, now / 1000); drawRising(buildings, now / 1000);
   const fp = G.phase === 'battle' && ui.build && ui.hover; drawFootprint(fp ? ui.build : null, fp && ui.hover[0], fp && ui.hover[1], fp && canBuild(0, ui.build, ui.hover[0], ui.hover[1]) === true);
   if (G.phase === 'battle') follow();
-  const war = G.phase === 'battle', picked = war && ui.group.length && !G.plansOn;   // in battle the selected squads' orders show
-  drawRoutes(picked ? G.placements.filter(p => ui.group.includes(p.grp)) : G.placements, ui.group,
+  const war = G.phase === 'battle', bs = war && ui.bsel && !ui.bsel.dead ? ui.bsel : null, picked = war && (ui.group.length || bs) && !G.plansOn;   // in battle the selected squads' orders show
+  const rally = bs ? (() => { const [x, z, nx, nz] = doorSpot(bs); return [{ team: bs.team, x, z, grp: -99, route: [bs.rally || [x + nx * 6, z + nz * 6]] }]; })() : [];   // a selected building: the way to its rally point
+  drawRoutes((picked ? G.placements.filter(p => ui.group.includes(p.grp)) : G.placements).concat(rally), bs ? [-99] : ui.group,
     G.phase === 'setup' ? 1 : picked ? .9 : G.plansOn ? .6 : war ? Math.max(0, 1 - G.time / 2) : 0,
     (G.phase === 'setup' || war) && ui.group.length ? ui.aim : null, G.phase === 'setup' || war ? ui.draft : null, G.phase !== 'setup');   // routes fade out as the battle starts
   uploadLayers();
