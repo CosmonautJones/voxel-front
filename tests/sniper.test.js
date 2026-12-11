@@ -17,7 +17,7 @@ module.exports = async (page, t) => {
   // the card and the key
   await page.keyboard.press('Digit5');
   const card = await page.evaluate(() => ({ tool: RTS.ui.tool, n: document.querySelectorAll('#cards .card').length }));
-  t.ok(card.tool === 'sniper' && card.n === 5, `sniperCard: key 5 picks ${card.tool}, ${card.n} cards`);
+  t.ok(card.tool === 'sniper' && card.n === 6, `sniperCard: key 5 picks ${card.tool}, ${card.n} cards`);
 
   // sniperOutranges: on the open line z = 46, snipers at x 10 and a red rifle squad holding at x 68
   let { grps } = await setup([['sniper', 0, 12, 40], ['rifle', 1, 85, 82, [[85, 83]]]]);
