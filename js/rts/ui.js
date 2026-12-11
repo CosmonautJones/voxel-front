@@ -130,7 +130,8 @@ export function bindBoard(el) {
       const [x0, y0] = down; Object.assign(box.style, { left: Math.min(x0, e.clientX) + 'px', top: Math.min(y0, e.clientY) + 'px', width: Math.abs(e.clientX - x0) + 'px', height: Math.abs(e.clientY - y0) + 'px' }); box.hidden = false;
     }
     const was = shown(), p = groundPick(e.clientX, e.clientY); ui.hover = p ? [p.x, p.z] : null;
-    const q = ui.group.length && !(e.buttons & 1) && (pickWorld(e.clientX, e.clientY) || p); ui.aim = q ? A.preview(ui.group, q.x, q.z) : null;   // the same pick as a click
+    const q = ui.group.length && !(e.buttons & 1) && (pickWorld(e.clientX, e.clientY) || p);   // the same pick as a click
+    ui.aim = path ? (path.length > 1 ? A.preview(ui.group, 0, 0, simplify(path)) : null) : q ? A.preview(ui.group, q.x, q.z) : null;   // drawing: at the line's end
     if (shown() !== was) cards();
   });
   el.addEventListener('pointerleave', () => { const was = shown(); ui.hover = null; ui.aim = null; if (shown() !== was) cards(); });
@@ -146,6 +147,7 @@ export function bindBoard(el) {
     if (line && Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) > 7) {   // a drawn path: into waypoints (a short one is a click)
       let L = 0; for (let i = 1; i < line.length; i++) L += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
       if (L < 3) { routeClick(e.clientX, e.clientY); return; }
+      const w = pickWorld(e.clientX, e.clientY); if (w) line[line.length - 1] = [w.x, w.z];   // let go over a roof: that building, as a click
       sayRoute(A.addPath(ui.group, simplify(line)), true); refresh(); return;
     }
     if (drag) {   // the squads in the box, of the side with more there
@@ -168,7 +170,7 @@ export function bindBoard(el) {
     if (p) tryPlace(p.x, p.z);
   });
 }
-// with squads selected, a click on the map adds a waypoint (for a group, one each, in line or column); a building
+// with squads selected, a click on the map adds a waypoint (for a group, one each, fanned out across the march); a building
 // sends infantry in (of a group, the nearest infantry squad; the rest wait outside)
 function routeClick(cx, cy) {
   ui.aim = null;   // shown again from the new end of the route when the pointer next moves

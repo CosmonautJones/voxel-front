@@ -57,8 +57,10 @@ module.exports = async (page, t) => {
     const [x0, z0, x1, z1] = h.box, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
     for (let k = 0; k < 54; k++) { U.blast(cx + (k % 3 - 1) * 2.2, [.5, 2.5, 4, 5.5, 7, 8.5][k / 9 | 0], cz + ((k / 3 | 0) % 3 - 1) * 2.2, WPN.arty, 1, null, null); RTS.tick(1 / 30, 4); }
     for (let k = 0; k < 120; k++) RTS.tick(1 / 30, 3);
-    const B = await import('./js/rts/cutaway.js'); return { dead: !!S.sites[h.si].dead, alive: S.siteAlive(h.si), list: B.cutList() };
+    const shelled = !!S.sites[h.si].dead; if (!shelled) S.retireDoors(h.si);   // the shelling is chance: if the house stands, it is lost the way the game loses one
+    RTS.tick(1 / 30, 90);
+    const B = await import('./js/rts/cutaway.js'); return { shelled, dead: !!S.sites[h.si].dead, men: RTS.units.filter(u => u.alive && S.siteAt(u.x, u.z) === h.si).length, list: B.cutList() };
   }, h);
   await page.evaluate(() => { RTS.G.cut = false; RTS.actions.edit(); });
-  t.ok(before.join() === String(h.si) && (f.alive || !f.list.includes(h.si)), `cutawayFollowsSites: before ${before}; after the shelling alive ${f.alive}, dead ${f.dead}, list ${f.list}`);
+  t.ok(before.join() === String(h.si) && f.dead && !f.list.includes(h.si), `cutawayFollowsSites: before ${before}; after (shelled down ${f.shelled}) dead ${f.dead}, ${f.men} men still in its footprint, list ${f.list}`);
 };

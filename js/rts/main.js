@@ -122,7 +122,8 @@ const actions = {
   addGroupPoint(gs, x, z, form = 'line') {
     let ps = gs.map(actions.placementOf).filter(p => p && (p.occ ?? -1) < 0);
     if (ps.length < 2) return ps.length ? actions.addPoint(ps[0].grp, x, z) : 'refused';
-    if (!ps.every(p => p.gid != null && p.gid === ps[0].gid && (p.g0 || 0) <= (p.route || []).length)) { const gid = ++G.gidN; for (const p of ps) { p.gid = gid; p.g0 = (p.route || []).length; } }
+    let ranked = ps.some(p => p.rank);   // the order of march is set once, when the group forms (or while it has none)
+    if (!ps.every(p => p.gid != null && p.gid === ps[0].gid && (p.g0 || 0) <= (p.route || []).length)) { const gid = ++G.gidN; ranked = false; for (const p of ps) { p.gid = gid; p.g0 = (p.route || []).length; } }
     const from = p => p.route?.length ? p.route.at(-1) : [p.x, p.z];
     let occ = false, ok = false;
     const s = sites[siteAt(x, z)];
@@ -145,7 +146,7 @@ const actions = {
     }
     for (const f of formation(ps.map(from), x, z, form)) {
       const p = ps[f.i], q = snap(f.x, f.z, true); if (!q) continue;
-      (p.route ||= []).push(q); p.rank = f.rank; ok = true;
+      (p.route ||= []).push(q); if (!ranked) p.rank = f.rank; ok = true;
     }
     return blow ? (occ ? 'assault' : 'breach') : occ ? 'occupy' : ok ? 'ok' : 'refused';
   },
@@ -155,19 +156,23 @@ const actions = {
     pts = pts.filter((q, i) => i === pts.length - 1 || siteAt(q[0], q[1]) < 0); if (!pts.length) return 'refused';
     const ps = gs.map(actions.placementOf).filter(p => p && (p.occ ?? -1) < 0);
     let r = 'refused';
-    if (ps.length === 1) { for (const [x, z] of pts) { const k = actions.addPoint(ps[0].grp, x, z); if (k !== 'refused') r = k; if (k === 'occupy' || k === 'breach') break; } return r; }
-    for (const [x, z] of pts.slice(0, -1)) if (actions.addGroupPoint(gs, x, z, 'column') !== 'refused') r = 'ok';
-    const ranks = ps.map(p => p.rank);   // the fan at the end keeps the file's order of march
-    const last = pts.at(-1), k = actions.addGroupPoint(gs, last[0], last[1]);
-    if (pts.length > 1) ps.forEach((p, i) => { p.rank = ranks[i]; });
+    const last = pts.at(-1);
+    if (ps.length === 1) {   // the points on the way are plain moves: only the end can be a building or a wall to blow
+      const p = ps[0]; for (const [x, z] of pts.slice(0, -1)) { const q = snap(x, z); if (q) { (p.route ||= []).push(q); r = 'ok'; } }
+      const k = actions.addPoint(p.grp, last[0], last[1]); return k !== 'refused' ? k : r;
+    }
+    for (const [x, z] of pts.slice(0, -1)) if (actions.addGroupPoint(gs, x, z, 'column') !== 'refused') r = 'ok';   // the first sets the order of march
+    const k = actions.addGroupPoint(gs, last[0], last[1]);
     return k !== 'refused' ? k : r;
   },
   // where each selected squad's men would stand for a click at (x, z): the click is made and taken back, so the dots
   // are what the click would really do. [{ team, spots }]
-  preview(gs, x, z) {
+  // With pts (a drawn line, simplified), the dots are where the path would leave them.
+  preview(gs, x, z, pts) {
     const ps = gs.map(actions.placementOf).filter(Boolean), K = ['route', 'occ', 'breach', 'gid', 'g0', 'rank'], n = G.gidN;
     const kept = ps.map(p => { const o = {}; for (const k of K) if (k in p) o[k] = structuredClone(p[k]); return o; });
-    if (ps.length > 1) actions.addGroupPoint(gs, x, z); else if (ps.length) actions.addPoint(ps[0].grp, x, z);
+    if (pts) { if (pts.length) actions.addPath(gs, pts); }
+    else if (ps.length > 1) actions.addGroupPoint(gs, x, z); else if (ps.length) actions.addPoint(ps[0].grp, x, z);
     const out = ps.map(p => ({ team: p.team, spots: lastSpots(p) })).filter(o => o.spots);
     ps.forEach((p, i) => { for (const k of K) delete p[k]; Object.assign(p, kept[i]); }); G.gidN = n;
     return out;
@@ -309,7 +314,7 @@ function frame(now) {
   stepCam(rdt * (G.slowT > 0 ? .6 : 1), rdt);
   stepGhost(); draw(); stepMsg(rdt);
   stepCut(G.cut);
-  drawRoutes(G.placements, ui.group, G.phase === 'setup' ? 1 : G.plansOn ? .6 : G.phase === 'battle' ? Math.max(0, 1 - G.time / 2) : 0, G.phase === 'setup' && ui.group.length ? ui.aim : null, G.phase === 'setup' ? ui.draft : null);   // routes fade out as the battle starts
+  drawRoutes(G.placements, ui.group, G.phase === 'setup' ? 1 : G.plansOn ? .6 : G.phase === 'battle' ? Math.max(0, 1 - G.time / 2) : 0, G.phase === 'setup' && ui.group.length ? ui.aim : null, G.phase === 'setup' ? ui.draft : null, G.phase !== 'setup');   // routes fade out as the battle starts
   uploadLayers();
   const moving = G.phase === 'battle' || chunks.length > 0 || getPc() > 0;
   if (S.shadowDirty || (moving && frameN % (fps < 40 ? 3 : 1) === 0)) { renderer.shadowMap.needsUpdate = true; S.shadowDirty = false; }
