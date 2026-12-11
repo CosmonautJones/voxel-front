@@ -153,6 +153,17 @@ export function startBuilding(team, kind, x, z, grp = -1) {
   const b = { kind, team, x0: vx0 * VS, z0: vz0 * VS, x1: vx1 * VS, z1: vz1 * VS, vx0, vz0, vox, n: 0, top: 0, done: 0, site: -1, dead: false, grp, chk: 0, navT: 0, work: 0, q: [], qt: 0, rally: null, made: null };
   buildings.push(b); return b;
 }
+// a building a mission starts with: put up whole at once, centred on (x, z), wherever the mission says (no supply, no
+// zone); a gun pit, empty (the mission sets its howitzer in it)
+export function prebuild(kind, team, x, z) {
+  const K = KINDS[kind], [vx0, vz0, vx1, vz1] = rectOf(kind, x, z);
+  const vox = model(kind, team).map(([x, y, z, ...r]) => [idx(vx0 + x, y, vz0 + z), x, y, z, ...r]);
+  B.PX = vx0; B.PZ = vz0; for (const [, x, y, z, m, brick, paint, t] of vox) { B.brick = brick; B.paint = paint; put(x, y, z, m, t); }
+  const b = { kind, team, x0: vx0 * VS, z0: vz0 * VS, x1: vx1 * VS, z1: vz1 * VS, vx0, vz0, vox, n: vox.length, top: vox.at(-1)[2], done: 1, site: -1, dead: false, grp: -1, chk: 0, navT: 0, work: 0, q: [], qt: 0, rally: null, made: null };
+  if (kind !== 'pit') b.site = addSiteNow(vx0, vz0, vx1, vz1, kind);
+  navAround((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, Math.max(b.x1 - b.x0, b.z1 - b.z0) / 2 + 1.5); S.structDirty = true;
+  buildings.push(b); return b;
+}
 // called off before it is finished: the unbuilt share of its cost comes back (what is up stays up)
 export function cancelBuilding(b) {
   if (b.done >= 1 || b.dead) return 0;

@@ -11,7 +11,9 @@ const BASE = ['rifle', 'engineer'];
 // a mission: map (0 Village, 1 Old Town, 2 Farmland), cond (0 day, 1 dusk, 2 night, 3 fog), kind 'battle' (both sides
 // set out, red by Auto-fill on redBudget with redSeed) or 'skirmish' (the commander, one notch harder with harder);
 // cap: most squads you may bring; recruits: free squads for this mission; objectives (all to win) and bonus (a star
-// each, or two for a lone bonus); waves (red reinforcements); unlocks (types you may buy once it is won); text: the dispatch
+// each, or two for a lone bonus); waves (red reinforcements); unlocks (types you may buy once it is won); text: the dispatch.
+// A destroy objective or an intact bonus may name its building by a point on it (at: [x, z]); pits: red gun pits the
+// mission starts with, a howitzer in each
 export const MISSIONS = [
   { id: 'first-light', day: 'Monday, dawn', title: 'First Light', map: 0, cond: 1, kind: 'battle', cap: 4, recruits: [], redBudget: 900, redSeed: 11,
     objectives: [{ k: 'clear' }], bonus: [{ k: 'losses', n: 1 }], waves: [], unlocks: [],
@@ -31,18 +33,18 @@ export const MISSIONS = [
     unlocks: ['tank'],
     text: ['Open fields, and their armour has come up in the night.', 'Two rocket teams have joined us. Hold the farm for four minutes, until our own tanks are across the river.'] },
   { id: 'lights-out', day: 'Wednesday night', title: 'Lights Out', map: 1, cond: 2, kind: 'battle', cap: 6, recruits: ['engineer'], redBudget: 1300, redSeed: 41,
-    objectives: [{ k: 'destroy', label: 'the depot' }], bonus: [{ k: 'losses', n: 1 }, { k: 'time', t: 420 }], waves: [],
+    objectives: [{ k: 'destroy', label: 'the depot', at: [55.5, 78.6] }], bonus: [{ k: 'losses', n: 1 }, { k: 'time', t: 420 }], waves: [],
     unlocks: ['sniper'],
     text: ['Their supply depot is in the old town, behind a lot of stone.', 'Go in the dark. Engineers can blow a way through; the depot has to come down.'] },
   { id: 'fog-fields', day: 'Thursday', title: 'Fog on the Fields', map: 2, cond: 3, kind: 'skirmish', cap: 3, recruits: [], redBudget: 0, redSeed: 53,
     objectives: [{ k: 'hq' }], bonus: [{ k: 'time', t: 900 }], waves: [], unlocks: [],
     text: ['We have a command post of our own now, and so do they, somewhere in the fog.', 'Build, hold the flags, and break their headquarters.'] },
-  { id: 'the-guns', day: 'Friday', title: 'The Guns', map: 1, cond: 0, kind: 'battle', cap: 7, recruits: ['tank'], redBudget: 1400, redSeed: 67,
-    objectives: [{ k: 'destroy', label: 'the gun pits', kind: 'pit', n: 2 }], bonus: [{ k: 'intact', label: 'the church' }],
+  { id: 'the-guns', day: 'Friday', title: 'The Guns', map: 1, cond: 0, kind: 'battle', cap: 7, recruits: ['tank'], redBudget: 1400, redSeed: 67, pits: [[84, 34], [84, 62]],
+    objectives: [{ k: 'destroy', label: 'the gun pits', kind: 'pit', n: 2 }], bonus: [{ k: 'intact', label: 'the clock tower', at: [48, 48.8] }],
     waves: [{ t: 90, lane: 's', units: ['rifle', 'rocket'], to: 'hunt', say: 'Red infantry coming to cover the guns' },
       { t: 180, lane: 'n', units: ['tank', 'rifle'], to: 'hunt', say: 'A tank by the north gate' }],
     unlocks: ['arty'],
-    text: ['Two of their guns have been shelling the town all week. A tank has come up to help.', 'Find the pits and silence them. Try to leave the church standing.'] },
+    text: ['Two of their guns have been shelling the town all week. A tank has come up to help.', 'Find the pits and silence them, and try to leave the clock tower standing: the town has lost enough.'] },
   { id: 'counterstroke', day: 'Saturday night', title: 'Counterstroke', map: 0, cond: 2, kind: 'battle', cap: 8, recruits: ['rocket', 'sniper'], redBudget: 900, redSeed: 79,
     objectives: [{ k: 'survive', t: 300 }, { k: 'hold', n: 2, t: 90 }], bonus: [{ k: 'losses', n: 2 }],
     waves: [{ t: 40, lane: 'n', units: ['rifle', 'rifle'], to: 'hunt', say: 'Movement in the north gardens' },
