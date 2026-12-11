@@ -10,6 +10,7 @@ import { addCloud } from './smoke.js';
 import { breaches, breachOf, stepBreach, stepBreaches, clearBreaches } from './breach.js';
 import { sightOf } from './conditions.js';
 import { puff } from '../fx.js';
+import { lastSpots } from './spots.js';
 
 export const plans = new Map();
 const cache = new Map();   // key cell*2 + doors -> { F, t, v }: flow fields toward waypoints, shared by every squad going there
@@ -42,7 +43,8 @@ export function startPlans(placements, units) {
     // the last waypoint of an occupy route is usually the building itself: the squad goes in from the one before
     plan.last = plan.occ >= 0 && pts.length && siteAt(pts.at(-1)[0], pts.at(-1)[1]) === plan.occ ? pts.length - 1 : pts.length;
     if (plan.i >= plan.last) plan.mode = plan.occ >= 0 ? 'occupy' : 'hold';
-    plans.set(p.grp, plan); for (const u of men) u.plan = plan;
+    plan.spots = plan.occ < 0 ? lastSpots({ ...p, occ: plan.occ }) : null;   // where each man stands at the end
+    plans.set(p.grp, plan); men.forEach((u, k) => { u.plan = plan; u.spotK = k; });
   }
 }
 
@@ -325,7 +327,12 @@ function exitField(i) {   // toward a building's doorways, through its rooms
 
 export function routeDir(u, out) {
   const plan = planOf(u); if (!plan) return false;
-  if (plan.mode === 'hold') { out.x = out.z = 0; return true; }   // holding the last point: stay, fight from here
+  if (plan.mode === 'hold') {   // holding the last point: each man to his own spot (not out of cover), and fight from there
+    const s = plan.spots && !u.cv && plan.spots[u.spotK]; out.x = out.z = 0; if (!s) return true;
+    const d = Math.hypot(s[0] - u.x, s[1] - u.z); if (d < .4) return true;
+    if (d > 6) return toward(u, plan.pts.at(-1), 1, out);
+    steer(u, s[0], s[1], out); return true;
+  }
   if (plan.mode === 'breach') return breachDir(u, plan, out);
   if (plan.mode === 'occupy' && plan.bw) return toward(u, plan.bspot, 1.5, out);
   if (plan.mode === 'occupy') { if (plan.pinned && !sites[plan.occ].cells.includes(cellOf(u.x, u.z))) { out.x = out.z = 0; return true; } return occupyDir(u, plan, out); }

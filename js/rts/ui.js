@@ -14,9 +14,9 @@ import { units, ghost, canPlace, removeGroupAt, armyCost, stats, alive, strength
 
 const $ = id => document.getElementById(id);
 // team: the side Auto-fill and Clear act on; group: the selected squads (one, from a click, or several, from a dragged
-// box); sel: the selected squad when there is exactly one; form: how a group is sent, 'line' or 'column'
+// box); sel: the selected squad when there is exactly one
 export const ui = {
-  team: 0, tool: 'rifle', budget: 1, hover: null, msgT: 0, group: [], form: 'line',
+  team: 0, tool: 'rifle', budget: 1, hover: null, msgT: 0, group: [],
   get sel() { return this.group.length === 1 ? this.group[0] : null; }, set sel(g) { this.group = g == null ? [] : [g]; },
 };
 export const sideAt = x => x < MAP_M / 2 ? 0 : 1;   // a unit dropped in the west is blue's, in the east red's
@@ -131,7 +131,7 @@ export function bindBoard(el) {
     const drag = boxOn(e), [x0, y0, btn, t0, sh] = down; down = null; box.hidden = true;
     if (drag) {   // the squads in the box, of the side with more there
       ui.group = boxSelect(x0, y0, e.clientX, e.clientY);
-      if (ui.group.length) { ui.team = A.placementOf(ui.group[0])?.team ?? ui.team; say(ui.group.length > 1 ? `${ui.group.length} squads: click the map to send them (G: ${ui.form === 'line' ? 'line' : 'column'})` : 'Squad selected', 1.6); }
+      if (ui.group.length) { ui.team = A.placementOf(ui.group[0])?.team ?? ui.team; say(ui.group.length > 1 ? `${ui.group.length} squads: click the map to send them, or drag from one of them to draw a path` : 'Squad selected: click to add a point, or drag from it to draw a path', 2.2); }
       refresh(); return;
     }
     if (Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) > 7 || sh) return;
@@ -162,7 +162,7 @@ function routeClick(cx, cy) {
       refresh(); return;
     }
   }
-  const r = ui.group.length > 1 ? A.addGroupPoint(ui.group, p.x, p.z, ui.form) : A.addPoint(ui.sel, p.x, p.z);
+  const r = ui.group.length > 1 ? A.addGroupPoint(ui.group, p.x, p.z) : A.addPoint(ui.sel, p.x, p.z);
   if (r === 'occupy') { say(ui.group.length > 1 ? 'One squad takes that building; the rest wait outside' : 'They will take that building and hold it', 1.8); ui.group = []; }
   else if (r === 'assault') { say('Engineers blow a way in; one squad goes through it, the rest wait outside', 2.2); ui.group = []; }
   else if (r === 'breach') say(ui.group.length > 1 ? 'Engineers will blow a doorway there; the rest wait outside' : 'They will blow a doorway there', 1.8);
@@ -199,7 +199,6 @@ export function bindKeys() {
     if (ph === 'setup' && e.code >= 'Digit1' && e.code <= 'Digit' + ORDER.length) pickTool(ORDER[+e.code.slice(5) - 1]);
     else if (ph === 'setup' && e.code === 'Tab') { e.preventDefault(); ui.team ^= 1; ui.sel = null; refresh(); }
     else if (e.code === 'Escape' && ui.group.length) { ui.group = []; refresh(); }
-    else if (ph === 'setup' && e.code === 'KeyG') { ui.form = ui.form === 'line' ? 'column' : 'line'; say(ui.form === 'line' ? 'Groups go in a line' : 'Groups go in a column', 1.4); }
     else if (ph !== 'setup' && e.code === 'KeyP') A.togglePlans();
     else if (e.code === 'Space') { e.preventDefault(); if (ph === 'setup') A.fight(); else if (ph === 'battle') A.setSpeed(A.speed() ? 0 : 1); }
     else if (e.code === 'KeyC') { cam.director = !cam.director; refresh(); }

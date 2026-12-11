@@ -1,11 +1,11 @@
 // Drag-select and formations (setup only): a dragged box takes the squads of the side with more inside it; a map
-// click with several selected gives each squad its own point, 4 m apart across the march (a line), or all the same
-// point (a column, after G); a group keeps pace; a building click sends one infantry squad in and the rest outside;
+// click with several selected gives each squad its own point, 4 m apart across the march (there is no other way: no
+// G key); a group keeps pace; a building click sends one infantry squad in and the rest outside;
 // group routes survive Edit and Rematch.
 module.exports = async (page, t) => {
   const scr = (x, z, y = 0) => page.evaluate(([x, y, z]) => RTS.toScreen(x, y, z), [x, y, z]);
   const fresh = async () => page.evaluate(() => {
-    const A = RTS.actions; if (RTS.G.phase !== 'setup') A.edit(); A.setMap(0); A.clearSide(0); A.clearSide(1); RTS.ui.sel = null; RTS.ui.team = 0; RTS.ui.form = 'line';
+    const A = RTS.actions; if (RTS.G.phase !== 'setup') A.edit(); A.setMap(0); A.clearSide(0); A.clearSide(1); RTS.ui.sel = null; RTS.ui.team = 0;
     Object.assign(RTS.cam, { tx: 38, gx: 38, tz: 44, gz: 44, dist: 100, gdist: 100, yaw: 0, gyaw: 0, pitch: 1.2, gpitch: 1.2 });
   });
   await fresh(); await page.waitForTimeout(400);
@@ -40,12 +40,13 @@ module.exports = async (page, t) => {
   })();
   t.ok(lineOk && ln.gids[0] != null && ln.gids.every(v => v === ln.gids[0]), `lineOffsets: points ${JSON.stringify(ln.pts.map(p => p.map(v => +v.toFixed(2))))}, gids ${JSON.stringify(ln.gids)}`);
 
-  // columnMode: after G, the same click gives every squad the same point
+  // noGKey: G changes nothing (no form to switch), and the next click still fans the squads out (4 m apart where
+  // the ground lets them; snapping can shift one)
   await page.keyboard.press('KeyG');
   const c2 = await scr(40, 47); await page.mouse.click(c2[0], c2[1]); await page.waitForTimeout(60);
-  const col = await page.evaluate(g => ({ form: RTS.ui.form, pts: g.map(k => RTS.actions.placementOf(k).route?.at(-1)), n: g.map(k => RTS.actions.placementOf(k).route?.length) }), g.slice(0, 3));
-  const same = col.pts.every(p => p && Math.hypot(p[0] - col.pts[0][0], p[1] - col.pts[0][1]) < .01) && Math.hypot(col.pts[0][0] - 40, col.pts[0][1] - 47) < 1;
-  t.ok(col.form === 'column' && same && col.n.every(v => v === 2), `columnMode: form ${col.form}, points ${JSON.stringify(col.pts)}, route lengths ${col.n}`);
+  const col = await page.evaluate(g => ({ form: RTS.ui.form, msg: document.getElementById('msg').textContent, pts: g.map(k => RTS.actions.placementOf(k).route?.at(-1)) }), g.slice(0, 3));
+  const P2 = col.pts.filter(Boolean).sort((p, q) => p[1] - q[1] || p[0] - q[0]), gaps = P2.slice(1).map((p, i) => Math.hypot(p[0] - P2[i][0], p[1] - P2[i][1]));
+  t.ok(col.form === undefined && !/column|line/i.test(col.msg) && gaps.length === 2 && gaps.every(v => v > 2.5), `noGKey: form ${col.form}, said "${col.msg}", gaps ${gaps.map(v => v.toFixed(2))}`);
 
   // groupPace: three rifle squads 6 m apart march to a line 25 to 37 m off; after the first 12 s their leaders'
   // progress never differs by more than 8 m, and all three get there

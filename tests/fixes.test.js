@@ -3,7 +3,7 @@
 // a sniper whose perch is blocked picks another instead of charging.
 module.exports = async (page, t) => {
   const fresh = (map = 0) => page.evaluate(m => {
-    const A = RTS.actions; if (RTS.G.phase !== 'setup') A.edit(); A.setMap(m); A.clearSide(0); A.clearSide(1); RTS.ui.sel = null; RTS.ui.team = 0; RTS.ui.form = 'line';
+    const A = RTS.actions; if (RTS.G.phase !== 'setup') A.edit(); A.setMap(m); A.clearSide(0); A.clearSide(1); RTS.ui.sel = null; RTS.ui.team = 0;
     Object.assign(RTS.cam, { tx: 38, gx: 38, tz: 44, gz: 44, dist: 100, gdist: 100, yaw: 0, gyaw: 0, pitch: 1.2, gpitch: 1.2 });
   }, map);
 

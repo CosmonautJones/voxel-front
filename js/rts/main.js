@@ -113,7 +113,8 @@ const actions = {
     const q = snap(b.x + b.nx * 1.2, b.z + b.nz * 1.2, true); if (!q) return 'refused';
     (p.route ||= []).push(q); p.breach = { ...b, i: p.route.length - 1 }; return 'breach';
   },
-  // a group sent to (x, z): one point each, 4 m apart across the march ('line') or all the same ('column'). On a
+  // a group sent to (x, z): one point each, 4 m apart across the march (a drawn path's shared points use 'column':
+  // all the same point, the nearest first). On a
   // building, the nearest infantry squad goes in and the rest stop outside it, on the side they come from. The
   // squads share a group id (gid): they keep pace on the way (routes.js).
   addGroupPoint(gs, x, z, form = 'line') {
