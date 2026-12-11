@@ -123,6 +123,8 @@ export function removeGroupAt(x, z, team) {   // the squad nearest the point, if
   const g = best.grp, type = best.type; for (let i = units.length - 1; i >= 0; i--) if (units[i].grp === g) dropUnit(i);
   return type;
 }
+// a squad gone into battle short: only its first n men (the leader first) stay on the board
+export function trimGroup(g, n) { let k = 0; for (let i = 0; i < units.length; i++) if (units[i].grp === g && k++ >= n) { dropUnit(i); i--; } }
 function dropUnit(i) {
   const u = units[i]; if (u.model) { scene.remove(u.model.g); if (u.turretLoose) scene.remove(u.turretLoose); }
   if (u.V) { const k = vehicles.indexOf(u.V); if (k >= 0) vehicles.splice(k, 1); }

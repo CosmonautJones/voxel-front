@@ -91,7 +91,7 @@
   #endc p{margin:0 0 16px;color:var(--mute);letter-spacing:.2em;font-size:12px;text-transform:uppercase}
   #endS{display:grid;gap:6px;margin-bottom:20px} #endS div{display:flex;justify-content:space-between;padding:6px 10px;border-radius:8px;background:rgba(0,0,0,.2);font-size:16px} #endS span{color:var(--mute)} #endS small{color:var(--mute);font-size:.8em}
   #endc .row button{flex:1;height:42px;border-radius:11px;font-size:18px;font-weight:700}
-  #again{background:linear-gradient(180deg,#ffd36b,#f2a91c);color:#2a1d05} #edit{background:rgba(244,241,232,.12)}
+  #again, #cont{background:linear-gradient(180deg,#ffd36b,#f2a91c);color:#2a1d05} #edit, #retry{background:rgba(244,241,232,.12)}
 
   /* boot */
   #boot{position:fixed;inset:0;display:grid;place-items:center;background:#25303a;transition:opacity .9s;z-index:9}
@@ -115,8 +115,30 @@
   #prod .ptip{margin-top:6px;font-size:11.5px;color:var(--mute)}
   #sups{display:none;gap:18px;font-size:15px;font-weight:700} body[data-mode=skirmish] #sups{display:flex}
 #objs{left:max(18px,env(safe-area-inset-left));top:74px;padding:9px 13px;font-size:12.5px;line-height:1.55;max-width:330px;pointer-events:none} #objs .done{color:#9be29b} #objs .done::after{content:' ✓'} #objs .bonus{color:var(--mute)} #objs .bonus.done{color:#e8cf7a} #objs .failed{text-decoration:line-through;opacity:.55}
+#companyP, #brief, #campBox, .cptip, #dRow, #retry, #cont{display:none}
+  body[data-camp] #maps, body[data-camp] #conds, body[data-camp] #armiesBox, body[data-camp] #budgetBox, body[data-camp] #sideRow, body[data-camp] .tip, body[data-camp] #again, body[data-camp] #edit{display:none}
+  body[data-camp] #retry, body[data-camp] #cont{display:block} body[data-camp=camp] #army{max-height:calc(100% - 96px)}
+  body[data-camp=camp] #campBox, body[data-camp=deploy] .tip.cptip{display:block} body[data-camp=deploy] #dRow{display:flex;margin-top:8px} body[data-camp][data-mode] #deployBox{display:none} body[data-camp=deploy][data-mode] #deployBox{display:block}
+  body[data-camp=camp][data-phase=setup] #companyP, body[data-camp=brief][data-phase=setup] #brief{display:block}
+  body[data-camp=brief] #army, body[data-camp=camp] #go, body[data-camp=brief] #go{display:none} body[data-camp][data-mode] #diffs{display:none} body[data-camp=camp][data-mode] #diffs{display:flex}
+  #missions{display:grid;gap:4px} .mis{display:grid;grid-template-columns:1fr auto;align-items:center;padding:4px 10px;border-radius:10px;background:rgba(0,0,0,.2);border:1px solid transparent;text-align:left}
+  .mis small{grid-column:1;font-size:11.5px;color:var(--mute);letter-spacing:.04em} .mis b{grid-column:1;font-size:15px} .mis .st{grid-column:2;grid-row:1/3;color:var(--gold);font-size:13px;letter-spacing:1px} .mis .st s{text-decoration:none;opacity:.25}
+  .mis:hover{background:rgba(244,241,232,.06)} .mis.next{border-color:var(--blue);background:rgba(244,241,232,.08)} .mis.locked{opacity:.4} .mis.won b::after{content:' ✓';color:#9be29b;font-size:12px}
+  #companyP{left:calc(max(14px,env(safe-area-inset-left)) + 312px);top:74px;width:290px;max-height:calc(100% - 180px);overflow:auto;padding:14px;scrollbar-width:thin}
+  #companyP h2 small{font-weight:500;color:var(--mute);text-transform:none;letter-spacing:0} #req{color:var(--gold)}
+  #company{display:grid;gap:5px;margin-bottom:12px} .sq{display:grid;grid-template-columns:38px 1fr auto;column-gap:8px;align-items:center;padding:5px 8px;border-radius:10px;background:rgba(0,0,0,.2)}
+  .sq img{grid-row:1/3;width:38px;border-radius:7px} .sq b{grid-column:2;font-size:14.5px} .sq small{grid-column:2;font-size:12px;color:var(--mute)} .sq button{grid-row:1/3;grid-column:3;padding:4px 8px;border-radius:8px;background:rgba(244,241,232,.1);font-size:12px;font-weight:600}
+  .chev{font-style:normal;color:var(--gold);margin-left:7px;font-size:.85em;display:inline-flex;flex-direction:column;vertical-align:middle;gap:1px}
+  .chev span{display:block;width:8px;height:8px;border-left:2px solid var(--gold);border-top:2px solid var(--gold);transform:rotate(45deg);margin-bottom:-4px}
+  #shop{display:grid;grid-template-columns:repeat(3,1fr);gap:5px} #shop button{display:flex;flex-direction:column;align-items:center;padding:6px 4px;border-radius:9px;background:rgba(244,241,232,.08)} #shop small{color:var(--gold);font-weight:700} #shop button:hover{background:rgba(244,241,232,.16)} #shop .poor, #company .poor{opacity:.45}
+  #brief{left:max(14px,env(safe-area-inset-left));top:74px;width:min(380px,calc(100% - 28px));padding:18px 20px} #bDay{color:var(--mute);font-size:12px;letter-spacing:.14em;text-transform:uppercase}
+  #bTitle{margin:2px 0 10px;font-size:30px;font-weight:800;letter-spacing:.02em} #bText p{margin:0 0 8px;line-height:1.45;font-size:14.5px;font-style:italic;color:#e6e1d4}
+  #bObjs{display:grid;gap:4px;margin-bottom:14px;font-size:14px} #bObjs .bonus{color:var(--mute)} #bObjs .meta{margin-top:6px;font-size:12px;color:var(--mute)}
+  #brief .row button{height:38px;font-size:16px} #brief .row button.go{background:color-mix(in srgb,var(--blue) 45%,transparent)}
+  .card.placed{opacity:.5} .card.wide .ct{top:8px;right:10px} #endS .stars{color:var(--gold);letter-spacing:2px} #endS .stars s{text-decoration:none;opacity:.25}
 #diffs{display:none} body[data-mode=skirmish] #diffs, body[data-mode=campaign] #diffs{display:flex} #sup0{color:var(--blue)} #sup1{color:var(--red)} #sups small{font-weight:500;opacity:.7;margin-left:4px}
   @media (max-width:760px){
+    #companyP{left:8px;right:8px;width:auto;top:64px;max-height:32vh;padding:10px} #brief{left:8px;right:8px;width:auto;top:64px;max-height:calc(100% - 90px);overflow:auto}
     #army{top:auto;bottom:96px;left:8px;right:8px;width:auto;max-height:42vh;padding:10px;gap:10px}
     #cards{grid-template-columns:repeat(4,1fr)} .card .bl,.card kbd{display:none} .card .nm{font-size:13px} .card.wide{grid-template-columns:34px 1fr} .card.wide img{width:34px}
     #brand b{font-size:22px} #view{display:none} #bar{gap:8px;padding:6px 10px} #sbar{width:28vw}
@@ -129,13 +151,18 @@
 
 <aside id="army" class="panel">
   <div><h2>Battlefield</h2><div id="modes" class="seg" title="Battle: set out two armies. Skirmish: earn, build and fight"></div><div id="maps" class="seg"></div><div id="conds" class="seg" title="Conditions (L)"></div><div id="diffs" class="seg" title="How good the red commander is"></div></div>
-  <div><h2>Armies <kbd>Tab</kbd></h2><div id="sides"></div></div>
-  <div id="deployBox"><h2>Deploy</h2><div id="cards"></div></div>
+  <div id="armiesBox"><h2>Armies <kbd>Tab</kbd></h2><div id="sides"></div></div>
+  <div id="campBox"><h2>The Long Week</h2><div id="missions"></div><div class="row"><button id="cBrief" class="act">Brief</button><button id="cReset" class="act">Reset campaign</button></div></div>
+  <div id="deployBox"><h2>Deploy</h2><div id="cards"></div><div class="row" id="dRow"><button id="dBack" class="act">Back to the briefing</button></div></div>
   <div id="budgetBox"><h2>Budget per side</h2><div id="budgets" class="seg"></div></div>
   <div id="sideRow" class="row"><button id="auto" class="act">Auto-fill side</button><button id="clear" class="act">Clear side</button></div>
   <div class="tip">Pick a unit and click in a zone to set it down: the west zone is blue's, the east red's. Click a squad to plan its route: click the map for waypoints, a building to have riflemen or rockets hold it; right-click undoes. Drag from a selected squad to draw its path, or drag a box round several to send them together. Right-click a squad to take it back. Right-drag turns the view, the wheel zooms, WASD pans.</div>
+  <div class="tip cptip">Click a squad card, then click in the blue zone (west) to set it down; right-click a squad to take it back. Plan routes as in a battle. Veterans wear chevrons; a squad short of men goes in short.</div>
   <div class="tip sktip">Plan your opening moves, then press Start. Your HQ earns supply, and so does every flag your infantry holds. Select engineers to build (B); click one of your buildings to buy units from it. During the fight, click or box your squads and send them, or drag from them to draw a path. Lose your HQ and you lose.</div>
 </aside>
+
+<aside id="companyP" class="panel"><h2>Company <span id="req"></span> <small>requisition</small></h2><div id="company"></div><h2>Recruit</h2><div id="shop"></div></aside>
+<aside id="brief" class="panel"><div id="bDay"></div><h1 id="bTitle"></h1><div id="bText"></div><h2>Orders</h2><div id="bObjs"></div><div class="row"><button id="bBack" class="act">Back</button><button id="bDeploy" class="act go">Deploy</button></div></aside>
 
 <div id="go"><button id="undo">Undo point</button><button id="fight">FIGHT</button><div id="fightHint"></div></div>
 
@@ -171,8 +198,8 @@
 <div id="stats" hidden></div>
 
 <div id="end" hidden><div id="endc" class="panel" style="position:relative">
-  <h1 id="endT"></h1><p>Battle report</p><div id="endS"></div>
-  <div class="row"><button id="again">Rematch</button><button id="edit">Edit armies</button></div>
+  <h1 id="endT"></h1><p id="endP">Battle report</p><div id="endS"></div>
+  <div class="row"><button id="again">Rematch</button><button id="edit">Edit armies</button><button id="retry">Retry</button><button id="cont">Continue</button></div>
 </div></div>
 
 <div id="boot"><div><b>VOXEL FRONT</b><span>Setting out the table</span></div></div>

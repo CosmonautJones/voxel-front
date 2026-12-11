@@ -21,21 +21,22 @@ import { wallAt, wallFacing } from './breach.js';
 import { formation } from './select.js';
 import { cam, stepCam, bindCam, frameMap, zoomK, shake, hotspot } from './camera.js';
 import { TS, initTilt, resizeTilt, renderFrame } from './post.js';
-import { siege, setVet, units, combat, npcKill, placeSquad, canPlace, canStand, groupAt, removeGroupAt, clearUnits, resetStats, stepBattle, afterPhysics, stepDead, draw, setRings, alive, strength, armyCost, stats } from './units.js';
-import { ui, makeThumbs, initUI, refresh, bindBoard, bindKeys, stepGhost, drawBattle, showEnd, hideEnd, say, stepMsg, budgetLeft, showObjs } from './ui.js';
+import { trimGroup, siege, setVet, units, combat, npcKill, placeSquad, canPlace, canStand, groupAt, removeGroupAt, clearUnits, resetStats, stepBattle, afterPhysics, stepDead, draw, setRings, alive, strength, armyCost, stats } from './units.js';
+import { ui, makeThumbs, initUI, refresh, bindBoard, bindKeys, stepGhost, drawBattle, showEnd, showDebrief, hideEnd, say, stepMsg, budgetLeft, showObjs } from './ui.js';
 import { lastSpots } from './spots.js';
 import { stepCut } from './cutaway.js';
 import { SK, findHQs, startSkirmish, stepSkirmish, skirmishWinner, placePoints, resetPoints, stepPoints } from './skirmish.js';
-import { obj, startObjectives, stepObjectives, stopObjectives, objLines } from './objectives.js';
+import { obj, startObjectives, stepObjectives, stopObjectives, objLines, starsFor } from './objectives.js';
 import { drawFlags } from './flags.js';
-import { hqSpot, buildHQ, KINDS, buildings, resetBuildings, registerHQ, canBuild, startBuilding, cancelBuilding, stepBuildings, unlocked, queue, unqueue, stepProduction, doorSpot, buildingAt, BUILD_T } from './bases.js';
+import { hqSpot, buildHQ, KINDS, buildings, resetBuildings, registerHQ, canBuild, startBuilding, cancelBuilding, stepBuildings, unlocked, queue, unqueue, stepProduction, doorSpot, buildingAt, BUILD_T, allow } from './bases.js';
 import { drawFootprint, drawRising } from './footprint.js';
-import { stepCommander, resetCommander, setDifficulty } from './commander.js';
-import { resetXp } from './veteran.js';
+import { stepCommander, resetCommander, setDifficulty, DIFFS } from './commander.js';
+import { resetXp, squadXp } from './veteran.js';
+import { MISSIONS, camp, loadCamp, saveCamp, resetCamp, missionOpen, unlockedTypes, buySquad, topUp, snapshot, restore, commitVictory } from './campaign.js';
 import { startWaves, stopWaves, stepWaves, wavesLeft, MOUTH } from './waves.js';
 import { addMark, clearMarks, stepMarks, drawMarks } from './wavemark.js';
 
-const G = { gidN: 0, battles: 0, phase: 'setup', map: 0, speed: 1, time: 0, endT: 0, blocks0: 0, slowT: 0, placements: [], battleMs: 0, battleN: 0, plansOn: false, cut: false, mode: 'battle', diff: 1, mission: null };   // mission: the campaign mission being played (its objectives), or null   // diff: the red commander's (0 Recruit, 1 Regular, 2 Veteran)   // mode: 'battle' (the simulator) or 'skirmish'   // cut: the cutaway (V) is on   // battleMs/N: time spent in the battle step, read by the tests
+const G = { gidN: 0, battles: 0, phase: 'setup', map: 0, speed: 1, time: 0, endT: 0, blocks0: 0, slowT: 0, placements: [], battleMs: 0, battleN: 0, plansOn: false, cut: false, mode: 'battle', diff: 1, mission: null, cp: null };   // cp: the campaign, while it is picked: { screen: 'camp'|'brief'|'deploy', i: the mission briefed, sel: the mission highlighted, snap, last }   // mission: the campaign mission being played (its objectives), or null   // diff: the red commander's (0 Recruit, 1 Regular, 2 Veteran)   // mode: 'battle' (the simulator) or 'skirmish'   // cut: the cutaway (V) is on   // battleMs/N: time spent in the battle step, read by the tests
 
 // ───────────────────────── hooks the engine calls upward
 Object.assign(hooks, {
@@ -83,8 +84,8 @@ function snap(x, z, exact) {
   return best;
 }
 // a skirmish's starting force: two rifle squads and an engineer squad out in front of each HQ's door
-function startForce() {
-  for (let t = 0; t < 2; t++) {
+function startForce(teams = [0, 1]) {
+  for (const t of teams) {
     const b = SK.hqBox[t]; if (!b) continue;
     const cx = (b[0] + b[2]) / 2 * .2, cz = (b[1] + b[3]) / 2 * .2, f = t ? -1 : 1;
     const spots = [[6, -5], [6, 5], [9, 0], [6, -9], [6, 9], [10, -6], [10, 6], [3, -8], [3, 8], [12, 0]];
@@ -125,7 +126,39 @@ const waveApi = {
     }
   },
 };
-function respawn() { ui.sel = null; clearUnits(); for (const p of G.placements) { p.grp = canPlace(p.type, p.team, p.x, p.z) ? placeSquad(p.type, p.team, p.x, p.z) : -1; if (p.vet) setVet(p.grp, p.vet); } }
+// the campaign's cards: the company's squads, then the mission's recruits
+function campCards() {
+  if (!G.cp || !G.mission) return [];
+  return [...camp.company.map(q => ({ key: 'c' + q.id, id: q.id, type: q.type, name: q.name, men: q.men, rank: q.rank, recruit: false })),
+    ...(G.mission.recruits || []).map((type, k) => ({ key: 'r' + k, type, name: `New ${TYPES[type].name}`, men: TYPES[type].squad, rank: 0, recruit: true }))];
+}
+const nextMission = () => { const i = MISSIONS.findIndex((m, i) => missionOpen(i) && !camp.done[i]); return i < 0 ? MISSIONS.length - 1 : i; };
+// the campaign's own table, between missions: the board cleared, no mission
+function toTable() {
+  clearMarks(); G.saved = null; G.mission = null; stopObjectives(); stopWaves(); allow[0] = null; G.mode = 'battle';
+  ui.sel = null; clearUnits(); G.placements = []; resetWorld(); setPhase('setup');
+}
+function leaveCampaign() { if (!G.cp) return; G.cp = null; G.mission = null; stopObjectives(); stopWaves(); allow[0] = null; }
+// red's set-out for a mission is the same every time: Auto-fill on the mission's seed
+const mulberry = a => () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+function seeded(seed, f) { const r = Math.random; Math.random = mulberry(seed); try { return f(); } finally { Math.random = r; } }
+// a mission over: a victory commits the survivors, their xp, the requisition and the stars; a defeat puts the company
+// back as it went in. The end card is the debrief
+function debrief() {
+  const i = G.cp.i, win = G.win === 0 && !!obj.result?.win, lines = objLines();
+  const men = g => units.filter(u => u.grp === g && u.alive).length, blue = G.placements.filter(p => p.team === 0);
+  let d = null;
+  if (win) {
+    const kills = stats.lost[1];
+    d = commitVictory(i, { stars: starsFor(), kills,
+      squads: blue.filter(p => p.cid != null).map(p => ({ id: p.cid, men: men(p.grp), xp: squadXp.get(p.grp) || 0 })),
+      recruits: blue.filter(p => p.recruit).map(p => ({ type: p.type, men: men(p.grp), xp: squadXp.get(p.grp) || 0 })) });
+    d.kills = kills;
+  } else if (G.cp.snap) restore(G.cp.snap);
+  G.cp.last = { win, d }; G.cp.sel = win ? nextMission() : i;
+  showDebrief(win, MISSIONS[i], lines, d, G.time);
+}
+function respawn() { ui.sel = null; clearUnits(); for (const p of G.placements) { p.grp = canPlace(p.type, p.team, p.x, p.z) ? placeSquad(p.type, p.team, p.x, p.z) : -1; if (p.vet) setVet(p.grp, p.vet); if (p.men != null && p.grp >= 0) trimGroup(p.grp, p.men); } }
 function syncPlacements() {   // keep the list of placements in step with what is on the board (squads can be removed)
   const groups = new Set(units.map(u => u.grp)); G.placements = G.placements.filter(p => groups.has(p.grp));
 }
@@ -140,7 +173,8 @@ const actions = {
   phase: () => G.phase, map: () => G.map, speed: () => G.speed, mode: () => G.mode,
   // Battle (0): the simulator. Skirmish (1): an HQ and a starting force each, supply, bases. Either way the board starts afresh
   setMode(i) {
-    const m = i ? 'skirmish' : 'battle'; if (G.phase !== 'setup' || m === G.mode) return; G.mode = m;
+    if (G.phase !== 'setup') return; if (i === 2) { actions.campaign(); return; }
+    const m = i ? 'skirmish' : 'battle'; if (m === G.mode && !G.cp) return; leaveCampaign(); G.mode = m;
     ui.sel = null; clearUnits(); G.placements = []; resetWorld(); if (m === 'skirmish') startForce(); refresh();
     say(m === 'skirmish' ? 'Skirmish: earn supply, build a base, take the field. Each side starts with an HQ' : 'Battle: set out two armies and let them fight', 2.6);
   },
@@ -266,7 +300,7 @@ const actions = {
   buildTime: t => BUILD_T[t],
   buildingKinds: () => KINDS,
   // whether the player can give this squad orders: any squad in setup, and in battle any squad except the enemy's in a skirmish
-  commandable(g) { const p = actions.placementOf(g); return !!p && (G.mode !== 'skirmish' || p.team === 0); },   // in a skirmish, setup too: your own only
+  commandable(g) { const p = actions.placementOf(g); return !!p && (G.mode !== 'skirmish' && !G.cp || p.team === 0); },   // in a skirmish, setup too: your own only
   toggleCut() { G.cut = !G.cut; say(G.cut ? 'Cutaway on' : 'Cutaway off', 1.2); },
   togglePlans() { G.plansOn = !G.plansOn; say(G.plansOn ? 'Plans shown' : 'Plans hidden', 1); refresh(); },
   plansOn: () => G.plansOn,
@@ -276,11 +310,12 @@ const actions = {
     if (G.phase !== 'setup' || !alive(0) || !alive(1)) { if (G.phase === 'setup') say('Both sides need an army: place units, or press Auto-fill for each side', 2.6); return; }
     resetStats(); G.time = 0; G.endT = 0; G.attackT = null; ui.sel = null; setWind(G.map * 7 + ++G.battles); armFlares(units);
     G.saved = structuredClone(G.placements);   // the board as set out: Edit and Rematch go back to it, whatever orders were given
+    if (G.cp) G.cp.snap = snapshot();   // the company as it went in: a defeat puts it back
     planOpts.hunt = G.mode !== 'skirmish'; POSTS[0] = []; POSTS[1] = []; postT = 0; resetXp();
     if (G.mission) { if (G.mode !== 'skirmish') resetPoints(); startObjectives(G.mission, missionCtx()); startWaves(G.mission.waves); } else { stopObjectives(); stopWaves(); }
     clearMarks();
     if (G.mode === 'skirmish') for (const p of G.placements) if (!(p.route || []).length && (p.occ ?? -1) < 0) p.route = [[p.x, p.z]];   // no orders: hold there
-    startPlans(G.placements, units); if (G.mode === 'skirmish') { setDifficulty(G.diff); startSkirmish(); resetCommander(); } setPhase('battle'); setSpeed(1);
+    startPlans(G.placements, units); if (G.mode === 'skirmish') { setDifficulty(G.diff, 1, !!G.mission?.harder); startSkirmish(); resetCommander(); } setPhase('battle'); setSpeed(1);
     say('Battle!', 1.4); hotspot(MAP_M / 2, MAP_M / 2, 1);
   },
   setSpeed,
@@ -296,7 +331,57 @@ const actions = {
     if (G.mode !== 'skirmish' && G.phase === 'setup') { if (needsPoints(G.mission)) { if (!SK.points.length) placePoints(); } else SK.points = []; }
     return true;
   },
-  setDiff(i) { if (G.phase !== 'setup' || ![0, 1, 2].includes(i)) return false; G.diff = i; refresh(); return true; },
+  setDiff(i) { if (G.phase !== 'setup' || ![0, 1, 2].includes(i)) return false; G.diff = i; if (G.cp) { camp.diff = i; saveCamp(); } refresh(); return true; },
+  // ───────────── the campaign
+  inCamp: () => !!G.cp, campScreen: () => G.cp?.screen || null, campSel: () => G.cp?.sel ?? null, mission: () => G.mission,
+  campaign() {
+    if (G.phase !== 'setup') return false;
+    loadCamp(); G.diff = camp.diff; G.cp = { screen: 'camp', i: null, sel: nextMission(), snap: null, last: null };
+    toTable(); say('The Long Week: eight missions, one company. Pick a mission and brief it', 2.6); return true;
+  },
+  pickMission(i) { if (!G.cp || !MISSIONS[i] || !missionOpen(i)) return false; G.cp.sel = i; refresh(); return true; },
+  // a mission's briefing: its map and light, red set out by the mission (Auto-fill on its seed and budget, or the
+  // skirmish's starting force), the dispatch on screen
+  brief(i) {
+    if (!G.cp || G.phase !== 'setup' || !MISSIONS[i] || !missionOpen(i)) return false;
+    const m = MISSIONS[i]; Object.assign(G.cp, { screen: 'brief', i, sel: i });
+    G.mode = m.kind; G.map = m.map; setCond(m.cond); fogFit(); G.mission = m; stopObjectives(); stopWaves();
+    allow[0] = m.kind === 'skirmish' ? unlockedTypes() : null;
+    ui.sel = null; clearUnits(); G.placements = []; G.saved = null; resetWorld();
+    if (m.kind === 'skirmish') startForce([1]); else seeded(m.redSeed, () => autofill(1, Math.round(m.redBudget * DIFFS[camp.diff].fill)));
+    refresh(); return true;
+  },
+  deploy() { if (!G.cp || G.cp.i == null || G.phase !== 'setup') return false; G.cp.screen = 'deploy'; ui.card = campCards()[0]?.key ?? null; refresh(); say(`Set your squads down in the blue zone: up to ${G.mission.cap}`, 2.4); return true; },
+  campCards: () => campCards(),
+  placedCard: key => G.placements.some(p => p.card === key && units.some(u => u.grp === p.grp)),
+  // a company squad (key 'c' + id) or one of the mission's recruits ('r' + index) set down at (x, z): 'ok', 'placed'
+  // (it is on the table already), 'cap' (the mission's squads are all down) or 'blocked'
+  placeCard(key, x, z) {
+    if (G.cp?.screen !== 'deploy' || G.phase !== 'setup') return 'refused';
+    const c = campCards().find(c => c.key === key); if (!c) return 'refused';
+    if (G.placements.some(p => p.card === key)) return 'placed';
+    if (G.placements.filter(p => p.team === 0).length >= G.mission.cap) return 'cap';
+    if (!canPlace(c.type, 0, x, z)) return 'blocked';
+    actions.place(c.type, 0, x, z, c.rank);
+    const p = G.placements.at(-1); p.card = key; if (c.recruit) p.recruit = true; else p.cid = c.id;
+    if (c.men < TYPES[c.type].squad) { p.men = c.men; trimGroup(p.grp, c.men); }
+    refresh(); return 'ok';
+  },
+  // after the debrief: Continue goes back to the Campaign screen (the next mission highlighted); Retry plays the same
+  // mission again, set out as before, the company as it went in (a win just had is taken back)
+  cont() {
+    if (!G.cp) return false;
+    hideEnd(); G.cp.screen = 'camp'; G.cp.i = null; toTable(); return true;
+  },
+  retry() {
+    if (!G.cp || G.cp.i == null || G.phase !== 'over') return false;
+    if (G.cp.snap) { restore(G.cp.snap); saveCamp(); }   // a win taken back: the company, requisition and stars as they went in
+    actions.edit(); G.cp.screen = 'deploy'; refresh();
+    return true;
+  },
+  buy(type) { const r = buySquad(type); refresh(); return r; },
+  topUp(id) { const r = topUp(id); refresh(); return r; },
+  resetCampaign() { if (!G.cp || G.phase !== 'setup') return false; resetCamp(); G.cp.sel = 0; refresh(); return true; },
   setCond(i) { if (G.phase !== 'setup') return false; setCond(i); fogFit(); refresh(); say(['Day', 'Dusk', 'Night: men see 15 m, except what flares and fires light', 'Fog: men see 18 m'][cond.i], 2); return true; },
   cycleTod() { if (G.phase === 'setup') actions.setCond(cond.i + 1); else say('Conditions are set before the battle', 1.4); },
 };
@@ -340,8 +425,8 @@ const red = {
 function setSpeed(s) { G.speed = s; }
 
 // an army that spends the budget: a backbone of riflemen, rockets to answer armour, some tanks and a gun or two
-function autofill(t) {
-  const B = Math.min(BUDGETS[ui.budget].v, 5200), [a, b] = ZONES[t], f = t ? -1 : 1;
+function autofill(t, budget) {
+  const B = budget ?? Math.min(BUDGETS[ui.budget].v, 5200), [a, b] = ZONES[t], f = t ? -1 : 1;
   let left = B - armyCost(t); const from = G.placements.length;
   const keep = left >= 2000 && !G.placements.some(p => p.team === t && p.type === 'engineer') ? TYPES.engineer.cost : 0;   // money kept back for engineers, if a building is to be taken
   const want = left > 3000 ? ['tank', 'rifle', 'rocket', 'rifle', 'arty', 'tank', 'sniper', 'rocket', 'rifle', 'rifle', 'rocket', 'tank', 'rifle'] : ['rifle', 'rocket', 'tank', 'rifle', 'sniper', 'rocket', 'arty', 'rifle'];
@@ -439,7 +524,7 @@ function tick(rdt) {
     else if (G.mode === 'skirmish') { if (w != null) { G.endT = .01; G.slowT = 1.6; G.win = w; } }   // a skirmish: until an HQ falls, no time limit
     else if (stalemate(), (!a0 || !a1) && !G.endT) { G.endT = .01; G.slowT = 1.6; G.win = a0 ? 0 : a1 ? 1 : -1; }
     else if (G.time > 300 && !G.endT) { const s0 = strength(0), s1 = strength(1); G.endT = .01; G.win = s0 > s1 * 1.05 ? 0 : s1 > s0 * 1.05 ? 1 : -2; }   // five minutes in, the stronger side has it
-    if (G.endT && (G.endT += rdt) > 3.2) { G.phase = 'over'; refresh(); showEnd(G.win, G.time, G.blocks0 - LS.m.count - LG.m.count); }
+    if (G.endT && (G.endT += rdt) > 3.2) { G.phase = 'over'; refresh(); if (G.cp) debrief(); else showEnd(G.win, G.time, G.blocks0 - LS.m.count - LG.m.count); }
   }
 }
 
@@ -494,7 +579,7 @@ function frame(now) {
   if (G.phase === 'battle') follow();
   const war = G.phase === 'battle', bs = war && ui.bsel && !ui.bsel.dead ? ui.bsel : null, picked = war && (ui.group.length || bs) && !G.plansOn;   // in battle the selected squads' orders show
   const rally = bs ? (() => { const [x, z, nx, nz] = doorSpot(bs); return [{ team: bs.team, x, z, grp: -99, route: [bs.rally || [x + nx * 6, z + nz * 6]] }]; })() : [];   // a selected building: the way to its rally point
-  drawRoutes((picked ? G.placements.filter(p => ui.group.includes(p.grp)) : G.placements).concat(rally), bs ? [-99] : ui.group,
+  drawRoutes((picked ? G.placements.filter(p => ui.group.includes(p.grp)) : G.cp ? G.placements.filter(p => p.team === 0) : G.placements).concat(rally),   // the campaign: red's plans are the enemy's bs ? [-99] : ui.group,
     G.phase === 'setup' ? 1 : picked ? .9 : G.plansOn ? .6 : war ? Math.max(0, 1 - G.time / 2) : 0,
     (G.phase === 'setup' || war) && ui.group.length ? ui.aim : null, G.phase === 'setup' || war ? ui.draft : null, G.phase !== 'setup');   // routes fade out as the battle starts
   uploadLayers();

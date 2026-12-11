@@ -194,8 +194,11 @@ export const BUILD_T = { rifle: 12, engineer: 14, rocket: 15, sniper: 18, tank: 
 export const QMAX = 5;
 const aliveGrp = g => g != null && units.some(u => u.grp === g && u.alive);
 // 'ok', 'locked' (it doesn't make that, or isn't finished), 'full' (five queued; a gun pit: one howitzer at a time) or 'poor'
+// what each side may buy (null: all its buildings make); the campaign's unlocks limit blue's
+export const allow = [null, null];
+export const makesOf = b => KINDS[b.kind].makes.filter(t => !allow[b.team] || allow[b.team].includes(t));
 export function queue(b, type) {
-  if (!b || b.dead || b.done < 1 || !KINDS[b.kind].makes.includes(type)) return 'locked';
+  if (!b || b.dead || b.done < 1 || !makesOf(b).includes(type)) return 'locked';
   if (b.q.length >= QMAX || b.kind === 'pit' && (b.q.length || aliveGrp(b.made))) return 'full';
   const c = TYPES[type].cost; if (SK.supply[b.team] < c) return 'poor';
   SK.supply[b.team] -= c; b.q.push(type); return 'ok';

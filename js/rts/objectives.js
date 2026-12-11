@@ -53,6 +53,13 @@ export function starsFor() {
   return Math.min(3, 1 + (obj.bonus.length === 1 ? 2 * met : met));
 }
 
+// a mission's objectives as the briefing reads them, before the fight
+export function briefLines(m) {
+  const main = (m.objectives || []).map(o => o.k === 'clear' ? 'Clear the enemy from the field' : o.k === 'hold' ? `Hold ${o.n} flags at once for ${clock(o.t)} in all`
+    : o.k === 'survive' ? `Hold out for ${clock(o.t)}` : o.k === 'destroy' ? `Destroy ${o.label}` : 'Destroy the enemy HQ');
+  const bonus = (m.bonus || []).map(b => b.k === 'losses' ? `Lose no more than ${b.n} squad${b.n === 1 ? '' : 's'}` : b.k === 'time' ? `Win within ${clock(b.t)}` : `Keep ${b.label} standing`);
+  return [...main.map(text => ({ text, bonus: false })), ...bonus.map(text => ({ text, bonus: true }))];
+}
 export function objLines() {
   if (!obj.on) return [];
   const c = obj.ctx, out = [];
