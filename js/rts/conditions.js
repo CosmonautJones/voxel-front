@@ -8,7 +8,7 @@ import { scene, hemi, sun, R, setTod } from '../render.js';
 import { hooks } from '../state.js';
 import { fires, fx, VOXM } from '../fx.js';
 import { sample, tone } from '../audio.js';
-import { fogU } from './post.js';
+import { fogU, nightU } from './post.js';
 import { smokeTint } from './smoke.js';
 
 export const COND = ['Day', 'Dusk', 'Night', 'Fog'];
@@ -19,7 +19,7 @@ const NIGHT_HEMI = 3.5, NIGHT_MOON = 1.8;   // the player's view at night: a bri
 export function setCond(i) {
   cond.i = ((i % COND.length) + COND.length) % COND.length;
   setTod(TODOF[cond.i]);   // the night light is set in afterTod, which also holds when a map change resets the look
-  fogU.value = cond.i === 3 ? 1 : 0;
+  fogU.value = cond.i === 3 ? 1 : 0; nightU.value = cond.i === 2 ? 1 : 0;
   smokeTint.value.setRGB(...[[.86, .86, .84], [.8, .7, .66], [.34, .37, .45], [.9, .91, .92]][cond.i]);
   if (cond.i !== 2) clearFlares();
 }
