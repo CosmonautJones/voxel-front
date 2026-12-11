@@ -21,13 +21,13 @@ import { wallAt, wallFacing } from './breach.js';
 import { formation } from './select.js';
 import { cam, stepCam, bindCam, frameMap, zoomK, shake, hotspot } from './camera.js';
 import { TS, initTilt, resizeTilt, renderFrame } from './post.js';
-import { units, combat, npcKill, placeSquad, canPlace, canStand, groupAt, removeGroupAt, clearUnits, resetStats, stepBattle, afterPhysics, stepDead, draw, setRings, alive, strength, armyCost, stats } from './units.js';
+import { siege, units, combat, npcKill, placeSquad, canPlace, canStand, groupAt, removeGroupAt, clearUnits, resetStats, stepBattle, afterPhysics, stepDead, draw, setRings, alive, strength, armyCost, stats } from './units.js';
 import { ui, makeThumbs, initUI, refresh, bindBoard, bindKeys, stepGhost, drawBattle, showEnd, hideEnd, say, stepMsg, budgetLeft } from './ui.js';
 import { lastSpots } from './spots.js';
 import { stepCut } from './cutaway.js';
 import { SK, findHQs, startSkirmish, stepSkirmish, skirmishWinner, placePoints } from './skirmish.js';
 import { drawFlags } from './flags.js';
-import { hqSpot, buildHQ, KINDS, buildings, resetBuildings, registerHQ, canBuild, startBuilding, stepBuildings, unlocked, queue, unqueue, stepProduction, doorSpot, buildingAt, BUILD_T } from './bases.js';
+import { hqSpot, buildHQ, KINDS, buildings, resetBuildings, registerHQ, canBuild, startBuilding, cancelBuilding, stepBuildings, unlocked, queue, unqueue, stepProduction, doorSpot, buildingAt, BUILD_T } from './bases.js';
 import { drawFootprint, drawRising } from './footprint.js';
 import { stepCommander, resetCommander } from './commander.js';
 
@@ -128,7 +128,7 @@ const actions = {
     if (p.type === 'engineer') { const r = actions.addBreach(g, x, z); if (r !== 'refused') return r; }   // engineers on a wall: a breach, never an occupy
     const si = siteAt(x, z), s = sites[si];
     if (s && TYPES[p.type].kind === 'inf' && p.type !== 'engineer') {
-      if (G.placements.some(q => q !== p && q.team === p.team && q.occ === si)) return 'refused';   // one squad of a side per building
+      if (G.placements.some(q => q !== p && q.team === p.team && q.occ === si && units.some(u => u.grp === q.grp && u.alive) && (G.phase !== 'battle' || s.holder[p.team] === q.grp))) return 'refused';   // one squad of a side per building (in battle: one alive and holding it)
       (p.route ||= []).push([(s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2]); p.occ = si; return 'occupy';
     }
     const best = snap(x, z); if (!best) return 'refused';
@@ -231,11 +231,12 @@ const actions = {
   queue: (b, type) => G.phase === 'battle' ? queue(b, type) : 'locked',
   unqueue: b => unqueue(b),
   setRally(b, x, z) { if (!b || b.dead) return false; b.rally = [x, z]; return true; },
+  cancelBuilding: b => G.phase === 'battle' && b && b.team === 0 ? cancelBuilding(b) : 0,   // a building still going up: the unbuilt share back
   buildingAt: (x, z) => buildingAt(x, z),
   buildTime: t => BUILD_T[t],
   buildingKinds: () => KINDS,
   // whether the player can give this squad orders: any squad in setup, and in battle any squad except the enemy's in a skirmish
-  commandable(g) { const p = actions.placementOf(g); return !!p && (G.phase === 'setup' || G.mode !== 'skirmish' || p.team === 0); },
+  commandable(g) { const p = actions.placementOf(g); return !!p && (G.mode !== 'skirmish' || p.team === 0); },   // in a skirmish, setup too: your own only
   toggleCut() { G.cut = !G.cut; say(G.cut ? 'Cutaway on' : 'Cutaway off', 1.2); },
   togglePlans() { G.plansOn = !G.plansOn; say(G.plansOn ? 'Plans shown' : 'Plans hidden', 1); refresh(); },
   plansOn: () => G.plansOn,
@@ -245,7 +246,7 @@ const actions = {
     if (G.phase !== 'setup' || !alive(0) || !alive(1)) { if (G.phase === 'setup') say('Both sides need an army: place units, or press Auto-fill for each side', 2.6); return; }
     resetStats(); G.time = 0; G.endT = 0; G.attackT = null; ui.sel = null; setWind(G.map * 7 + ++G.battles); armFlares(units);
     G.saved = structuredClone(G.placements);   // the board as set out: Edit and Rematch go back to it, whatever orders were given
-    planOpts.hunt = G.mode !== 'skirmish';
+    planOpts.hunt = G.mode !== 'skirmish'; POSTS[0] = []; POSTS[1] = []; postT = 0;
     if (G.mode === 'skirmish') for (const p of G.placements) if (!(p.route || []).length && (p.occ ?? -1) < 0) p.route = [[p.x, p.z]];   // no orders: hold there
     startPlans(G.placements, units); if (G.mode === 'skirmish') { startSkirmish(); resetCommander(); } setPhase('battle'); setSpeed(1);
     say('Battle!', 1.4); hotspot(MAP_M / 2, MAP_M / 2, 1);
@@ -262,6 +263,7 @@ const actions = {
 // (x, z) or a drawn path (pts); what addPoint/addGroupPoint/addPath give, or 'busy' (engineers setting a charge) or 'refused'
 function command(gs, x, z, pts) {
   gs = gs.filter(g => units.some(u => u.grp === g && u.alive)); if (!gs.length) return 'refused';
+  for (const g of gs) { const p = actions.placementOf(g); if (p) { if (busy(g)) p.pending = { x, z, pts }; else delete p.pending; } }   // busy: given once the charge has blown
   const free = gs.filter(g => !busy(g)); if (!free.length) return 'busy';
   const ps = free.map(actions.placementOf), K = ['route', 'occ', 'breach', 'gid', 'g0', 'rank', 'smoke', 'x', 'z'];
   const kept = ps.map(p => { const o = {}; for (const k of K) if (k in p) o[k] = structuredClone(p[k]); return o; });
@@ -276,6 +278,7 @@ function buildFor(g, kind, x, z) {
   const p = actions.placementOf(g);
   if (G.phase !== 'battle' || G.mode !== 'skirmish' || !p || p.type !== 'engineer') return 'refused';
   const L = units.find(u => u.grp === g && u.alive); if (!L) return 'refused';
+  if (busy(g)) return 'busy';   // setting a charge: not paid for, not begun
   const ok = canBuild(p.team, kind, x, z); if (ok !== true) return ok;
   const b = startBuilding(p.team, kind, x, z, g);
   // where they work from: the point 1.5 m out from the side nearest them
@@ -284,7 +287,7 @@ function buildFor(g, kind, x, z) {
   if (wx > b.x0 - 1.5 && wx < b.x1 + 1.5 && wz > b.z0 - 1.5 && wz < b.z1 + 1.5) {   // standing on it: out by the nearest side
     const e = [[wx - b.x0, b.x0 - 1.5, wz], [b.x1 - wx, b.x1 + 1.5, wz], [wz - b.z0, wx, b.z0 - 1.5], [b.z1 - wz, wx, b.z1 + 1.5]].sort((a, c) => a[0] - c[0])[0]; wx = e[1]; wz = e[2];
   }
-  if (!busy(g)) { const q = snap(wx, wz); fresh(p); if (q) p.route = [q]; reorder(p, units); }   // a plain move: never a breach on a wall nearby
+  { const q = snap(wx, wz); fresh(p); delete p.pending; if (q) p.route = [q]; reorder(p, units); }   // a plain move: never a breach on a wall nearby
   return 'ok';
 }
 // the red commander's hands: its squads, its orders and its builds go through the same rules as the player's
@@ -372,7 +375,7 @@ function tick(rdt) {
   let sp = G.phase === 'battle' ? G.speed : 1;
   if (G.slowT > 0) { G.slowT -= rdt; sp *= .3; }
   const dt = rdt * sp;
-  if (G.phase === 'battle' && dt > 0) { const t0 = performance.now(); stepBattle(dt); if (G.mode === 'skirmish') { stepSkirmish(dt, units); stepBuildings(dt, units); stepProduction(dt, produce); stepCommander(dt, 1, red); } G.battleMs += performance.now() - t0; G.battleN++; G.time += dt; }
+  if (G.phase === 'battle' && dt > 0) { const t0 = performance.now(); stepBattle(dt); pendingOrders(); if (G.mode === 'skirmish') { stepPosts(dt); stepSkirmish(dt, units); stepBuildings(dt, units); stepProduction(dt, produce); stepCommander(dt, 1, red); } G.battleMs += performance.now() - t0; G.battleN++; G.time += dt; }
   runTimers(dt);
   acc += dt; let steps = 0; const maxS = Math.ceil(4 * Math.max(1, sp));
   while (acc >= STEP && steps < maxS) { stepChunks(STEP); stepParticles(STEP); acc -= STEP; steps++; }
@@ -411,6 +414,19 @@ function produce(b, type) {
   return -1;
 }
 // in battle a placement follows its squad: its leader, and the waypoints already reached (drawn no more)
+// what each side's tanks, rocket teams and howitzers may fire on when no enemy man is in reach: the other side's
+// buildings (a skirmish's), each as a mark at its middle; refreshed twice a second
+const POSTS = [[], []]; let postT = 0, postN = 0;
+const postOf = b => { const p = b.post ||= { id: -1 - postN++, x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2, y: null, team: b.team, kind: 'post', type: 'post', T: { r: 1 }, alive: true, seen: [false, false], spotT: -99, flashT: -99, slot: null, pinned: false }; p.alive = !b.dead; return p; };
+siege.posts = t => POSTS[t];
+function stepPosts(dt) {
+  if ((postT -= dt) > 0) return; postT = .5;
+  for (let t = 0; t < 2; t++) POSTS[t] = G.mode === 'skirmish' ? buildings.filter(b => b.team !== t && !b.dead).map(postOf) : [];
+}
+// orders kept for engineers who were setting a charge: given once it has blown
+function pendingOrders() {
+  for (const p of G.placements) if (p.pending && !busy(p.grp)) { const o = p.pending; delete p.pending; command([p.grp], o.x, o.z, o.pts); }
+}
 function follow() {
   for (const p of G.placements) {
     const pl = plans.get(p.grp), L = pl?.leader?.alive ? pl.leader : units.find(u => u.grp === p.grp && u.alive); if (!L) continue;

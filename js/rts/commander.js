@@ -7,10 +7,10 @@ import { units, strength } from './units.js';
 import { TYPES } from './config.js';
 
 // log: every order it gives { t, why: 'point' | 'own' | 'seen' | 'hq' | 'build', x, z, ref, grps, ok }, for the tests
-export const cmd = { t: 0, think: 0, attackT: 0, attacking: false, hqSeen: false, want: null, scan: 0, roomT: -1e9, log: [], seen: new Map(), spot: new Map(), task: new Map() };
+export const cmd = { t: 0, think: 0, attackT: 0, attacking: false, hqSeen: false, want: null, scan: 0, roomT: -1e9, log: [], seen: new Map(), spot: new Map(), task: new Map(), skip: new Map() };   // skip: points given up on lately (point -> when)
 export function resetCommander() {
   Object.assign(cmd, { t: 0, think: 0, attackT: 0, attacking: false, hqSeen: false, want: null, scan: 0, roomT: -1e9, log: [] });
-  cmd.seen.clear(); cmd.spot.clear(); cmd.task.clear();
+  cmd.seen.clear(); cmd.spot.clear(); cmd.task.clear(); cmd.skip.clear();
 }
 const RESERVE = 150, ORDER_OF_BUILD = ['barracks', 'motor', 'pit'];
 const note = e => { cmd.log.push({ t: Math.round(cmd.t * 10) / 10, ...e }); if (cmd.log.length > 4000) cmd.log.splice(0, 1000); };
@@ -36,10 +36,18 @@ function send(api, sqs, x, z, why, ref) {
   if (r !== 'refused' && r !== 'busy') for (const s of sqs) cmd.task.set(s.grp, { why, x, z, ref, t: cmd.t });
   return r;
 }
-// a squad with nothing to do: no task, or one it has finished (holding there a while), except a point's garrison
-function idle(s, team) {
+// a squad with nothing to do: no task, or one it has finished (holding there a while), except a point's garrison. A
+// point not taken in 90 s, or one its squad has stopped short of (held more than 8 m off), is given up for a minute
+export function idle(s, team) {
   const k = cmd.task.get(s.grp); if (!k) return true;
-  if (k.why === 'point') { const p = SK.points[k.ref]; if (p && p.holder !== team) return false; if (cmd.t - k.t < 20 || s.mode !== 'hold') return false; return !k.garrison; }
+  if (k.why === 'point') {
+    const p = SK.points[k.ref];
+    if (p && p.holder !== team) {
+      if (cmd.t - k.t < 90 && !(s.mode === 'hold' && dist(s, p.x, p.z) > 8 && cmd.t - k.t > 5)) return false;
+      cmd.skip.set(k.ref, cmd.t); cmd.task.delete(s.grp); return true;
+    }
+    if (cmd.t - k.t < 20 || s.mode !== 'hold') return false; return !k.garrison;
+  }
   return s.mode === 'hold' && cmd.t - k.t > 20;
 }
 
@@ -102,9 +110,10 @@ function defend(team, sq, api) {   // an enemy seen within 30 m of one of its bu
     if (near.length) send(api, near, foe.x, foe.z, 'seen', foe.u.id);
   }
 }
-function points(team, sq, api, hq, pool) {   // the points it doesn't hold, nearest first: two squads each
+export function points(team, sq, api, hq, pool) {   // the points it doesn't hold, nearest first: two infantry squads each
   const [hx, hz] = mid(hq);
-  const want = SK.points.map((p, i) => ({ p, i })).filter(({ p }) => p.holder !== team).sort((a, b) => Math.hypot(a.p.x - hx, a.p.z - hz) - Math.hypot(b.p.x - hx, b.p.z - hz));
+  pool = pool.filter(s => s.type !== 'tank');   // only infantry take a point
+  const want = SK.points.map((p, i) => ({ p, i })).filter(({ p, i }) => p.holder !== team && !(cmd.t - (cmd.skip.get(i) ?? -1e9) < 60)).sort((a, b) => Math.hypot(a.p.x - hx, a.p.z - hz) - Math.hypot(b.p.x - hx, b.p.z - hz));
   for (const { p, i } of want) {
     const going = sq.filter(s => { const k = cmd.task.get(s.grp); return k && k.why === 'point' && k.ref === i; }).length;
     if (going >= 2 || !pool.length) continue;

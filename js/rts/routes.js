@@ -69,7 +69,9 @@ export function reorder(p, units) {
     u.slot = u.slotQ = null; u.plan = null;
     const i = siteAt(u.x, u.z); if (i >= 0 && (p.occ ?? -1) !== i) u.leaving = true;   // out by a door first
   }
-  const plan = startPlan(p, units); if (!plan) return 'refused';
+  let plan = startPlan(p, units);
+  if (!plan && !planOpts.hunt) { const L = units.find(u => u.grp === p.grp && u.alive); if (L) { p.route = [[L.x, L.z]]; p.occ = -1; plan = startPlan(p, units); } }   // nowhere to go: hold here, never hunt
+  if (!plan) return 'refused';
   plan.forced = true;   // the player's order: they go, firing as they can, and don't stop to fight on the way
   return 'ok';
 }
@@ -96,11 +98,16 @@ function advance(plan) {
   plan.i++; plan.stuck = 0; plan.lx = plan.leader.x; plan.lz = plan.leader.z;
   if (plan.i >= plan.last) { plan.mode = plan.occ >= 0 ? 'occupy' : 'hold'; plan.quiet = 0; }
 }
-function giveUp(plan, units) {   // the building is gone (or the squad is): back to hunting
+function giveUp(plan, units, hunt = planOpts.hunt) {   // the building is gone (or the squad is): back to hunting, or (a skirmish) holding by it
   const s = sites[plan.occ];
   if (s && s.holder[plan.team] === plan.grp) s.holder[plan.team] = null;
   for (const u of units) if (u.grp === plan.grp) { if (s) freeSlots(plan.occ, u); u.slot = u.slotQ = null; u.leaving = true; }   // out by a door
-  plan.mode = 'hunt';
+  if (hunt || !plan.leader?.alive) plan.mode = 'hunt'; else holdHere(plan);
+}
+// a plan that holds where its leader stands, the men in a line facing the enemy (a skirmish's squads don't go hunting)
+function holdHere(plan) {
+  const L = plan.leader; plan.occ = -1; plan.pts = [[L.x, L.z]]; plan.i = plan.last = 1; plan.mode = 'hold'; plan.quiet = 0; plan.smoke = new Set();
+  plan.spots = lastSpots({ grp: plan.grp, team: plan.team, type: L.type, route: plan.pts, occ: -1, x: L.x, z: L.z });
 }
 
 // where a side's enemy is: the middle of those it has seen in the last 5 s; with none, his deployment zone
@@ -238,7 +245,7 @@ export function releasePlans(team, units) {
     const b = plan.breach;
     if (b && (b.state === 'plant' || b.state === 'back' || b.state === 'fuse')) continue;   // a charge being set goes off first
     if (b && b.state === 'go') b.state = 'off';
-    if (plan.occ >= 0) giveUp(plan, units); else plan.mode = 'hunt';
+    if (plan.occ >= 0) giveUp(plan, units, true); else plan.mode = 'hunt';
   }
   for (const u of units) if (u.team === team && u.type === 'sniper') { u.perch = null; }   // null: no perch, and none picked again
 }

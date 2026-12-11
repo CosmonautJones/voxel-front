@@ -42,7 +42,7 @@ enemy's HQ falls: shell it or blow it apart until there is no standing room left
 | Space | Fight; during the battle, pause |
 | During the battle: click or box squads, then click the map or draw a path | Orders in battle: they drop what they were doing and go (in a skirmish, your own squads only). Engineers setting a charge go once it has blown |
 | B, or the Build bar (skirmish, engineers selected) | Pick a building, then click a spot in your zone or within 10 m of a flag you hold: green where it fits, red where it doesn't. Right click cancels |
-| Click one of your buildings (skirmish) | Its panel: click a card to buy (paid when queued, five at most), right click a card to take the last off, click the map to set where new units gather |
+| Click one of your buildings (skirmish) | Its panel: click a card to buy (paid when queued, five at most), right click a card to take the last off, click the map to set where new units gather. A building still going up can be cancelled for the unbuilt share back |
 | Mouse wheel, right drag, shift or middle drag | Zoom, turn, pan (WASD pans, Q/E turn, R/F tilt) |
 | P | Show plans in battle |
 | C | Director camera, which follows the fighting |
@@ -116,7 +116,8 @@ enemy's HQ falls: shell it or blow it apart until there is no standing room left
 - **Bases:** a building is paid for when it is placed and goes up layer by layer, real blocks, while an engineer works
   within 4 m of it: a barracks in 25 s of work, a motor pool in 35 s, a gun pit in 20 s. Finished, it is a building like
   any other, with a door and windows infantry can hold. Shells stop a building going up and can bring it down; a
-  building lost stops producing and pays back what it had queued.
+  building lost stops producing and pays back what it had queued. Tanks, rocket teams and howitzers with no enemy soldier
+  to shoot fire on the enemy's buildings they can see (a howitzer, on those its side has seen), so a base can be broken.
 - **The red commander:** thinks once a second. It builds a barracks (at two minutes, or sooner with 500 to spare),
   then a motor pool and a gun pit; buys riflemen most, rockets when it has seen tanks, a tank or two, a gun and a
   sniper, keeping 150 in reserve; sends squads in pairs to the flags it doesn't hold and keeps one at each it does;

@@ -65,10 +65,10 @@ module.exports = async (page, t) => {
   const s = await page.evaluate(async () => {
     const A = RTS.actions, R = await import('./js/rts/routes.js'); A.fight();
     const blue = RTS.G.placements.find(p => p.team === 0).grp, red = RTS.G.placements.find(p => p.team === 1).grp;
-    const start = RTS.units.filter(u => u.alive).map(u => [u.id, u.x, u.z]);
+    const start = RTS.units.filter(u => u.alive && u.team === 0).map(u => [u.id, u.x, u.z]);   // red's commander moves red's own
     RTS.tick(1 / 30, 30 * 40);
     const moved = Math.max(...start.map(([id, x, z]) => { const u = RTS.units.find(u => u.id === id); return Math.hypot(u.x - x, u.z - z); }));
-    return { rRed: A.order([red], 60, 40), rBlue: A.order([blue], 30, 40), can: [A.commandable(blue), A.commandable(red)], modes: [...new Set([...R.plans.values()].map(p => p.mode))], moved: +moved.toFixed(1) };
+    return { rRed: A.order([red], 60, 40), rBlue: A.order([blue], 30, 40), can: [A.commandable(blue), A.commandable(red)], modes: [...new Set([...R.plans.values()].filter(p => p.team === 0).map(p => p.mode))], moved: +moved.toFixed(1) };
   });
   t.ok(s.rRed === 'refused' && s.rBlue === 'ok' && s.can.join() === 'true,false', `skirmishOwnOnly: ${JSON.stringify(s)}`);
   t.ok(!s.modes.includes('hunt') && s.moved < 8, `skirmishHolds: after 40 quiet seconds plans ${s.modes}, furthest a man moved ${s.moved} m`);

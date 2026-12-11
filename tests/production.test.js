@@ -14,8 +14,9 @@ module.exports = async (page, t) => {
     const r = [A.queue(hq, 'rifle'), A.queue(hq, 'rifle'), A.queue(hq, 'tank')], paid = s0 - K.SK.supply[0];
     const rally = [(hq.x0 + hq.x1) / 2 + 12, (hq.z0 + hq.z1) / 2 + 6]; A.setRally(hq, rally[0], rally[1]);
     const out = [];
-    for (let s = 0; s < 40; s++) { RTS.tick(1 / 30, 30); const n = RTS.G.placements.length - n0; if (n > out.length) out.push(s + 1); }
-    const fresh = RTS.G.placements.slice(n0), door = S.sites[hq.site].doors.length;
+    const mine = () => RTS.G.placements.slice(n0).filter(p => p.team === 0);   // red's commander buys too
+    for (let s = 0; s < 40; s++) { RTS.tick(1 / 30, 30); const n = mine().length; if (n > out.length) out.push(s + 1); }
+    const fresh = mine(), door = S.sites[hq.site].doors.length;
     const at = fresh.map(p => { const L = RTS.units.find(u => u.grp === p.grp && u.alive); return L ? +Math.hypot(L.x - rally[0], L.z - rally[1]).toFixed(1) : -1; });
     return { r, paid, out, types: fresh.map(p => p.type), at, door, left: hq.q.length };
   });
