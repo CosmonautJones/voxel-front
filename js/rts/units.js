@@ -169,7 +169,7 @@ function siegePost(u) {
     const d = Math.hypot(p.x - u.x, p.z - u.z); if (d > u.T.range || d >= bd) continue;
     if (u.kind === 'gun') { if (d < u.T.min || !p.seen[u.team]) continue; }
     else { if (d > sightOf(u, p)) continue; p.seen[u.team] = true; }
-    if (p.y == null) p.y = groundAt(p.x, p.z);
+    if (p.y == null) p.y = groundAt(p.x, p.z) + (p.lift || 0);   // lift: aim up the walls, not through a doorway
     best = p; bd = d;
   }
   return best;
@@ -266,6 +266,7 @@ function stepShots(dt) {
   for (let i = shots.length - 1; i >= 0; i--) {
     const s = shots[i], w = s.w;
     s.t += dt; s.vy -= w.grav * dt;
+    if (s.site) { const b = s.site.box; if (s.x > b[0] && s.x < b[2] && s.z > b[1] && s.z < b[3]) { if (onBlast.into) onBlast.into(s.site, w, s.team); s.site = null; } }
     const x0 = s.x, y0 = s.y, z0 = s.z, x1 = x0 + s.vx * dt, y1 = y0 + s.vy * dt, z1 = z0 + s.vz * dt;
     const L = Math.hypot(x1 - x0, y1 - y0, z1 - z0) || 1e-6;
     let tv = raycast(x0, y0, z0, (x1 - x0) / L, (y1 - y0) / L, (z1 - z0) / L, L, 200); const tvn = tv >= 0 ? tv / L : 2;
@@ -313,7 +314,11 @@ function impact(s, x, y, z, u) {
   blast(x, y, z, w, s.team, s.src, u);
 }
 
+// main listens: a mission's building to bring down counts what hits it: f, a burst near it; into, a rocket or shell
+// fired at it that reaches it (one that flies on through a gap counts as well)
+export const onBlast = { f: null, into: null };
 export function blast(x, y, z, w, team, src, direct) {
+  if (onBlast.f) onBlast.f(x, y, z, w, team);
   const broken = damageSphere(x, y + .1, z, w.r, w.pw, 0, 0, 0, 1, true);
   burst(x, y + .3, z, Math.min(2.2, w.r * .6)); puff(x, y + .3, z, 4 + (w.r * 4 | 0), w.r * 1.2, 2 + w.r);
   for (let k = 0; k < 6 + w.r * 6; k++) { const a = Math.random() * 6.28, v = 3 + Math.random() * 6 * w.r; emit(x, y + .2, z, Math.cos(a) * v * .4, 4 + Math.random() * 6 * w.r, Math.sin(a) * v * .4, .32, .27, .18, .1 + Math.random() * .12, false); }   // thrown earth
@@ -477,11 +482,15 @@ function sniperShot(u, e, d) {
   sample('rifle', .55, { x: ox, y: oy, z: oz }, .012, .72 + Math.random() * .08, 60);   // a heavier crack, heard further off
 }
 const shotAt = (u, e, d, spread) => u.type === 'rocket' ? rocketShot(u, e) : u.type === 'sniper' ? sniperShot(u, e, d) : rifleShot(u, e, d, spread);
+// where a shot at e goes in: a building to bring down (a post with a box) is hit at the point of its walls nearest the
+// shooter, not through a doorway at its middle
+const aimX = (u, e) => e.box ? Math.min(e.box[2] - 1.2, Math.max(e.box[0] + 1.2, u.x)) : e.x;   // 1.2 m in: a shot through
+const aimZ = (u, e) => e.box ? Math.min(e.box[3] - 1.2, Math.max(e.box[1] + 1.2, u.z)) : e.z;   // a gap bursts inside
 function rocketShot(u, e) {
   const T = u.T;
   u.cd = T.rof * (.85 + Math.random() * .3); u.recoil = 1;
   const ox = u.x + Math.sin(u.h) * .4 + Math.cos(u.h) * .2, oz = u.z + Math.cos(u.h) * .4 - Math.sin(u.h) * .2, oy = u.y + 1.55;
-  fire('rocket', u.team, ox, oy, oz, e.x, e.y + midH(e) * .7, e.z, .02 * u.vet.spread, u);
+  fire('rocket', u.team, ox, oy, oz, aimX(u, e), e.y + midH(e) * .7, aimZ(u, e), .02 * u.vet.spread, u); if (e.box) shots.at(-1).site = e;
   fx(u.x - Math.sin(u.h) * .7, oy, u.z - Math.cos(u.h) * .7, -Math.sin(u.h) * 3, .3, -Math.cos(u.h) * 3, .9, .5, .5, .3);   // back-blast
   if (!sample('rocket', .45, { x: ox, y: oy, z: oz }, .02)) tone('sawtooth', 300, 90, .4, .2, { x: ox, y: oy, z: oz }, .02);
 }
@@ -521,7 +530,7 @@ function stepUnit(u, dt) {
     if (inRange && u.cd <= 0 && Math.abs(wrap(want - u.aim)) < .05) {
       u.cd = T.rof * (.85 + Math.random() * .3); u.recoil = 1;
       const ox = u.x + Math.sin(u.aim) * 3.2, oz = u.z + Math.cos(u.aim) * 3.2, oy = u.y + 1.22;
-      fire('shell', u.team, ox, oy, oz, e.x, e.y + midH(e), e.z, (u.los ? .008 : .02) * u.vet.spread, u);
+      fire('shell', u.team, ox, oy, oz, aimX(u, e), e.y + midH(e), aimZ(u, e), (u.los ? .008 : .02) * u.vet.spread, u); if (e.box) shots.at(-1).site = e;
       burst(ox, oy, oz, .35); puff(ox, oy, oz, 4, .8, 1.5); puff(u.x, u.y + .2, u.z, 5, 2.5, 1.8);
       if (!sample('boom2', .75, { x: ox, y: oy, z: oz }, .015, 1.25)) boom(.7, 1800, .6, { x: ox, y: oy, z: oz }, .015);
       hotspot(u.x, u.z, 1);

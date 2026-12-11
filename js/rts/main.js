@@ -7,21 +7,21 @@ import { audioInit } from '../audio.js';
 import { W, ihReset, LS, LG, LAYERS, tX0, tX1, tZ0, tZ1, setGrid, resizeLayer, anyDirty, bakeAO, uploadLayers, matter } from '../world.js';
 import { getPc, resetParticles, stepParticles, shed, dustMat, resetDust, stepDust, fx, resetFx, stepFx, stepFires } from '../fx.js';
 import { solve, solveAll, chunks, stepChunks } from '../physics.js';
-import { GRID, MAP_M, TYPES, ORDER, ZONES, ZZ, BUDGETS } from './config.js';
+import { GRID, MAP_M, TYPES, ORDER, ZONES, ZZ, BUDGETS, WPN } from './config.js';
 import { groundSetup, buildMap, zoneMeshes, MAPS } from './map.js';
 import { navAll, navRows } from './nav.js';
 import { scanSites } from './sites.js';
 import { startPlans, startPlan, releasePlans, reorder, plans, planOpts } from './routes.js';
 import { stepSmoke, clearSmoke, setWind } from './smoke.js';
 import { COND, cond, setCond, armFlares, clearFlares, stepFlares } from './conditions.js';
-import { sites, siteAt } from './sites.js';
+import { sites, siteAt, siteAlive, retireDoors } from './sites.js';
 import { canWalk } from './nav.js';
 import { drawRoutes } from './routedraw.js';
 import { wallAt, wallFacing } from './breach.js';
 import { formation } from './select.js';
 import { cam, stepCam, bindCam, frameMap, zoomK, shake, hotspot } from './camera.js';
 import { TS, initTilt, resizeTilt, renderFrame } from './post.js';
-import { trimGroup, siege, setVet, units, combat, npcKill, placeSquad, canPlace, canStand, groupAt, removeGroupAt, clearUnits, resetStats, stepBattle, afterPhysics, stepDead, draw, setRings, alive, strength, armyCost, stats } from './units.js';
+import { trimGroup, siege, blast, onBlast, setVet, units, combat, npcKill, placeSquad, canPlace, canStand, groupAt, removeGroupAt, clearUnits, resetStats, stepBattle, afterPhysics, stepDead, draw, setRings, alive, strength, armyCost, stats } from './units.js';
 import { ui, makeThumbs, initUI, refresh, bindBoard, bindKeys, stepGhost, drawBattle, showEnd, showDebrief, hideEnd, say, stepMsg, budgetLeft, showObjs } from './ui.js';
 import { lastSpots } from './spots.js';
 import { stepCut } from './cutaway.js';
@@ -397,8 +397,11 @@ const actions = {
   buy(type) { const r = buySquad(type); refresh(); return r; },
   topUp(id) { const r = topUp(id); refresh(); return r; },
   resetCampaign() { if (!G.cp || G.phase !== 'setup') return false; resetCamp(); G.cp.sel = 0; refresh(); return true; },
-  setCond(i) { if (G.phase !== 'setup') return false; setCond(i); fogFit(); refresh(); say(['Day', 'Dusk', 'Night: men see 15 m, except what flares and fires light', 'Fog: men see 18 m'][cond.i], 2); return true; },
-  cycleTod() { if (G.phase === 'setup') actions.setCond(cond.i + 1); else say('Conditions are set before the battle', 1.4); },
+  setCond(i) { if (G.phase !== 'setup' || G.cp) return false;   // a mission's light is the mission's
+    setCond(i); fogFit(); refresh(); say(['Day', 'Dusk', 'Night: men see 15 m, except what flares and fires light', 'Fog: men see 18 m'][cond.i], 2); return true; },
+  cycleTod() { if (G.cp) say('The mission sets the light', 1.4); else if (G.phase === 'setup') actions.setCond(cond.i + 1); else say('Conditions are set before the battle', 1.4); },
+  // a mission given up: a defeat, and the company goes back as it went in
+  withdraw() { if (!G.mission || G.phase !== 'battle' || G.endT) return false; G.endT = .01; G.win = 1; say('Withdrawn', 1.6); return true; },
 };
 // an order (the player's, or the red commander's): the squads drop what they were doing and go, from where they are, by click
 // (x, z) or a drawn path (pts); what addPoint/addGroupPoint/addPath give, or 'busy' (engineers setting a charge) or 'refused'
@@ -518,7 +521,7 @@ function tick(rdt) {
   let sp = G.phase === 'battle' ? G.speed : 1;
   if (G.slowT > 0) { G.slowT -= rdt; sp *= .3; }
   const dt = rdt * sp;
-  if (G.phase === 'battle' && dt > 0) { const t0 = performance.now(); stepBattle(dt); pendingOrders(); if (G.mode === 'skirmish') { stepPosts(dt); stepSkirmish(dt, units); stepBuildings(dt, units); stepProduction(dt, produce); stepCommander(dt, 1, red); } if (G.mission && !G.endT) stepWaves(dt, waveApi); if (G.mission && G.mode !== 'skirmish' && buildings.length) stepBuildings(dt, units); stepMarks(dt); G.battleMs += performance.now() - t0; G.battleN++; G.time += dt; }
+  if (G.phase === 'battle' && dt > 0) { const t0 = performance.now(); stepBattle(dt); pendingOrders(); if (G.mode === 'skirmish') { stepPosts(dt); stepSkirmish(dt, units); stepBuildings(dt, units); stepProduction(dt, produce); stepCommander(dt, 1, red); } if (G.mission && !G.endT) stepWaves(dt, waveApi); if (G.mission && G.mode !== 'skirmish') stepPosts(dt); if (G.mission && G.mode !== 'skirmish' && buildings.length) stepBuildings(dt, units); stepMarks(dt); G.battleMs += performance.now() - t0; G.battleN++; G.time += dt; }
   runTimers(dt);
   acc += dt; let steps = 0; const maxS = Math.ceil(4 * Math.max(1, sp));
   while (acc >= STEP && steps < maxS) { stepChunks(STEP); stepParticles(STEP); acc -= STEP; steps++; }
@@ -567,11 +570,33 @@ function spawnSquad(team, type, x, z, route) {
 // what each side's tanks, rocket teams and howitzers may fire on when no enemy man is in reach: the other side's
 // buildings (a skirmish's), each as a mark at its middle; refreshed twice a second
 const POSTS = [[], []]; let postT = 0, postN = 0;
+// a mission's building to bring down: each burst by blue against it (a rocket counts 1, a shell or a charge a little
+// more) wears it down; at DOWN_HP it is blown down
+const DOWN_HP = 24;
+onBlast.f = (x, y, z, w, team) => {
+  if (team !== 0 || !G.mission || G.phase !== 'battle' || w === WPN.rocket || w === WPN.shell) return;   // those count going in
+  for (const o of G.mission.objectives) for (const i of o.sites || []) {
+    const s = sites[i]; if (!s || s.dead || x < s.x0 - 1.5 || x > s.x1 + 1.5 || z < s.z0 - 1.5 || z > s.z1 + 1.5) continue;
+    s.hits = (s.hits || 0) + w.dmg / 120; if (s.hits >= DOWN_HP) demolish(i);
+  }
+};
+onBlast.into = (post, w, team) => {
+  const i = post.site, s = sites[i]; if (team !== 0 || !G.mission || G.phase !== 'battle' || !s || s.dead) return;
+  s.hits = (s.hits || 0) + w.dmg / 120; if (s.hits >= DOWN_HP) demolish(i);
+};
+function demolish(i) {   // the building comes down: bursts through it, floor by floor, and the solver does the rest
+  const s = sites[i]; retireDoors(i);
+  for (let y = 1; y < 9; y += 2.5) for (let x = s.x0 + 1.5; x < s.x1 - 1; x += 3) for (let z = s.z0 + 1.5; z < s.z1 - 1; z += 3) blast(x, y, z, WPN.arty, -1, null);
+  hotspot((s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2, 1);
+}
 const postOf = b => { const p = b.post ||= { id: -1 - postN++, x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2, y: null, team: b.team, kind: 'post', type: 'post', T: { r: 1 }, alive: true, seen: [false, false], spotT: -99, flashT: -99, slot: null, pinned: false }; p.alive = !b.dead; return p; };
 siege.posts = t => POSTS[t];
 function stepPosts(dt) {
   if ((postT -= dt) > 0) return; postT = .5;
-  for (let t = 0; t < 2; t++) POSTS[t] = G.mode === 'skirmish' ? buildings.filter(b => b.team !== t && !b.dead).map(postOf) : [];
+  for (let t = 0; t < 2; t++) POSTS[t] = G.mode === 'skirmish' || (G.mission && t === 0) ? buildings.filter(b => b.team !== t && !b.dead).map(postOf) : [];
+  if (G.mission && G.mode !== 'skirmish') for (const o of G.mission.objectives) for (const i of o.sites || []) {   // a mission's building to bring down
+    const s = sites[i]; if (s && !s.dead && siteAlive(i)) POSTS[0].push(Object.assign(postOf(s), { lift: 2, box: [s.x0, s.z0, s.x1, s.z1], site: i }));
+  }
 }
 // orders kept for engineers who were setting a charge: given once it has blown
 function pendingOrders() {

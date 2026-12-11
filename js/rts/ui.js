@@ -54,6 +54,9 @@ export function makeThumbs() {
   renderer.setScissorTest(false); renderer.setViewport(0, 0, sz.x, sz.y);
 }
 
+// the six unit types to set out (Battle); Deploy fills the same row with the company's squads
+const palette = () => ORDER.map((k, i) => `<button class="card${ORDER.length % 2 && i === ORDER.length - 1 ? ' wide' : ''}" data-tool="${k}"><img alt=""><span class="nm">${TYPES[k].name}</span><span class="ct">${TYPES[k].cost}</span><span class="bl">${TYPES[k].blurb}</span><kbd>${i + 1}</kbd></button>`).join('');
+
 // ───────────────────────── panel
 export function initUI(actions) {
   A = actions;
@@ -61,7 +64,7 @@ export function initUI(actions) {
   $('modes').onclick = e => { const b = e.target.closest('button'); if (b) A.setMode(+b.dataset.mode); };
   $('maps').innerHTML = MAPS.map((m, i) => `<button data-map="${i}" title="${m.blurb}">${m.name}</button>`).join('');
   $('budgets').innerHTML = BUDGETS.map((b, i) => `<button data-bud="${i}">${b.n}</button>`).join('');
-  $('cards').innerHTML = ORDER.map((k, i) => `<button class="card${ORDER.length % 2 && i === ORDER.length - 1 ? ' wide' : ''}" data-tool="${k}"><img alt=""><span class="nm">${TYPES[k].name}</span><span class="ct">${TYPES[k].cost}</span><span class="bl">${TYPES[k].blurb}</span><kbd>${i + 1}</kbd></button>`).join('');
+  $('cards').innerHTML = palette();
   $('maps').onclick = e => { const b = e.target.closest('button'); if (b) A.setMap(+b.dataset.map); };
   $('conds').innerHTML = COND.map((c, i) => `<button data-cond="${i}">${c}</button>`).join('');
   $('conds').onclick = e => { const b = e.target.closest('button'); if (b) A.setCond(+b.dataset.cond); };
@@ -84,6 +87,8 @@ export function initUI(actions) {
   $('retry').onclick = () => A.retry();
   $('undo').onclick = () => { undo(); refresh(); };
   $('plans').onclick = () => A.togglePlans();
+  let wdAsk = 0;   // Withdraw asks once: a second click within four seconds gives the mission up
+  $('withdraw').onclick = () => { const w = $('withdraw'); if (performance.now() - wdAsk < 4000) { wdAsk = 0; w.classList.remove('ask'); w.textContent = 'Withdraw'; A.withdraw(); } else { wdAsk = performance.now(); w.classList.add('ask'); w.textContent = 'Click again to withdraw'; setTimeout(() => { w.classList.remove('ask'); w.textContent = 'Withdraw'; }, 4000); } };
   const K = A.buildingKinds(), what = { barracks: 'Rockets · snipers', motor: 'Tanks', pit: 'A howitzer' };
   $('bkinds').innerHTML = ['barracks', 'motor', 'pit'].map(k => `<button data-k="${k}"><b>${K[k].name}</b><small>${K[k].cost} · ${K[k].time} s</small><em>${what[k]}</em></button>`).join('');
   $('pkinds').onclick = e => {   // buy one
@@ -197,6 +202,7 @@ function campPanels(cs) {
 
 function cards() {   // the unit cards, in the colours of the side the next drop would go to
   if (A.inCamp()) return;
+  if (!document.querySelector('#cards [data-tool]')) { $('cards').innerHTML = palette(); campHtml = ''; }   // back from the campaign's Deploy
   const sd = shown();
   document.querySelectorAll('#cards .card').forEach(b => {
     const k = b.dataset.tool, src = thumbs[sd + k] || ''; b.classList.toggle('on', k === ui.tool);
