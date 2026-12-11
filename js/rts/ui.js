@@ -329,7 +329,9 @@ export function showEnd(win, time, blocks) {
     <div><span>Blue losses</span><b>${stats.lost[0]} <small>(${Math.round(stats.value[0]).toLocaleString()})</small></b></div>
     <div><span>Red losses</span><b>${stats.lost[1]} <small>(${Math.round(stats.value[1]).toLocaleString()})</small></b></div>
     <div><span>Blocks destroyed</span><b>${Math.max(0, blocks).toLocaleString()}</b></div>
-    <div><span>Rounds fired</span><b>${stats.shots.toLocaleString()}</b></div>`;
+    <div><span>Rounds fired</span><b>${stats.shots.toLocaleString()}</b></div>` + (A.mode() === 'skirmish' ? `
+    <div><span>Units built <small>blue · red</small></span><b>${SK.built[0]} · ${SK.built[1]}</b></div>
+    <div><span>Supply earned <small>blue · red</small></span><b>${Math.round(SK.earned[0]).toLocaleString()} · ${Math.round(SK.earned[1]).toLocaleString()}</b></div>` : '');
   $('end').hidden = false;
 }
 export function hideEnd() { $('end').hidden = true; $('feed').innerHTML = ''; lastFeed = 0; }

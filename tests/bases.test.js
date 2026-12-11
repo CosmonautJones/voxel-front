@@ -75,6 +75,6 @@ module.exports = async (page, t) => {
     return { alive: K.hqAlive(1), phase: RTS.G.phase, win: RTS.G.win, end: document.getElementById('endS').textContent.replace(/\s+/g, ' ') };
   });
   t.ok(!h.alive && h.phase === 'over' && h.win === 0, `hqDeathEnds: ${JSON.stringify(h)}`);
-  t.ok(/Units built\s*\d+\s*·\s*\d+/.test(h.end) && /Supply earned\s*[\d,]+\s*·\s*[\d,]+/.test(h.end), `endCard: the skirmish's end card counts units built and supply earned: ${h.end}`);
+  t.ok(/Units built blue · red\s*\d+ · \d+/.test(h.end) && /Supply earned blue · red\s*[\d,]+ · [\d,]+/.test(h.end), `endCard: the skirmish's end card counts units built and supply earned: ${h.end}`);
   await page.evaluate(() => { RTS.actions.edit(); RTS.actions.setMode(0); });
 };
