@@ -21,7 +21,7 @@ import { wallAt, wallFacing } from './breach.js';
 import { formation } from './select.js';
 import { cam, stepCam, bindCam, frameMap, zoomK, shake, hotspot } from './camera.js';
 import { TS, initTilt, resizeTilt, renderFrame } from './post.js';
-import { siege, units, combat, npcKill, placeSquad, canPlace, canStand, groupAt, removeGroupAt, clearUnits, resetStats, stepBattle, afterPhysics, stepDead, draw, setRings, alive, strength, armyCost, stats } from './units.js';
+import { siege, setVet, units, combat, npcKill, placeSquad, canPlace, canStand, groupAt, removeGroupAt, clearUnits, resetStats, stepBattle, afterPhysics, stepDead, draw, setRings, alive, strength, armyCost, stats } from './units.js';
 import { ui, makeThumbs, initUI, refresh, bindBoard, bindKeys, stepGhost, drawBattle, showEnd, hideEnd, say, stepMsg, budgetLeft } from './ui.js';
 import { lastSpots } from './spots.js';
 import { stepCut } from './cutaway.js';
@@ -30,6 +30,7 @@ import { drawFlags } from './flags.js';
 import { hqSpot, buildHQ, KINDS, buildings, resetBuildings, registerHQ, canBuild, startBuilding, cancelBuilding, stepBuildings, unlocked, queue, unqueue, stepProduction, doorSpot, buildingAt, BUILD_T } from './bases.js';
 import { drawFootprint, drawRising } from './footprint.js';
 import { stepCommander, resetCommander, setDifficulty } from './commander.js';
+import { resetXp } from './veteran.js';
 
 const G = { gidN: 0, battles: 0, phase: 'setup', map: 0, speed: 1, time: 0, endT: 0, blocks0: 0, slowT: 0, placements: [], battleMs: 0, battleN: 0, plansOn: false, cut: false, mode: 'battle', diff: 1 };   // diff: the red commander's (0 Recruit, 1 Regular, 2 Veteran)   // mode: 'battle' (the simulator) or 'skirmish'   // cut: the cutaway (V) is on   // battleMs/N: time spent in the battle step, read by the tests
 
@@ -95,7 +96,7 @@ function fresh(p) {
   const L = units.find(u => u.grp === p.grp && u.alive); if (L) { p.x = L.x; p.z = L.z; }
 }
 function untie(p) { delete p.gid; delete p.g0; delete p.rank; }   // out of its group: its group points are gone
-function respawn() { ui.sel = null; clearUnits(); for (const p of G.placements) p.grp = canPlace(p.type, p.team, p.x, p.z) ? placeSquad(p.type, p.team, p.x, p.z) : -1; }
+function respawn() { ui.sel = null; clearUnits(); for (const p of G.placements) { p.grp = canPlace(p.type, p.team, p.x, p.z) ? placeSquad(p.type, p.team, p.x, p.z) : -1; if (p.vet) setVet(p.grp, p.vet); } }
 function syncPlacements() {   // keep the list of placements in step with what is on the board (squads can be removed)
   const groups = new Set(units.map(u => u.grp)); G.placements = G.placements.filter(p => groups.has(p.grp));
 }
@@ -117,7 +118,7 @@ const actions = {
   setMap(i) {   // squads that fit stay; their routes and building orders were drawn for the old map
     if (G.phase !== 'setup' || i === G.map) return; G.map = i; for (const p of G.placements) { p.route = []; p.smoke = []; p.occ = -1; delete p.breach; untie(p); }
     resetWorld(); respawn(); syncPlacements(); if (G.mode === 'skirmish') { clearUnits(); G.placements = []; startForce(); } refresh(); say(MAPS[i].name + ': ' + MAPS[i].blurb, 3); },
-  place(type, team, x, z) { const grp = placeSquad(type, team, x, z); G.placements.push({ type, team, x, z, grp }); },
+  place(type, team, x, z, vet = 0) { const grp = placeSquad(type, team, x, z); G.placements.push({ type, team, x, z, grp, vet }); if (vet) setVet(grp, vet); },   // vet: the squad's rank
   removed() { syncPlacements(); },
   // routes: a squad's waypoints, set in setup. A point on a building, for infantry, sends them in and ends the route.
   groupAt: (x, z, t) => t != null ? groupAt(x, z, t) : groupAt(x, z, 0) ?? groupAt(x, z, 1),   // without a side: either
@@ -246,7 +247,7 @@ const actions = {
     if (G.phase !== 'setup' || !alive(0) || !alive(1)) { if (G.phase === 'setup') say('Both sides need an army: place units, or press Auto-fill for each side', 2.6); return; }
     resetStats(); G.time = 0; G.endT = 0; G.attackT = null; ui.sel = null; setWind(G.map * 7 + ++G.battles); armFlares(units);
     G.saved = structuredClone(G.placements);   // the board as set out: Edit and Rematch go back to it, whatever orders were given
-    planOpts.hunt = G.mode !== 'skirmish'; POSTS[0] = []; POSTS[1] = []; postT = 0;
+    planOpts.hunt = G.mode !== 'skirmish'; POSTS[0] = []; POSTS[1] = []; postT = 0; resetXp();
     if (G.mode === 'skirmish') for (const p of G.placements) if (!(p.route || []).length && (p.occ ?? -1) < 0) p.route = [[p.x, p.z]];   // no orders: hold there
     startPlans(G.placements, units); if (G.mode === 'skirmish') { setDifficulty(G.diff); startSkirmish(); resetCommander(); } setPhase('battle'); setSpeed(1);
     say('Battle!', 1.4); hotspot(MAP_M / 2, MAP_M / 2, 1);

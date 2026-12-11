@@ -17,6 +17,7 @@ import { stepPlans, routeDir, clearPlans, planOf, walkable, threatPoint, leaveDi
 import { shake, hotspot, cam } from './camera.js';
 import { clouds, smokeBlocks } from './smoke.js';
 import { sightOf, night, shotUnseen } from './conditions.js';
+import { vetOf, creditKill } from './veteran.js';
 
 export const units = [];
 export const stats = { lost: [0, 0], value: [0, 0], shots: 0, kills: [0, 0], feed: [], seenT: -1 };   // seenT: battle time anyone last had an enemy in sight
@@ -36,6 +37,13 @@ ringIM.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(900 *
 const barGeo = new THREE.PlaneGeometry(1, .14);
 const barBack = new THREE.InstancedMesh(barGeo, new THREE.MeshBasicMaterial({ color: 0x15181c, transparent: true, opacity: .7, depthWrite: false, toneMapped: false }), 400);
 const barFill = new THREE.InstancedMesh(barGeo, new THREE.MeshBasicMaterial({ toneMapped: false, depthWrite: false, transparent: true }), 400);
+// rank chevrons over a ranked squad's leader, gold, facing the camera; a star over a Veteran's
+const chevMat = new THREE.MeshBasicMaterial({ color: 0xf2c84b, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
+const chevIM = new THREE.InstancedMesh(new THREE.ShapeGeometry(new THREE.Shape([[-.22, .14], [0, 0], [.22, .14], [.22, .06], [0, -.08], [-.22, .06]].map(([x, y]) => new THREE.Vector2(x, y)))), chevMat, 300);
+const starIM = new THREE.InstancedMesh(new THREE.ShapeGeometry(new THREE.Shape(Array.from({ length: 10 }, (_, k) => { const a = Math.PI / 2 + k * Math.PI / 5, r = k % 2 ? .07 : .17; return new THREE.Vector2(Math.cos(a) * r, Math.sin(a) * r); }))), chevMat, 100);
+for (const m of [chevIM, starIM]) { m.count = 0; m.frustumCulled = false; m.renderOrder = 3; scene.add(m); }
+const chevSeen = new Set();
+export const chevCount = () => chevIM.count;
 barFill.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(400 * 3), 3);
 for (const b of [barBack, barFill]) { b.count = 0; b.frustumCulled = false; b.renderOrder = 3; scene.add(b); }
 barFill.renderOrder = 4;
@@ -97,7 +105,7 @@ export function placeSquad(type, team, x, z) {
 function spawn(type, team, x, z, grp) {
   const T = TYPES[type], h = TEAMS[team].face > 0 ? Math.PI / 2 : -Math.PI / 2;
   const u = { id: nextId++, grp, team, type, T, kind: T.kind, x, z, y: groundAt(x, z), h, aim: h, pitch: 0, hp: T.hp, alive: true, deadT: 0,
-    tgt: null, los: false, think: Math.random() * .4, cd: .5 + Math.random() * T.rof, walkT: Math.random() * 6, moving: 0, spotT: -99, recoil: 0,
+    vet: vetOf(0), vetRank: 0, tgt: null, los: false, think: Math.random() * .4, cd: .5 + Math.random() * T.rof, walkT: Math.random() * 6, moving: 0, spotT: -99, recoil: 0,
     vx: 0, vz: 0, fall: 0, fx: 0, fy: 0, fz: 0, spin: 0, stuck: 0, mgCd: 0, mgN: 0, burst: 0, hold: 0, model: null, V: null, dmgT: 0, sup: 0, supT: 9, pinned: false, flashT: -9, blindF: false };
   if (u.kind === 'tank') { u.model = makeTank(team); scene.add(u.model.g); u.V = { g: u.model.g, hp: 20, hitT: 0, parked: true, u }; vehicles.push(u.V); }
   if (u.kind === 'gun') { u.model = makeGun(team); scene.add(u.model.g); u.V = { g: u.model.g, hp: 20, hitT: 0, parked: false, u }; vehicles.push(u.V); }
@@ -164,6 +172,11 @@ function siegePost(u) {
   }
   return best;
 }
+// a man's aim: his weapon's spread, tightened by his squad's rank, doubled while he is pinned; his reload, quickened by it
+export const aimSpread = (u, base) => base * u.vet.spread * (u.pinned ? 2 : 1);
+export const reloadRate = u => 1 / u.vet.reload;
+// a squad's rank, on its men (0 Private … 3 Veteran)
+export function setVet(grp, rank) { for (const u of units) if (u.grp === grp) { u.vetRank = rank; u.vet = vetOf(rank); } }
 function acquire(u) {
   const T = u.T; let best = null, bd = 1e9, blind = null, bbd = 1e9, flash = null, fd = 1e9;
   u.blindF = false;
@@ -245,7 +258,7 @@ function nearMiss(s, x0, y0, z0, x1, y1, z1, tmax, struck) {
     if (px * px + py * py + pz * pz < 2.25 && !(s.near ||= new Set()).has(u.id)) { s.near.add(u.id); suppress(u, s.kind === 'snipe' ? .3 : .12); unseenFire(u, s.src); }
   }
 }
-function suppress(u, a) { if (u.kind !== 'inf' || !u.alive) return; u.sup = Math.min(1, u.sup + a); u.supT = 0; if (u.sup > .6 && !planOf(u)?.dash) u.pinned = true; }   // a squad dashing under its smoke keeps going
+export function suppress(u, a) { if (u.kind !== 'inf' || !u.alive) return; u.sup = Math.min(1, u.sup + a * u.vet.sup); u.supT = 0; if (u.sup > .6 && !planOf(u)?.dash) u.pinned = true; }   // a squad dashing under its smoke keeps going
 
 function stepShots(dt) {
   for (let i = shots.length - 1; i >= 0; i--) {
@@ -331,7 +344,7 @@ function hurt(u, dmg, kx, ky, kz, src, why = 'fire', sev = 0) {
   if (!u.alive || dmg <= 0) return;
   u.hp -= dmg; u.dmgT = 3; unseenFire(u, src);
   if (src && src.alive && !u.tgt) { u.tgt = src; u.think = .4; }
-  if (u.hp <= 0) { if (src) stats.kills[src.team]++; kill(u, kx, ky, kz, why, sev); }
+  if (u.hp <= 0) { if (src) { stats.kills[src.team]++; creditKill(src, u); } kill(u, kx, ky, kz, why, sev); }
 }
 
 const FNAME = { rifle: 'rifleman', rocket: 'rocket trooper', tank: 'tank', arty: 'howitzer', sniper: 'sniper', engineer: 'engineer' };
@@ -450,14 +463,14 @@ function rifleShot(u, e, d, spread) {
   const T = u.T;
   u.cd = T.rof * (.75 + Math.random() * .5);
   const ox = u.x + Math.sin(u.h) * .55, oz = u.z + Math.cos(u.h) * .55, oy = u.y + 1.02;
-  fire('bullet', u.team, ox, oy, oz, e.x, e.y + midH(e), e.z, (.028 + d * .0006) * spread * (u.pinned ? 2 : 1), u);
+  fire('bullet', u.team, ox, oy, oz, e.x, e.y + midH(e), e.z, aimSpread(u, (.028 + d * .0006) * spread), u);
   fx(ox, oy, oz, 0, .2, 0, .35, .05, 1, 0);
   sample('rifle', .3, { x: ox, y: oy, z: oz }, .02, 1.05 + Math.random() * .2, 30);
 }
 function sniperShot(u, e, d) {
   u.cd = u.T.rof * (.85 + Math.random() * .3);
   const ox = u.x + Math.sin(u.h) * .75, oz = u.z + Math.cos(u.h) * .75, oy = u.y + 1.02;
-  fire('snipe', u.team, ox, oy, oz, e.x, e.y + midH(e), e.z, (.004 + d * .00005) * (u.pinned ? 2 : 1) * (u.blindF ? 3 : 1), u);
+  fire('snipe', u.team, ox, oy, oz, e.x, e.y + midH(e), e.z, aimSpread(u, .004 + d * .00005) * (u.blindF ? 3 : 1), u);
   fx(ox, oy, oz, 0, .2, 0, .5, .08, 1, 0);
   sample('rifle', .55, { x: ox, y: oy, z: oz }, .012, .72 + Math.random() * .08, 60);   // a heavier crack, heard further off
 }
@@ -466,14 +479,14 @@ function rocketShot(u, e) {
   const T = u.T;
   u.cd = T.rof * (.85 + Math.random() * .3); u.recoil = 1;
   const ox = u.x + Math.sin(u.h) * .4 + Math.cos(u.h) * .2, oz = u.z + Math.cos(u.h) * .4 - Math.sin(u.h) * .2, oy = u.y + 1.55;
-  fire('rocket', u.team, ox, oy, oz, e.x, e.y + midH(e) * .7, e.z, .02, u);
+  fire('rocket', u.team, ox, oy, oz, e.x, e.y + midH(e) * .7, e.z, .02 * u.vet.spread, u);
   fx(u.x - Math.sin(u.h) * .7, oy, u.z - Math.cos(u.h) * .7, -Math.sin(u.h) * 3, .3, -Math.cos(u.h) * 3, .9, .5, .5, .3);   // back-blast
   if (!sample('rocket', .45, { x: ox, y: oy, z: oz }, .02)) tone('sawtooth', 300, 90, .4, .2, { x: ox, y: oy, z: oz }, .02);
 }
 
 function stepUnit(u, dt) {
   const T = u.T;
-  u.cd -= u.pinned ? dt * .5 : dt; u.recoil = Math.max(0, u.recoil - dt * 3); if (u.dmgT > 0) u.dmgT -= dt;   // a pinned man reloads slowly
+  u.cd -= (u.pinned ? dt * .5 : dt) * reloadRate(u); u.recoil = Math.max(0, u.recoil - dt * 3); if (u.dmgT > 0) u.dmgT -= dt;   // a pinned man reloads slowly
   if (u.kind === 'inf') {   // the meter drains once the fire has stopped for 1.5 s
     if ((u.supT += dt) > 1.5 && u.sup > 0) u.sup = Math.max(0, u.sup - .25 * dt);
     if (u.pinned && u.sup < .3) u.pinned = false;
@@ -506,7 +519,7 @@ function stepUnit(u, dt) {
     if (inRange && u.cd <= 0 && Math.abs(wrap(want - u.aim)) < .05) {
       u.cd = T.rof * (.85 + Math.random() * .3); u.recoil = 1;
       const ox = u.x + Math.sin(u.aim) * 3.2, oz = u.z + Math.cos(u.aim) * 3.2, oy = u.y + 1.22;
-      fire('shell', u.team, ox, oy, oz, e.x, e.y + midH(e), e.z, u.los ? .008 : .02, u);
+      fire('shell', u.team, ox, oy, oz, e.x, e.y + midH(e), e.z, (u.los ? .008 : .02) * u.vet.spread, u);
       burst(ox, oy, oz, .35); puff(ox, oy, oz, 4, .8, 1.5); puff(u.x, u.y + .2, u.z, 5, 2.5, 1.8);
       if (!sample('boom2', .75, { x: ox, y: oy, z: oz }, .015, 1.25)) boom(.7, 1800, .6, { x: ox, y: oy, z: oz }, .015);
       hotspot(u.x, u.z, 1);
@@ -527,7 +540,7 @@ function stepUnit(u, dt) {
       u.pitch += (el - u.pitch) * Math.min(1, dt * 2);
       if (u.cd <= 0 && Math.abs(wrap(Math.atan2(dx, dz) - u.h)) < .06) {
         u.cd = T.rof * (.85 + Math.random() * .3); u.recoil = 1;
-        const sc = 1.2 + d * .045, a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * sc;
+        const sc = (1.2 + d * .045) * u.vet.spread, a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * sc;
         const ca = Math.cos(u.pitch), ox = u.x + Math.sin(u.h) * 2.4 * ca, oz = u.z + Math.cos(u.h) * 2.4 * ca, oy = u.y + .72 + Math.sin(u.pitch) * 2.4;
         fire('arty', u.team, ox, oy, oz, e.x + Math.cos(a) * r, e.y, e.z + Math.sin(a) * r, 0, u);
         burst(ox, oy, oz, .5); puff(ox, oy, oz, 8, 1.4, 2.4); puff(u.x, u.y + .2, u.z, 6, 3, 2);
@@ -737,7 +750,7 @@ export function stepDead(dt) {
 
 export function draw() {
   const cnt = {}, lc = [0, 0]; for (const k in bodyIM) cnt[k] = 0;
-  let nr = 0, nb = 0; infList.length = 0;
+  let nr = 0, nb = 0, nc = 0, ns = 0; infList.length = 0; chevSeen.clear();
   const camQ = camera.quaternion;
   for (const u of units) {
     if (u.kind === 'inf') {
@@ -770,6 +783,11 @@ export function draw() {
       ringIM.setMatrixAt(nr, M1.compose(V1.set(u.x, u.y + .05, u.z), Q.identity(), S1.set(r, 1, r)));
       C1.set(TEAMS[u.team].ring); ringIM.setColorAt(nr++, C1);
     }
+    if (u.alive && u.vetRank && !chevSeen.has(u.grp) && nc < 297) {   // the squad's first man alive carries its rank
+      chevSeen.add(u.grp); const y0 = u.y + (u.kind === 'inf' ? 2.3 : u.kind === 'tank' ? 3.1 : 2.5);
+      for (let i = 0; i < u.vetRank; i++) chevIM.setMatrixAt(nc++, M1.compose(V1.set(u.x, y0 + i * .17, u.z), camQ, S1.set(1, 1, 1)));
+      if (u.vetRank === 3 && ns < 100) starIM.setMatrixAt(ns++, M1.compose(V1.set(u.x, y0 + 3 * .17 + .14, u.z), camQ, S1.set(1, 1, 1)));
+    }
     if (u.alive && u.hp < u.T.hp && nb < 400) {
       const w = u.kind === 'inf' ? .7 : 2.2, f = Math.max(0, u.hp / u.T.hp), hy = u.y + (u.kind === 'inf' ? 2.05 : 2.6);
       V1.set(u.x, hy, u.z); barBack.setMatrixAt(nb, M1.compose(V1, camQ, S1.set(w + .06, 1.4, 1)));
@@ -783,6 +801,7 @@ export function draw() {
   for (const m of gibIM.values()) m.count = 0;
   for (const b of gibs) { const m = gibIM.get(b.key); if (m.count < GIBCAP) m.setMatrixAt(m.count++, M1.compose(V1.set(b.x, b.y, b.z), b.q, S1.set(1, 1, 1))); }
   for (const m of gibIM.values()) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; }
+  chevIM.count = nc; starIM.count = ns; chevIM.instanceMatrix.needsUpdate = starIM.instanceMatrix.needsUpdate = true;
   ringIM.count = nr; ringIM.instanceMatrix.needsUpdate = true; if (nr) ringIM.instanceColor.needsUpdate = true;
   barBack.count = barFill.count = nb; barBack.instanceMatrix.needsUpdate = barFill.instanceMatrix.needsUpdate = true; if (nb) barFill.instanceColor.needsUpdate = true;
 }
