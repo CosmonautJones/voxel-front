@@ -32,6 +32,8 @@ import { hqSpot, buildHQ, KINDS, buildings, resetBuildings, registerHQ, canBuild
 import { drawFootprint, drawRising } from './footprint.js';
 import { stepCommander, resetCommander, setDifficulty } from './commander.js';
 import { resetXp } from './veteran.js';
+import { startWaves, stopWaves, stepWaves, wavesLeft, MOUTH } from './waves.js';
+import { addMark, clearMarks, stepMarks, drawMarks } from './wavemark.js';
 
 const G = { gidN: 0, battles: 0, phase: 'setup', map: 0, speed: 1, time: 0, endT: 0, blocks0: 0, slowT: 0, placements: [], battleMs: 0, battleN: 0, plansOn: false, cut: false, mode: 'battle', diff: 1, mission: null };   // mission: the campaign mission being played (its objectives), or null   // diff: the red commander's (0 Recruit, 1 Regular, 2 Veteran)   // mode: 'battle' (the simulator) or 'skirmish'   // cut: the cutaway (V) is on   // battleMs/N: time spent in the battle step, read by the tests
 
@@ -103,8 +105,26 @@ const squadsAlive = t => G.placements.filter(p => p.team === t && units.some(u =
 const missionCtx = () => ({
   skirmish: G.mode === 'skirmish', aliveSquads: squadsAlive,
   lostSquads: () => G.placements.filter(p => p.team === 0 && p.grp >= 0 && !units.some(u => u.grp === p.grp && u.alive)).length,
-  heldBy: t => SK.points.reduce((n, p) => n + (p.holder === t ? 1 : 0), 0), wavesLeft: () => 0,
+  heldBy: t => SK.points.reduce((n, p) => n + (p.holder === t ? 1 : 0), 0), wavesLeft,
 });
+// a mission's waves: warned with a message and chevrons at the lane's mouth, then each squad in at the nearest open
+// spot there, sent to the wave's target (or hunting)
+function waveTarget(to, z) {
+  if (Array.isArray(to)) return to;
+  if (to && to.point != null) { const p = SK.points[to.point]; return p ? [p.x, p.z] : null; }
+  if (to && to.zone != null) { const [a, b] = ZONES[to.zone]; return [(a + b) / 2, z]; }
+  return null;   // 'hunt'
+}
+const waveApi = {
+  warn(w, x, z) { if (w.say) say(w.say, 3.4); addMark(x, z, 6); hotspot(x, z, 1); },
+  spawn(w, x, z) {
+    const to = waveTarget(w.to, z), q = to && snap(to[0], to[1]);
+    for (const type of w.units) {
+      const m = MOUTH.find(([dx, dz]) => canStand(type, 1, x + dx, z + dz)); if (!m) continue;
+      spawnSquad(1, type, x + m[0], z + m[1], q ? [q] : []);
+    }
+  },
+};
 function respawn() { ui.sel = null; clearUnits(); for (const p of G.placements) { p.grp = canPlace(p.type, p.team, p.x, p.z) ? placeSquad(p.type, p.team, p.x, p.z) : -1; if (p.vet) setVet(p.grp, p.vet); } }
 function syncPlacements() {   // keep the list of placements in step with what is on the board (squads can be removed)
   const groups = new Set(units.map(u => u.grp)); G.placements = G.placements.filter(p => groups.has(p.grp));
@@ -257,14 +277,15 @@ const actions = {
     resetStats(); G.time = 0; G.endT = 0; G.attackT = null; ui.sel = null; setWind(G.map * 7 + ++G.battles); armFlares(units);
     G.saved = structuredClone(G.placements);   // the board as set out: Edit and Rematch go back to it, whatever orders were given
     planOpts.hunt = G.mode !== 'skirmish'; POSTS[0] = []; POSTS[1] = []; postT = 0; resetXp();
-    if (G.mission) { if (G.mode !== 'skirmish') resetPoints(); startObjectives(G.mission, missionCtx()); } else stopObjectives();
+    if (G.mission) { if (G.mode !== 'skirmish') resetPoints(); startObjectives(G.mission, missionCtx()); startWaves(G.mission.waves); } else { stopObjectives(); stopWaves(); }
+    clearMarks();
     if (G.mode === 'skirmish') for (const p of G.placements) if (!(p.route || []).length && (p.occ ?? -1) < 0) p.route = [[p.x, p.z]];   // no orders: hold there
     startPlans(G.placements, units); if (G.mode === 'skirmish') { setDifficulty(G.diff); startSkirmish(); resetCommander(); } setPhase('battle'); setSpeed(1);
     say('Battle!', 1.4); hotspot(MAP_M / 2, MAP_M / 2, 1);
   },
   setSpeed,
   rematch() { actions.edit(); actions.fight(); },
-  edit() { hideEnd(); if (G.saved) { G.placements = G.saved; G.saved = null; } resetWorld(); respawn(); syncPlacements(); setPhase('setup'); },
+  edit() { hideEnd(); clearMarks(); if (G.saved) { G.placements = G.saved; G.saved = null; } resetWorld(); respawn(); syncPlacements(); setPhase('setup'); },
   // conditions: part of the setup, like the map; fixed once the battle starts
   cond: () => cond.i,
   diff: () => G.diff,
@@ -397,7 +418,7 @@ function tick(rdt) {
   let sp = G.phase === 'battle' ? G.speed : 1;
   if (G.slowT > 0) { G.slowT -= rdt; sp *= .3; }
   const dt = rdt * sp;
-  if (G.phase === 'battle' && dt > 0) { const t0 = performance.now(); stepBattle(dt); pendingOrders(); if (G.mode === 'skirmish') { stepPosts(dt); stepSkirmish(dt, units); stepBuildings(dt, units); stepProduction(dt, produce); stepCommander(dt, 1, red); } G.battleMs += performance.now() - t0; G.battleN++; G.time += dt; }
+  if (G.phase === 'battle' && dt > 0) { const t0 = performance.now(); stepBattle(dt); pendingOrders(); if (G.mode === 'skirmish') { stepPosts(dt); stepSkirmish(dt, units); stepBuildings(dt, units); stepProduction(dt, produce); stepCommander(dt, 1, red); } if (G.mission && !G.endT) stepWaves(dt, waveApi); stepMarks(dt); G.battleMs += performance.now() - t0; G.battleN++; G.time += dt; }
   runTimers(dt);
   acc += dt; let steps = 0; const maxS = Math.ceil(4 * Math.max(1, sp));
   while (acc >= STEP && steps < maxS) { stepChunks(STEP); stepParticles(STEP); acc -= STEP; steps++; }
@@ -429,12 +450,18 @@ function produce(b, type) {
   for (const k of [0, 1, 2, 3]) for (const s of [0, 1, -1, 2, -2]) {
     const px = x + nx * k * T - nz * s * T, pz = z + nz * k * T + nx * s * T;
     if (!canStand(type, b.team, px, pz)) continue;
-    const grp = placeSquad(type, b.team, px, pz), p = { type, team: b.team, x: px, z: pz, grp, route: [] };
-    const [rx, rz] = b.rally || [x + nx * 6, z + nz * 6], q = snap(rx, rz); if (q) p.route.push(q);
-    G.placements.push(p); startPlan(p, units); SK.built[b.team]++;
-    return grp;
+    const [rx, rz] = b.rally || [x + nx * 6, z + nz * 6], q = snap(rx, rz);
+    SK.built[b.team]++;
+    return spawnSquad(b.team, type, px, pz, q ? [q] : []);
   }
   return -1;
+}
+// a squad brought onto the board in battle (bought, or a wave): placed at (x, z), its placement kept, and its route
+// (if any) started; its group
+function spawnSquad(team, type, x, z, route) {
+  const grp = placeSquad(type, team, x, z), p = { type, team, x, z, grp, route };
+  G.placements.push(p); startPlan(p, units);
+  return grp;
 }
 // in battle a placement follows its squad: its leader, and the waypoints already reached (drawn no more)
 // what each side's tanks, rocket teams and howitzers may fire on when no enemy man is in reach: the other side's
@@ -462,7 +489,7 @@ function frame(now) {
   tick(rdt);
   stepCam(rdt * (G.slowT > 0 ? .6 : 1), rdt);
   stepGhost(); draw(); stepMsg(rdt);
-  stepCut(G.cut); drawFlags(SK.points, now / 1000); drawRising(buildings, now / 1000);
+  stepCut(G.cut); drawFlags(SK.points, now / 1000); drawMarks(now / 1000); drawRising(buildings, now / 1000);
   const fp = G.phase === 'battle' && ui.build && ui.hover; drawFootprint(fp ? ui.build : null, fp && ui.hover[0], fp && ui.hover[1], fp && canBuild(0, ui.build, ui.hover[0], ui.hover[1]) === true);
   if (G.phase === 'battle') follow();
   const war = G.phase === 'battle', bs = war && ui.bsel && !ui.bsel.dead ? ui.bsel : null, picked = war && (ui.group.length || bs) && !G.plansOn;   // in battle the selected squads' orders show
