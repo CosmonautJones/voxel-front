@@ -379,7 +379,7 @@ function thinkCover(u) {
   const c = findCover(u, e.x, e.z); if (!c) return;
   claimCell(u, c.x, c.z); u.cv = { ...c, ...poseFor(c.top) }; u.cvFoe = e;
 }
-export const __test = { los: (a, b) => los(a, b), fire: (...a) => fire(...a), stepShots: dt => stepShots(dt), midH: u => midH(u), kill: u => kill(u, 0, 1, 0) };
+export const __test = { move: (u, dt, e) => moveUnit(u, dt, e), los: (a, b) => los(a, b), fire: (...a) => fire(...a), stepShots: dt => stepShots(dt), midH: u => midH(u), kill: u => kill(u, 0, 1, 0) };
 
 function rifleShot(u, e, d, spread) {
   const T = u.T;
@@ -518,11 +518,15 @@ function moveUnit(u, dt, e) {
   if (sp <= 0) return;
   const hx = Math.sin(u.h), hz = Math.cos(u.h);
   let nx = u.x + hx * sp * dt, nz = u.z + hz * sp * dt;
-  if (u.kind === 'tank' || u.kind === 'gun') {   // heavy things push through what is in front of them
-    const bx = u.x + hx * 2.1, bz = u.z + hz * 2.1;
-    if (solidW(bx, u.y + .6, bz) || solidW(bx, u.y + 1.1, bz)) {
-      u.stuck += dt; nx = u.x + hx * sp * dt * .15; nz = u.z + hz * sp * dt * .15;
-      if ((u.burst -= dt) <= 0) { u.burst = .3; damageSphere(bx, u.y + .9, bz, 1.25, u.kind === 'tank' ? 75 : 30, hx, 0, hz, .8, true); navAround(bx, bz, 2); }
+  if (u.kind === 'tank' || u.kind === 'gun') {   // heavy things push through what is in front of them, and move up only once it has gone
+    const tank = u.kind === 'tank', hl = tank ? 1.6 : .9, hw = tank ? 1.2 : .9, bx = u.x + hx * (hl + .5), bz = u.z + hz * (hl + .5);
+    if (faceBlocked(u, hx, hz, hl + .25, hw, tank ? 1.5 : 1)) {   // the whole front face, not just its middle: a hole narrower than the hull is still wall
+      u.stuck += dt; nx = u.x; nz = u.z;
+      if ((u.burst -= dt) <= 0) {   // claw out a hole the width and height of the hull
+        u.burst = .3;
+        for (const b of [-hw * .65, 0, hw * .65]) for (const y of [.55, 1.25]) damageSphere(bx + hz * b, u.y + y, bz - hx * b, .95, tank ? 120 : 45, hx, 0, hz, .8, true);
+        navAround(bx, bz, 2);
+      }
       if (u.kind === 'tank' && u.stuck > 2.2 && u.cd <= 0 && Math.abs(wrap(u.aim - u.h)) < .1) {   // blast a way through
         u.cd = T.rof; u.recoil = 1; u.stuck = 0;
         blast(bx + hx * .6, u.y + .9, bz + hz * .6, WPN.shell, u.team, u); burst(u.x + hx * 3.2, u.y + 1.22, u.z + hz * 3.2, .35);
@@ -537,6 +541,12 @@ function moveUnit(u, dt, e) {
   }
   u.x = Math.max(.6, Math.min(GRID * VS - .6, nx)); u.z = Math.max(.6, Math.min(GRID * VS - .6, nz));
   const gy = groundAt(u.x, u.z); u.y += (gy - u.y) * Math.min(1, dt * 10);
+}
+
+function faceBlocked(u, hx, hz, d, hw, top) {   // blocks in a vehicle's way: across its full width, from the ground to its top, d m ahead
+  let n = 0;
+  for (let b = -hw; b <= hw + 1e-6; b += hw / 3) for (let y = .35; y <= top; y += .45) if (solidW(u.x + hx * d + hz * b, u.y + y, u.z + hz * d - hx * b) && ++n > 1) return true;   // one stray block is not a wall
+  return false;
 }
 
 function separate(dt) {   // keep men from standing in each other, and out of the way of tanks
