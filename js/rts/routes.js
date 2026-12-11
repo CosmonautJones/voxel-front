@@ -202,6 +202,17 @@ export function stepPlans(dt, units, t = 0) {
   }
 }
 
+// a stand-off broken: every plan of the side goes to hunting, giving up its buildings, window slots and charges, and its
+// snipers come down off their perches to go looking with the rest
+export function releasePlans(team, units) {
+  for (const plan of plans.values()) {
+    if (plan.team !== team || plan.mode === 'hunt') continue;
+    const b = plan.breach; if (b && (b.state === 'go' || b.state === 'plant' || b.state === 'back')) { b.state = 'off'; if (b.planter) b.planter.planting = false; }
+    if (plan.occ >= 0) giveUp(plan, units); else plan.mode = 'hunt';
+  }
+  for (const u of units) if (u.team === team && u.type === 'sniper') { u.perch = null; }   // null: no perch, and none picked again
+}
+
 export const planOf = u => u.plan && u.plan.mode !== 'hunt' && plans.get(u.grp) === u.plan ? u.plan : null;
 
 // a flow field toward (x, z); doors: doorways count as walkable (squads sent into a building). Cached, at most two
@@ -289,7 +300,25 @@ function breachDir(u, plan, out) {
   return toward(u, b.back, 1.2, out);
 }
 // may he stand at (x, z)? Men sent into a building may also use doorways
-export const walkable = (u, x, z) => canWalk(x, z) || !!(doorOpen[cellOf(x, z)] && planOf(u)?.mode === 'occupy');
+export const walkable = (u, x, z) => canWalk(x, z) || !!(doorOpen[cellOf(x, z)] && (planOf(u)?.mode === 'occupy' || u.leaving));
+// a man with no orders inside a building (a squad called out of it): to its nearest doorway, and out. False once he is
+// in the doorway (the side's field leads him on) or outside
+export function leaveDir(u, out) {
+  const k = cellOf(u.x, u.z), s = sites[siteAt(u.x, u.z)];
+  if (!s || s.dead || !s.doors.length || !s.cells.includes(k) && !s.doors.includes(k)) { u.leaving = false; return false; }
+  u.leaving = true; if (s.doors.includes(k)) return false;
+  const F = exitField(sites.indexOf(s)); if (!F || F[k] >= 1e8) return false;
+  flowDirF(F, u.x, u.z, out, true); return !!(out.x || out.z);
+}
+function exitField(i) {   // toward a building's doorways, through its rooms
+  const key = -1000 - i; let c = cache.get(key);
+  if (c && (clock - c.t < AGE || c.v === nav.ver)) return c.F;
+  if (budget <= 0) return c ? c.F : null;
+  budget--;
+  if (!c) { c = { F: new Float32Array(NC * NC), t: 0 }; cache.set(key, c); }
+  const src = []; for (const k of sites[i].doors) src.push(k % NC + .5, (k / NC | 0) + .5);
+  fillField(c.F, src, true); c.t = clock; c.v = nav.ver; return c.F;
+}
 
 export function routeDir(u, out) {
   const plan = planOf(u); if (!plan) return false;

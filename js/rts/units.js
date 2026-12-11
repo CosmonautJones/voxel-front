@@ -6,19 +6,20 @@ import { scene, camera } from '../render.js';
 import { W, idx, addVox, delVox, raycast, damageSphere, solidW } from '../world.js';
 import { fx, burst, puff, emit, fires, VOXM } from '../fx.js';
 import { boom, tone, sample } from '../audio.js';
-import { TEAMS, TYPES, WPN, ZONES, ZZ, GRID } from './config.js';
+import { TEAMS, TYPES, WPN, ZONES, ZZ, GRID, NC } from './config.js';
+import { sites, siteAt } from './sites.js';
 import { soldierGeo, legGeo, headlessGeo, gibParts, makeTank, makeGun, SS } from './models.js';
 import { flowDir, groundAt, canWalk, navAround, buildField, coverToward, rough, cellOf } from './nav.js';
 import { dig } from './terrain.js';
 import { scorch, blood } from './map.js';
 import { findCover, claimCell, releaseCell, clearClaims, poseFor } from './cover.js';
-import { stepPlans, routeDir, clearPlans, planOf, walkable, threatPoint } from './routes.js';
+import { stepPlans, routeDir, clearPlans, planOf, walkable, threatPoint, leaveDir } from './routes.js';
 import { shake, hotspot, cam } from './camera.js';
 import { clouds, smokeBlocks } from './smoke.js';
 import { sightOf, night, shotUnseen } from './conditions.js';
 
 export const units = [];
-export const stats = { lost: [0, 0], value: [0, 0], shots: 0, kills: [0, 0], feed: [] };
+export const stats = { lost: [0, 0], value: [0, 0], shots: 0, kills: [0, 0], feed: [], seenT: -1 };   // seenT: battle time anyone last had an enemy in sight
 let clock = 0, nextId = 1, nextGrp = 1;
 const tmp = { x: 0, z: 0, d: 0 };
 
@@ -112,7 +113,7 @@ function dropUnit(i) {
   units.splice(i, 1);
 }
 export function clearUnits(team) { clearPlans(); for (let i = units.length - 1; i >= 0; i--) if (team == null || units[i].team === team) { releaseCell(units[i]); dropUnit(i); } if (team == null) clearClaims(); for (let i = gibs.length - 1; i >= 0; i--) if (team == null || gibs[i].team === team) gibs.splice(i, 1); if (team == null) { shots.length = 0; stats.feed.length = 0; } }
-export function resetStats() { stats.lost = [0, 0]; stats.value = [0, 0]; stats.shots = 0; stats.kills = [0, 0]; stats.feed.length = 0; clock = 0; }
+export function resetStats() { stats.lost = [0, 0]; stats.value = [0, 0]; stats.shots = 0; stats.kills = [0, 0]; stats.feed.length = 0; stats.seenT = -1; clock = 0; }
 export const alive = t => units.reduce((n, u) => n + (u.alive && u.team === t ? 1 : 0), 0);
 export const strength = t => units.reduce((n, u) => n + (u.alive && u.team === t ? u.T.cost / u.T.squad * (u.hp / u.T.hp) : 0), 0);
 export function armyCost(t) { const g = new Set(); let c = 0; for (const u of units) if (u.team === t && !g.has(u.grp)) { g.add(u.grp); c += u.T.cost; } return c; }
@@ -168,7 +169,7 @@ function acquire(u) {
     if (los(u, e)) { e.spotT = clock; best = e; break; }
     if (!blind && cand[i][2] <= T.range && clock - e.spotT < 3) { blind = e; bbd = cand[i][2]; }
   }
-  if (best) { u.tgt = best; u.los = true; }
+  if (best) { u.tgt = best; u.los = true; stats.seenT = clock; }
   else if (blind && u.kind !== 'inf' || blind && u.type === 'rocket' && bbd < T.range * .8) { u.tgt = blind; u.los = false; }   // a tank, or a rocket man, will fire into the wall a seen enemy is behind
   else if (flash) { u.tgt = flash; u.los = false; u.blindF = true; }   // at the flash, never a sighting
   else { u.tgt = null; u.los = false; }
@@ -388,7 +389,10 @@ export function stepBattle(dt) {
   stepPlans(dt, units, clock);
   if ((fieldT -= dt) <= 0) {   // re-plan each side's routes in turn
     fieldT = .35; const t = fieldSide, src = [];
-    for (const e of units) if (e.alive && e.team !== t) src.push(e.x, e.z);
+    for (const e of units) if (e.alive && e.team !== t) {
+      src.push(e.x, e.z);
+      const s = sites[siteAt(e.x, e.z)]; if (s && !s.dead) for (const k of s.doors) src.push(k % NC + .5, (k / NC | 0) + .5);   // a man in a building is reached at its doors
+    }
     buildField(t, src); fieldSide ^= 1;
   }
   screen[0] = screen[1] = 0; for (const u of units) if (u.alive && u.kind !== 'gun') screen[u.team]++;
@@ -544,6 +548,7 @@ function moveUnit(u, dt, e) {
   if (u.cv && !u.inCover) { const l = Math.hypot(u.cv.x - u.x, u.cv.z - u.z) || 1; tmp.x = (u.cv.x - u.x) / l; tmp.z = (u.cv.z - u.z) / l; if (l < .25) { u.x = u.cv.x; u.z = u.cv.z; } }   // to his cover, straight
   else if (routeDir(u, tmp)) { if (!tmp.x && !tmp.z) { u.moving = Math.max(0, u.moving - dt * 4); return; } }   // on his squad's route, or waiting for it
   else if (u.type === 'sniper' && perchDir(u, dt, tmp)) { if (!tmp.x && !tmp.z) { u.moving = Math.max(0, u.moving - dt * 4); return; } }   // to his perch, or on it
+  else if (u.kind === 'inf' && leaveDir(u, tmp)) {}   // called out of a building: out by its door first
   else flowDir(u.team, u.x, u.z, tmp);
   let dx = tmp.x, dz = tmp.z;
   if (!dx && !dz) {   // no route: walk straight at the enemy, or hold

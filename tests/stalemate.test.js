@@ -1,0 +1,82 @@
+// Stand-offs: when no one has seen anyone for a minute and a half (or a minute since the last contact), the stronger
+// side — or both, if they are even — gives up its buildings and perches and goes looking for the enemy.
+module.exports = async (page, t) => {
+  // squads in the Village's westmost and eastmost houses, in fog (sight 18 m) so the houses cannot see each other
+  const camp = (blue, red) => page.evaluate(async ([blue, red]) => {
+    const A = RTS.actions, S = await import('./js/rts/sites.js');
+    if (RTS.G.phase !== 'setup') A.edit(); A.setMap(0); A.setCond(3); A.clearSide(0); A.clearSide(1);
+    const held = S.sites.map((s, i) => [s, i]).filter(([s]) => s.slots.length && s.kind === 'house');
+    const west = held.sort((a, b) => a[0].x0 - b[0].x0).map(h => h[1]), east = [...west].reverse();
+    const put = (type, team, x, z, site) => {
+      if (!RTS.place(type, team, x, z)) throw new Error('cannot place ' + [type, x, z]);
+      const s = S.sites[site]; if (site >= 0) A.addPoint(RTS.G.placements.at(-1).grp, (s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2);
+    };
+    blue.forEach(([type, x, z, k]) => put(type, 0, x, z, k < 0 ? -1 : west[k]));
+    red.forEach(([type, x, z, k]) => put(type, 1, x, z, k < 0 ? -1 : east[k]));
+    A.fight();
+    return RTS.G.placements.map(p => [p.team, p.type, p.grp, p.occ ?? -1]);
+  }, [blue, red]);
+  const run = (until) => page.evaluate(async until => {
+    const R = await import('./js/rts/routes.js'), U = await import('./js/rts/units.js');
+    const modes = () => RTS.G.placements.map(p => R.plans.get(p.grp)?.mode ?? 'none');
+    let at90 = null, msg = '', firstSeen = -1;
+    for (let k = 0; RTS.G.time < until && RTS.G.phase === 'battle'; k++) {
+      RTS.tick(1 / 30, 1);
+      if (!at90 && RTS.G.time >= 92) { at90 = modes(); msg = document.getElementById('msg').textContent; }
+      if (firstSeen < 0 && U.stats.seenT > 0) firstSeen = U.stats.seenT;
+    }
+    return { at90, msg, firstSeen, attackT: RTS.G.attackT, time: RTS.G.time };
+  }, until);
+  const reset = () => page.evaluate(() => { RTS.actions.edit(); RTS.actions.setCond(0); });
+
+  // campersAttack: blue riflemen in the west house; red riflemen and a rocket team in the east, so red is stronger
+  let q = await camp([['rifle', 14, 30, 0]], [['rifle', 84, 40, 0], ['rocket', 84, 60, 1]]);
+  let r = await run(300);
+  t.ok(q.every(p => p[3] >= 0) && r.at90 && r.at90[0] === 'occupy' && r.at90[1] === 'hunt' && r.at90[2] === 'hunt', `campersAttack: orders ${JSON.stringify(q)}; modes at 92 s ${r.at90}`);
+  t.ok(/Red goes on the attack/.test(r.msg) && r.firstSeen > 90 && r.firstSeen < 300, `campersAttack: said "${r.msg}"; first contact at ${r.firstSeen.toFixed(1)} s`);
+  await reset();
+
+  // evenBothAttack: one rifle squad a side
+  q = await camp([['rifle', 14, 30, 0]], [['rifle', 84, 40, 0]]);
+  r = await run(96);
+  t.ok(r.at90 && r.at90.every(m => m === 'hunt') && /Both sides go on the attack/.test(r.msg), `evenBothAttack: modes at 92 s ${r.at90}; said "${r.msg}"`);
+  await reset();
+
+  // contactNeverTriggers: an ordinary Auto-fill battle on the Farmland
+  const c = await page.evaluate(async () => {
+    const A = RTS.actions, U = await import('./js/rts/units.js');
+    if (RTS.G.phase !== 'setup') A.edit(); A.setMap(2); A.setCond(0); A.clearSide(0); A.clearSide(1); A.autofill(0); A.autofill(1); A.fight();
+    let stale = 0, fired = false;
+    while (RTS.G.time < 120 && RTS.G.phase === 'battle') {
+      RTS.tick(1 / 30, 10);
+      const s = U.stats.seenT, q = s < 0 ? RTS.G.time : RTS.G.time - s; stale = Math.max(stale, q);
+      if (RTS.G.attackT != null) fired = true;
+    }
+    return { stale, fired, time: RTS.G.time };
+  });
+  t.ok(c.stale <= 60 ? !c.fired : true, `contactNeverTriggers: the longest spell without contact ${c.stale.toFixed(1)} s in ${c.time.toFixed(0)} s; the rule fired ${c.fired}`);
+  t.ok(c.stale <= 60, `contactNeverTriggers: an ordinary battle keeps in contact (longest gap ${c.stale.toFixed(1)} s)`);
+  await reset();
+
+  // stalemateSnipersHunt: blue snipers on a perch and a howitzer, red riflemen in the east house; blue is stronger
+  q = await camp([['sniper', 10, 50, -1], ['arty', 21, 46, -1]], [['rifle', 84, 40, 0]]);
+  const sn = await page.evaluate(async () => {
+    const U = await import('./js/rts/units.js');
+    const [ps, pa] = RTS.G.placements, men = RTS.units.filter(u => u.grp === ps.grp), gun = RTS.units.find(u => u.grp === pa.grp);
+    let fireT = -1, perch = null, g0 = null, moved = 0, gunMoved = 0, err = null;
+    try {
+      while (RTS.G.time < 130 && RTS.G.phase === 'battle') {
+        if (fireT < 0) men.forEach(u => { u.perchIdle = 0; });   // still watching: a sniper leaves a quiet perch after 40 s of his own accord
+        RTS.tick(1 / 30, 1);
+        if (fireT < 0 && RTS.G.time > 20 && !perch) { perch = men.map(u => [u.x, u.z]); g0 = [gun.x, gun.z]; }
+        if (fireT < 0 && RTS.G.attackT != null) fireT = RTS.G.time;
+        if (fireT >= 0 && RTS.G.time - fireT <= 20) moved = Math.max(moved, ...men.filter(u => u.alive).map((u, i) => Math.hypot(u.x - perch[i][0], u.z - perch[i][1])));
+        if (g0) gunMoved = Math.max(gunMoved, Math.hypot(gun.x - g0[0], gun.z - g0[1]));
+      }
+    } catch (e) { err = String(e); }
+    return { fireT, moved, gunMoved, err, msg: document.getElementById('msg').textContent, seenT: U.stats.seenT, time: RTS.G.time, phase: RTS.G.phase };
+  });
+  t.ok(sn.fireT > 0 && sn.moved > 5 && !sn.err, `stalemateSnipersHunt: the rule fired at ${sn.fireT.toFixed(1)} s ("${sn.msg}"); the snipers went ${sn.moved.toFixed(1)} m from their perch in 20 s; ${sn.err || 'no error'} (seen ${sn.seenT}, ${sn.time.toFixed(0)} s, ${sn.phase})`);
+  t.ok(sn.gunMoved < 1, `stalemateSnipersHunt: the howitzer moved ${sn.gunMoved.toFixed(2)} m`);
+  await reset();
+};

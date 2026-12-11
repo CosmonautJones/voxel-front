@@ -11,7 +11,7 @@ import { GRID, MAP_M, TYPES, ORDER, ZONES, ZZ, BUDGETS } from './config.js';
 import { groundSetup, buildMap, zoneMeshes, MAPS } from './map.js';
 import { navAll, navRows } from './nav.js';
 import { scanSites } from './sites.js';
-import { startPlans } from './routes.js';
+import { startPlans, releasePlans } from './routes.js';
 import { stepSmoke, clearSmoke, setWind } from './smoke.js';
 import { COND, cond, setCond, armFlares, clearFlares, stepFlares } from './conditions.js';
 import { sites, siteAt } from './sites.js';
@@ -161,7 +161,7 @@ const actions = {
   autofill,
   fight() {
     if (G.phase !== 'setup' || !alive(0) || !alive(1)) { if (G.phase === 'setup') say('Both sides need an army: place units, or press Auto-fill for each side', 2.6); return; }
-    resetStats(); G.time = 0; G.endT = 0; ui.sel = null; setWind(G.map * 7 + ++G.battles); armFlares(units); startPlans(G.placements, units); setPhase('battle'); setSpeed(1);
+    resetStats(); G.time = 0; G.endT = 0; G.attackT = null; ui.sel = null; setWind(G.map * 7 + ++G.battles); armFlares(units); startPlans(G.placements, units); setPhase('battle'); setSpeed(1);
     say('Battle!', 1.4); hotspot(MAP_M / 2, MAP_M / 2, 1);
   },
   setSpeed,
@@ -231,6 +231,18 @@ function autoPlans(t, from) {
   }
 }
 
+// a stand-off: no one has seen anyone for 90 s from the start, or 60 s since the last contact. The stronger side (both,
+// within 5 %) leaves its buildings and perches and goes looking; it fires once a quiet spell, contact re-arms it
+function stalemate() {
+  if (G.endT) return;
+  const s = stats.seenT, quiet = s < 0 ? G.time : G.time - s;
+  if (quiet < (s < 0 ? 90 : 60) || G.attackT != null && s <= G.attackT) return;
+  const s0 = strength(0), s1 = strength(1), both = Math.abs(s0 - s1) <= .05 * Math.max(s0, s1);
+  for (const t of both ? [0, 1] : [s0 > s1 ? 0 : 1]) releasePlans(t, units);
+  say(both ? 'Both sides go on the attack' : `${s0 > s1 ? 'Blue' : 'Red'} goes on the attack`, 2.6);
+  G.attackT = G.time;
+}
+
 function fogFit() { scene.fog.near = 170; scene.fog.far = 900; }
 
 // ───────────────────────── loop
@@ -256,6 +268,7 @@ function tick(rdt) {
   navRows(G.phase === 'battle' ? 3 : 1);
   if (G.phase === 'battle') {
     const a0 = alive(0), a1 = alive(1);
+    stalemate();
     if ((!a0 || !a1) && !G.endT) { G.endT = .01; G.slowT = 1.6; G.win = a0 ? 0 : a1 ? 1 : -1; }
     else if (G.time > 300 && !G.endT) { const s0 = strength(0), s1 = strength(1); G.endT = .01; G.win = s0 > s1 * 1.05 ? 0 : s1 > s0 * 1.05 ? 1 : -2; }   // five minutes in, the stronger side has it
     if (G.endT && (G.endT += rdt) > 3.2) { G.phase = 'over'; refresh(); showEnd(G.win, G.time, G.blocks0 - LS.m.count - LG.m.count); }
