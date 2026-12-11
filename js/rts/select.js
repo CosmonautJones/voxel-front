@@ -5,13 +5,13 @@ import { camera } from '../render.js';
 import { units } from './units.js';
 
 const v = new THREE.Vector3();
-export function boxSelect(x0, y0, x1, y1) {
+export function boxSelect(x0, y0, x1, y1, ok) {   // ok(grp): which squads may be picked (in battle, those you command)
   const [ax, bx] = x0 < x1 ? [x0, x1] : [x1, x0], [ay, by] = y0 < y1 ? [y0, y1] : [y1, y0];
   const got = [new Set(), new Set()];
   for (const u of units) if (u.alive) {
     v.set(u.x, u.y + .6, u.z).project(camera); if (v.z > 1) continue;
     const sx = (v.x + 1) / 2 * innerWidth, sy = (1 - v.y) / 2 * innerHeight;
-    if (sx >= ax && sx <= bx && sy >= ay && sy <= by) got[u.team].add(u.grp);
+    if (sx >= ax && sx <= bx && sy >= ay && sy <= by && (!ok || ok(u.grp))) got[u.team].add(u.grp);
   }
   return [...got[got[1].size > got[0].size ? 1 : 0]];
 }

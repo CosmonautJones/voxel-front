@@ -17,8 +17,9 @@ module.exports = async (page, t) => {
   // squadTakesHouse, then firesOutOfWindows: red holds far off until blue is in, then a red squad is put 20 m in front
   let { site, grps } = await setup([['rifle', 0, 12, 30, null, true], ['rifle', 1, 85, 82, [[85, 83]]], ['rifle', 1, 85, 20, [[85, 21]]]]);
   t.ok(site >= 0, `the house is site ${site}`);
-  const a = await page.evaluate(async ([site, grps]) => {
+  const a = await page.evaluate(async ([site, grps, SEED]) => {
     const S = await import('./js/rts/sites.js'), N = await import('./js/rts/nav.js'), U = await import('./js/rts/units.js'), { W, idx } = await import('./js/world.js'), { GLASS } = await import('./js/constants.js');
+    const rnd = Math.random; eval(SEED);   // the same fight every run
     const s = S.sites[site], men = RTS.units.filter(u => u.grp === grps[0]);
     let inT = -1;
     for (let k = 0; k < 45 && inT < 0; k++) { RTS.tick(1 / 30, 30); if (men.filter(u => u.slot).length >= 4) inT = k + 1; }
@@ -26,10 +27,12 @@ module.exports = async (page, t) => {
     const glass = () => { let n = 0; for (let x = 152; x < 184; x++) for (let y = 1; y < 15; y++) if (W.mat[idx(x, y, 140)] === GLASS) n++; return n; };
     const g0 = glass(), red = RTS.units.filter(u => u.grp === grps[2]);
     red.forEach((u, i) => { u.x = 31 + i * 1.1; u.z = 8; u.y = 0; });
+    const rp = (await import('./js/rts/routes.js')).plans.get(grps[2]); if (rp) { rp.mode = 'hold'; rp.pts = [[33, 8]]; rp.spots = null; }   // they stay there, in the open
     const seen = new WeakSet(); let rounds = 0;
     for (let k = 0; k < 20 * 30; k++) { RTS.tick(1 / 30, 1); for (const sh of U.shots) if (!seen.has(sh)) { seen.add(sh); if (sh.team === 0) rounds++; } }
+    Math.random = rnd;
     return { inT, slotted: slotted.length, inCells, holder: s.holder[0] === grps[0], g0, g1: glass(), rounds };
-  }, [site, grps]);
+  }, [site, grps, SEED]);
   t.ok(a.inT > 0, `squadTakesHouse: ${a.slotted} men in window slots after ${a.inT} s`);
   t.ok(a.slotted > 0 && a.inCells, 'squadTakesHouse: every slotted man stands in a cell of the house');
   t.ok(a.holder, 'squadTakesHouse: the house is held by the squad');

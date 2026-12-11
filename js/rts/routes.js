@@ -23,29 +23,57 @@ export function clearPlans() {
 }
 const siteMid = s => [(s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2];
 
+// hunt: squads that have held their last point for 20 quiet seconds go hunting (the battle simulator); in a skirmish
+// they stay where they were sent
+export const planOpts = { hunt: true };
 export function startPlans(placements, units) {
   plans.clear(); clearBreaches();
-  for (const p of placements) {
-    const pts = (p.route || []).map(q => [q[0], q[1]]), occ = p.occ ?? -1;
-    if (p.grp < 0 || !pts.length && occ < 0) continue;
-    const men = units.filter(u => u.grp === p.grp && u.alive); if (!men.length) continue;
-    const L = men[0];
-    const plan = { grp: p.grp, team: p.team, pts, occ, gid: p.gid ?? null, g0: p.g0 || 0, rank: p.rank || 0, wait: false, i: 0, mode: 'move', quiet: 0, stuck: 0, n0: men.length, leader: L, lx: L.x, lz: L.z, chk: 0,
-      smoke: new Set(L.kind === 'inf' ? p.smoke || [] : []), nades: L.kind === 'inf' ? 2 : 0, nadeT: -1e9, alive: men.length };
-    const s = sites[occ];
-    if (occ >= 0 && (!s || L.kind !== 'inf' || s.holder[p.team] !== null)) {   // only infantry go in, and one squad of a side per building
-      plan.occ = -1; if (s && !pts.length) pts.push(siteMid(s));
-    }
-    if (plan.occ >= 0) s.holder[p.team] = p.grp;
-    if (p.breach && L.type === 'engineer' && pts[p.breach.i]) {   // engineers with a wall to blow
-      plan.breach = { ...p.breach, team: p.team, grp: p.grp, state: 'go', t: 0 }; plan.home = [L.x, L.z]; breaches.push(plan.breach);
-    }
-    // the last waypoint of an occupy route is usually the building itself: the squad goes in from the one before
-    plan.last = plan.occ >= 0 && pts.length && siteAt(pts.at(-1)[0], pts.at(-1)[1]) === plan.occ ? pts.length - 1 : pts.length;
-    if (plan.i >= plan.last) plan.mode = plan.occ >= 0 ? 'occupy' : 'hold';
-    plan.spots = plan.occ < 0 ? lastSpots({ ...p, occ: plan.occ }) : null;   // where each man stands at the end
-    plans.set(p.grp, plan); men.forEach((u, k) => { u.plan = plan; u.spotK = k; });
+  for (const p of placements) startPlan(p, units);
+}
+// one squad's plan from its placement's route (or building); null when it has none, or no one left
+export function startPlan(p, units) {
+  const pts = (p.route || []).map(q => [q[0], q[1]]), occ = p.occ ?? -1;
+  if (p.grp < 0 || !pts.length && occ < 0) return null;
+  const men = units.filter(u => u.grp === p.grp && u.alive); if (!men.length) return null;
+  const L = men[0];
+  const plan = { grp: p.grp, team: p.team, pts, occ, gid: p.gid ?? null, g0: p.g0 || 0, rank: p.rank || 0, wait: false, i: 0, mode: 'move', quiet: 0, stuck: 0, n0: men.length, leader: L, lx: L.x, lz: L.z, chk: 0,
+    smoke: new Set(L.kind === 'inf' ? p.smoke || [] : []), nades: L.kind === 'inf' ? 2 : 0, nadeT: -1e9, alive: men.length };
+  const s = sites[occ];
+  if (occ >= 0 && (!s || L.kind !== 'inf' || s.holder[p.team] !== null)) {   // only infantry go in, and one squad of a side per building
+    plan.occ = -1; if (s && !pts.length) pts.push(siteMid(s));
   }
+  if (plan.occ >= 0) s.holder[p.team] = p.grp;
+  if (p.breach && L.type === 'engineer' && pts[p.breach.i]) {   // engineers with a wall to blow
+    plan.breach = { ...p.breach, team: p.team, grp: p.grp, state: 'go', t: 0 }; plan.home = [L.x, L.z]; breaches.push(plan.breach);
+  }
+  // the last waypoint of an occupy route is usually the building itself: the squad goes in from the one before
+  plan.last = plan.occ >= 0 && pts.length && siteAt(pts.at(-1)[0], pts.at(-1)[1]) === plan.occ ? pts.length - 1 : pts.length;
+  if (plan.i >= plan.last) plan.mode = plan.occ >= 0 ? 'occupy' : 'hold';
+  plan.spots = plan.occ < 0 ? lastSpots({ ...p, occ: plan.occ }) : null;   // where each man stands at the end
+  plans.set(p.grp, plan); men.forEach((u, k) => { u.plan = plan; u.spotK = k; });
+  return plan;
+}
+// a new order in battle: the squad's old plan is dropped (its building and window slots let go, a charge not yet being
+// set called off; men inside a building leave by a door) and the new one starts from where the squad is. 'busy' while
+// its engineers are setting a charge: that goes off first
+export function reorder(p, units) {
+  const old = plans.get(p.grp), b = old?.breach;
+  if (b && (b.state === 'plant' || b.state === 'back' || b.state === 'fuse')) return 'busy';
+  if (old) {
+    if (b && b.state === 'go') b.state = 'off';
+    const s = sites[old.occ]; if (s && s.holder[old.team] === old.grp) s.holder[old.team] = null;
+    plans.delete(p.grp);
+  }
+  for (const u of units) if (u.grp === p.grp && u.alive) {
+    if (old && old.occ >= 0) freeSlots(old.occ, u);
+    u.slot = u.slotQ = null; u.plan = null;
+    const i = siteAt(u.x, u.z); if (i >= 0 && (p.occ ?? -1) !== i) u.leaving = true;   // out by a door first
+  }
+  let plan = startPlan(p, units);
+  if (!plan && !planOpts.hunt) { const L = units.find(u => u.grp === p.grp && u.alive); if (L) { p.route = [[L.x, L.z]]; p.occ = -1; plan = startPlan(p, units); } }   // nowhere to go: hold here, never hunt
+  if (!plan) return 'refused';
+  plan.forced = true;   // the player's order: they go, firing as they can, and don't stop to fight on the way
+  return 'ok';
 }
 
 // a smoke grenade from the leader: 8 m toward (x, z), or onto it if that is nearer; screen: up to 2 m off that line
@@ -70,11 +98,16 @@ function advance(plan) {
   plan.i++; plan.stuck = 0; plan.lx = plan.leader.x; plan.lz = plan.leader.z;
   if (plan.i >= plan.last) { plan.mode = plan.occ >= 0 ? 'occupy' : 'hold'; plan.quiet = 0; }
 }
-function giveUp(plan, units) {   // the building is gone (or the squad is): back to hunting
+function giveUp(plan, units, hunt = planOpts.hunt) {   // the building is gone (or the squad is): back to hunting, or (a skirmish) holding by it
   const s = sites[plan.occ];
   if (s && s.holder[plan.team] === plan.grp) s.holder[plan.team] = null;
   for (const u of units) if (u.grp === plan.grp) { if (s) freeSlots(plan.occ, u); u.slot = u.slotQ = null; u.leaving = true; }   // out by a door
-  plan.mode = 'hunt';
+  if (hunt || !plan.leader?.alive) plan.mode = 'hunt'; else holdHere(plan);
+}
+// a plan that holds where its leader stands, the men in a line facing the enemy (a skirmish's squads don't go hunting)
+function holdHere(plan) {
+  const L = plan.leader; plan.occ = -1; plan.pts = [[L.x, L.z]]; plan.i = plan.last = 1; plan.mode = 'hold'; plan.quiet = 0; plan.smoke = new Set();
+  plan.spots = lastSpots({ grp: plan.grp, team: plan.team, type: L.type, route: plan.pts, occ: -1, x: L.x, z: L.z });
 }
 
 // where a side's enemy is: the middle of those it has seen in the last 5 s; with none, his deployment zone
@@ -167,7 +200,7 @@ export function stepPlans(dt, units, t = 0) {
       if (plan.mode === 'breach') { plan.i = plan.breach.i; advance(plan); plan.quiet = 0; plan.stuck = 0; continue; }
     }
     if (plan.mode === 'fight') { if (plan.quiet >= 3) { plan.mode = plan.i < plan.last ? 'move' : plan.occ >= 0 ? 'occupy' : 'hold'; plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; } continue; }
-    if (plan.mode === 'hold') { if (plan.quiet >= 20) plan.mode = 'hunt'; continue; }
+    if (plan.mode === 'hold') { if (plan.quiet >= 20 && planOpts.hunt) plan.mode = 'hunt'; continue; }
     if (plan.occ >= 0 && plan.mode !== 'hunt' && (plan.chk -= dt) <= 0) { plan.chk = .5; if (!siteAlive(plan.occ)) { retireDoors(plan.occ); giveUp(plan, units); continue; } }
     if (plan.mode === 'occupy') {
       const s = sites[plan.occ], k = cellOf(L.x, L.z);
@@ -186,7 +219,7 @@ export function stepPlans(dt, units, t = 0) {
     // the march's rules, on the way in as well; but within 8 m of the door the squad is committed: it goes in
     const halved = !plan.halved && alive < plan.n0 / 2;
     const committed = plan.mode === 'occupy' && !plan.bw && sites[plan.occ].doors.some(k => { const [x, z] = doorMid(k); return Math.hypot(x - L.x, z - L.z) < 8; });
-    if ((close || halved) && !committed && !plan.dash) { if (halved) plan.halved = true; plan.mode = 'fight'; continue; }
+    if ((close || halved) && !committed && !plan.dash && !plan.forced) { if (halved) plan.halved = true; plan.mode = 'fight'; continue; }
     if (plan.pinned || plan.bw) { plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; continue; }   // waiting for them to get up, or for the charge, is not being stuck
     if (plan.mode === 'move') { const p = plan.pts[plan.i]; if (Math.hypot(p[0] - L.x, p[1] - L.z) < 2 && !(plan.breach?.state === 'go' && plan.i === plan.breach.i)) { advance(plan); plan.wait = false; continue; } }
     if (plan.mode === 'move') {   // keeping pace with the group; waiting is not being stuck
@@ -212,7 +245,7 @@ export function releasePlans(team, units) {
     const b = plan.breach;
     if (b && (b.state === 'plant' || b.state === 'back' || b.state === 'fuse')) continue;   // a charge being set goes off first
     if (b && b.state === 'go') b.state = 'off';
-    if (plan.occ >= 0) giveUp(plan, units); else plan.mode = 'hunt';
+    if (plan.occ >= 0) giveUp(plan, units, true); else plan.mode = 'hunt';
   }
   for (const u of units) if (u.team === team && u.type === 'sniper') { u.perch = null; }   // null: no perch, and none picked again
 }
@@ -327,6 +360,11 @@ function exitField(i) {   // toward a building's doorways, through its rooms
 
 export function routeDir(u, out) {
   const plan = planOf(u); if (!plan) return false;
+  if (u.leaving && plan.mode !== 'occupy') {   // sent on from inside a building: its door first, then a step out through it
+    if (leaveDir(u, out)) return true;
+    const s = u.leaving && sites[siteAt(u.x, u.z)];
+    if (s) { const e = [[u.x - s.x0, -1, 0], [s.x1 - u.x, 1, 0], [u.z - s.z0, 0, -1], [s.z1 - u.z, 0, 1]].sort((a, b) => a[0] - b[0])[0]; out.x = e[1]; out.z = e[2]; return true; }
+  }
   if (plan.mode === 'hold') {   // holding the last point: each man to his own spot (not out of cover), and fight from there
     const s = plan.spots && !u.cv && plan.spots[u.spotK]; out.x = out.z = 0; if (!s) return true;
     const d = Math.hypot(s[0] - u.x, s[1] - u.z); if (d < .4) return true;

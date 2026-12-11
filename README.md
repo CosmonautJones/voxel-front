@@ -1,8 +1,8 @@
 # Voxel Front
 
-A tilt-shift battle simulator on a destructible voxel engine.
+A tilt-shift real-time strategy game on a destructible voxel engine: a battle simulator, and a skirmish against a red commander with supply, bases and production.
 
-**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.5.0: the battle simulator, rounds 1–5.
+**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.6.0: the battle simulator (rounds 1–5) and the skirmish (round 6).
 
 ![Voxel Front on the Farmland map](shots/voxel-front.jpg)
 
@@ -12,15 +12,22 @@ A tilt-shift battle simulator on a destructible voxel engine.
 | ![Shell holes in the grass and the road after a barrage, with the fight going on round them](shots/vf-craters.jpg) | ![Three rifle squads and a tank boxed together and sent on two legs in a line](shots/vf-line.jpg) |
 | ![A night battle on the Village under the light of a flare](shots/vf-night.jpg) | ![A rifle squad running a street under its own smoke screen](shots/vf-smoke.jpg) |
 | ![Engineers pulling back from the doorway their charge has just blown in a wall](shots/vf-breach.jpg) | ![A house cut open with the cutaway, the blue riflemen inside it in plain view](shots/vf-cutaway.jpg) |
-| ![A path drawn down a lane for three squads, with dots where each man will stand at its end](shots/vf-path.jpg) | |
+| ![A path drawn down a lane for three squads, with dots where each man will stand at its end](shots/vf-path.jpg) | ![A skirmish on the Village: both HQs, a red barracks and the supply flags between them](shots/vf-skirmish.jpg) |
+| ![Blue engineers putting up a barracks, its walls rising layer by layer inside the frame of the finished building](shots/vf-build.jpg) | |
 
 A miniature war on a table top, seen through a tilt-shift lens. Two armies, blue
 in the west and red in the east, are set out in their deployment zones; press Fight and they find their way to
 each other through a destructible village, old town or farmland. Shells open walls, tanks ram through hedges and
 houses, and a building that loses enough of itself comes down under the engine's structural solver. Before
 the fight you can plan each squad's route, mark where it throws smoke, send infantry into buildings to hold them and
-engineers to blow new ways in, and choose to fight by day, at dusk, at night or in fog. Economy and base building
-come later.
+engineers to blow new ways in, and choose to fight by day, at dusk, at night or in fog.
+
+**Skirmish** (the Battlefield row in setup) is the strategy game: each side starts with an HQ, two rifle squads and
+engineers, and 600 supply. Your HQ earns 4 supply a second and every supply flag your infantry holds earns 3 more.
+Engineers put up a barracks (rocket teams, snipers), a motor pool (tanks) and gun pits (one howitzer each); you buy
+units from your buildings and send them out to take the flags, hold houses and break the enemy. Red is played by a
+commander that builds, buys, takes ground, defends and attacks, and knows only what its men have seen. You win when the
+enemy's HQ falls: shell it or blow it apart until there is no standing room left under its roof.
 
 | Input | Action |
 | --- | --- |
@@ -33,6 +40,9 @@ come later.
 | Right click a squad | Take it back (a long press on a touch screen) |
 | Tab | The side Auto-fill and Clear act on |
 | Space | Fight; during the battle, pause |
+| During the battle: click or box squads, then click the map or draw a path | Orders in battle: they drop what they were doing and go (in a skirmish, your own squads only). Engineers setting a charge go once it has blown |
+| B, or the Build bar (skirmish, engineers selected) | Pick a building, then click a spot in your zone or within 10 m of a flag you hold: green where it fits, red where it doesn't. Right click cancels |
+| Click one of your buildings (skirmish) | Its panel: click a card to buy (paid when queued, five at most), right click a card to take the last off, click the map to set where new units gather. A building still going up can be cancelled for the unbuilt share back |
 | Mouse wheel, right drag, shift or middle drag | Zoom, turn, pan (WASD pans, Q/E turn, R/F tilt) |
 | P | Show plans in battle |
 | C | Director camera, which follows the fighting |
@@ -98,7 +108,21 @@ come later.
   stronger side gives up its buildings and perches and goes looking (both sides, if they are within 5 % of each
   other). The message bar says who goes on the attack.
 - **The end:** a side wins when the other has no one left. Five minutes in, the stronger side wins, or it is a
-  stalemate.
+  stalemate. A skirmish has no time limit: it ends when an HQ falls, and the end card adds the units each side built
+  and the supply it earned.
+- **Supply flags:** five flags stand across the map. Infantry within 6 m take one in 10 s (a full squad in 5 s); a
+  flag with both sides at it does not move; a flag held by the enemy runs down before it turns. Capture is by
+  presence, so it works in smoke and at night.
+- **Bases:** a building is paid for when it is placed and goes up layer by layer, real blocks, while an engineer works
+  within 4 m of it: a barracks in 25 s of work, a motor pool in 35 s, a gun pit in 20 s. Finished, it is a building like
+  any other, with a door and windows infantry can hold. Shells stop a building going up and can bring it down; a
+  building lost stops producing and pays back what it had queued. Tanks, rocket teams and howitzers with no enemy soldier
+  to shoot fire on the enemy's buildings they can see (a howitzer, on those its side has seen), so a base can be broken.
+- **The red commander:** thinks once a second. It builds a barracks (at two minutes, or sooner with 500 to spare),
+  then a motor pool and a gun pit; buys riflemen most, rockets when it has seen tanks, a tank or two, a gun and a
+  sniper, keeping 150 in reserve; sends squads in pairs to the flags it doesn't hold and keeps one at each it does;
+  sends the squads near a building after any enemy seen within 30 m of it; and attacks when its army has been half as
+  strong again as what it has seen of yours for 30 s: your nearest flag first, then your HQ once it has seen it.
 - **How it is drawn:** the board is 96 m across, a 480² voxel grid. The tilt-shift is a two-pass blur whose radius grows
   with distance from a focus band; the further out the camera, the stronger the blur and the narrower the band, so
   the wide view reads as the smallest model. Bloom and a colour grade go on top. Units route on a
@@ -112,7 +136,9 @@ come later.
   `sites.js` the buildings' doors and windows; `breach.js` the engineers' charges; `smoke.js` the smoke clouds;
   `conditions.js` night, fog and flares; `terrain.js` the craters; `cover.js` where to crouch; `select.js`
   drag-select, formations and drawn-path simplifying; `spots.js` where each man stands at the end of a route;
-  `cutaway.js` which buildings the cutaway opens; `ui.js` the setup and battle interface; `map.js` the three battlefields; `post.js` the
+  `cutaway.js` which buildings the cutaway opens; `skirmish.js` supply, the flags and the skirmish's end; `bases.js`
+  the HQ and the buildings engineers put up, and production; `footprint.js` the placing footprint and the frames of
+  buildings going up; `flags.js` the supply flags; `commander.js` the red commander; `ui.js` the setup and battle interface; `map.js` the three battlefields; `post.js` the
   tilt-shift, bloom and grade; `camera.js` the camera; `models.js` the voxel models; `routedraw.js` the route marks.
 - `js/*.js`: the voxel engine, copied from [voxel-demolition](https://github.com/CosmonautJones/voxel-demolition): the
   world grid, the structural solver, physics, effects, rendering and audio. Voxel Front uses it unchanged but for two

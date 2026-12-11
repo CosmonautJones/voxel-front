@@ -101,6 +101,19 @@
   /* phases */
   body:not([data-phase=setup]) #army, body:not([data-phase=setup]) #go{display:none}
   body[data-phase=setup] #bar, body[data-phase=setup] #feed{display:none}
+  body[data-mode=skirmish] #deployBox, body[data-mode=skirmish] #budgetBox, body[data-mode=skirmish] #sideRow, body[data-mode=skirmish] #sbar{display:none}
+  .sktip, body[data-mode=skirmish] .tip:not(.sktip){display:none} body[data-mode=skirmish] .sktip{display:block}
+  #buildbar{bottom:18px;left:50%;transform:translateX(-50%);padding:8px 12px 10px} #buildbar h2{margin:0 0 6px} #buildbar h2 small{opacity:.55;font-weight:500;margin-left:6px}
+  #bkinds{display:flex;gap:8px} #bkinds button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;min-width:118px;padding:7px 11px;border-radius:10px;background:rgba(0,0,0,.22);border:1px solid transparent;color:var(--chalk);text-align:left}
+  #bkinds button:hover{background:rgba(244,241,232,.1)} #bkinds button.on{border-color:var(--blue);background:rgba(90,150,255,.18)} #bkinds button.poor{opacity:.45}
+  #bkinds b{font-size:15px} #bkinds small{font-size:12px;color:var(--mute)} #bkinds em{font-size:11.5px;font-style:normal;color:var(--mute);opacity:.85}
+  #prod{bottom:18px;left:50%;transform:translateX(-50%);padding:8px 12px 9px} #prod h2{margin:0 0 6px} #pkinds{display:flex;gap:8px}
+  #pkinds button{position:relative;display:grid;grid-template-columns:44px auto;grid-template-rows:auto auto;column-gap:8px;align-items:center;min-width:150px;padding:6px 10px 9px 6px;border-radius:10px;background:rgba(0,0,0,.22);color:var(--chalk);text-align:left}
+  #pkinds button:hover{background:rgba(244,241,232,.1)} #pkinds button.poor{opacity:.45} #pkinds img{grid-row:span 2;width:44px;height:44px;object-fit:contain}
+  #pkinds b{font-size:15px} #pkinds small{font-size:12px;color:var(--mute)} #pkinds .pb{position:absolute;left:8px;right:8px;bottom:4px;height:3px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden}
+  #pkinds .pb i{display:block;height:100%;width:0;background:var(--blue)} #pkinds .qn{position:absolute;top:5px;right:8px;font-weight:700;font-size:15px;color:var(--blue)}
+  #prod .ptip{margin-top:6px;font-size:11.5px;color:var(--mute)}
+  #sups{display:none;gap:18px;font-size:15px;font-weight:700} body[data-mode=skirmish] #sups{display:flex} #sup0{color:var(--blue)} #sup1{color:var(--red)} #sups small{font-weight:500;opacity:.7;margin-left:4px}
   @media (max-width:760px){
     #army{top:auto;bottom:96px;left:8px;right:8px;width:auto;max-height:42vh;padding:10px;gap:10px}
     #cards{grid-template-columns:repeat(4,1fr)} .card .bl,.card kbd{display:none} .card .nm{font-size:13px} .card.wide{grid-template-columns:34px 1fr} .card.wide img{width:34px}
@@ -110,26 +123,29 @@
 </style>
 </head>
 <body data-phase="setup">
-<div id="brand"><b>VOXEL FRONT</b><span>Battle simulator <i>v0.5.0</i></span></div>
+<div id="brand"><b>VOXEL FRONT</b><span>Tilt-shift RTS <i>v0.6.0</i></span></div>
 
 <aside id="army" class="panel">
-  <div><h2>Battlefield</h2><div id="maps" class="seg"></div><div id="conds" class="seg" title="Conditions (L)"></div></div>
+  <div><h2>Battlefield</h2><div id="modes" class="seg" title="Battle: set out two armies. Skirmish: earn, build and fight"></div><div id="maps" class="seg"></div><div id="conds" class="seg" title="Conditions (L)"></div></div>
   <div><h2>Armies <kbd>Tab</kbd></h2><div id="sides"></div></div>
-  <div><h2>Deploy</h2><div id="cards"></div></div>
-  <div><h2>Budget per side</h2><div id="budgets" class="seg"></div></div>
-  <div class="row"><button id="auto" class="act">Auto-fill side</button><button id="clear" class="act">Clear side</button></div>
-  <div class="tip">Pick a unit and click in a zone to set it down: the west zone is blue's, the east red's. Click a squad to plan its route: click the map for waypoints, a building to have riflemen or rockets hold it; right-click undoes. Drag a box round several to send them together, in a line or (G) a column. Right-click a squad to take it back. Right-drag turns the view, the wheel zooms, WASD pans.</div>
+  <div id="deployBox"><h2>Deploy</h2><div id="cards"></div></div>
+  <div id="budgetBox"><h2>Budget per side</h2><div id="budgets" class="seg"></div></div>
+  <div id="sideRow" class="row"><button id="auto" class="act">Auto-fill side</button><button id="clear" class="act">Clear side</button></div>
+  <div class="tip">Pick a unit and click in a zone to set it down: the west zone is blue's, the east red's. Click a squad to plan its route: click the map for waypoints, a building to have riflemen or rockets hold it; right-click undoes. Drag from a selected squad to draw its path, or drag a box round several to send them together. Right-click a squad to take it back. Right-drag turns the view, the wheel zooms, WASD pans.</div>
+  <div class="tip sktip">Plan your opening moves, then press Start. Your HQ earns supply, and so does every flag your infantry holds. Select engineers to build (B); click one of your buildings to buy units from it. During the fight, click or box your squads and send them, or drag from them to draw a path. Lose your HQ and you lose.</div>
 </aside>
 
 <div id="go"><button id="undo">Undo point</button><button id="fight">FIGHT</button><div id="fightHint"></div></div>
 
 <div id="bar" class="panel">
-  <span class="n" id="n0">0</span><div id="sbar"><i id="sb0"></i><i id="sb1"></i></div><span class="n" id="n1">0</span>
+  <span class="n" id="n0">0</span><div id="sbar"><i id="sb0"></i><i id="sb1"></i></div><div id="sups"><b id="sup0"></b><b id="sup1"></b></div><span class="n" id="n1">0</span>
   <span id="clock">0:00</span>
   <button id="plans" title="Show the planned routes (P)">Plans</button>
   <div id="speed"><button data-s="0">❚❚</button><button data-s=".5">½×</button><button data-s="1">1×</button><button data-s="2">2×</button><button data-s="4">4×</button></div>
 </div>
 <div id="feed"></div>
+<div id="prod" class="panel" hidden><h2 id="prodT"></h2><div id="pkinds"></div><div class="ptip">Click: buy · right-click: take one off · map: rally point</div></div>
+<div id="buildbar" class="panel" hidden><h2>Build <small>B</small></h2><div id="bkinds"></div></div>
 
 <div id="view" class="panel">
   <label>Miniature <input id="tilt" type="range" min="0" max="1.5" step=".05" value=".75"></label>
@@ -143,7 +159,8 @@
   <b>1–6</b> pick a unit · <b>Tab</b> side for Auto-fill / Clear · <b>Space</b> fight / pause<br>
   <b>click a squad</b> to route it, then the map; a building to hold it; engineers: a wall to blow · <b>click its own point</b> smoke there · <b>right click</b> undoes · <b>Esc</b> let go<br>
   <b>drag from a selected squad</b> to draw its path · <b>drag a box</b> round squads to send them together · <b>V</b> cutaway<br>
-  In battle <b>1–4</b> speed ½× to 4× · <b>P</b> plans · <b>C</b> director · <b>L</b> conditions (in setup) · <b>T</b> tilt-shift · <b>`</b> stats
+  In battle: <b>click or box your squads</b> and send them · <b>1–4</b> speed ½× to 4× · <b>P</b> plans · <b>C</b> director · <b>L</b> conditions (in setup) · <b>T</b> tilt-shift · <b>`</b> stats<br>
+  Skirmish: <b>B</b> build (engineers selected) · <b>click your building</b> to buy from it, then the map for its rally point · <b>right click a card</b> takes one off
 </div>
 
 <div id="msg"></div>
@@ -157,8 +174,8 @@
 
 <div id="boot"><div><b>VOXEL FRONT</b><span>Setting out the table</span></div></div>
 
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","./js/audio.js":"./js/audio.js?v=10","./js/buildings.js":"./js/buildings.js?v=10","./js/constants.js":"./js/constants.js?v=10","./js/fx.js":"./js/fx.js?v=10","./js/matter.js":"./js/matter.js?v=10","./js/physics.js":"./js/physics.js?v=10","./js/render.js":"./js/render.js?v=21","./js/state.js":"./js/state.js?v=10","./js/world.js":"./js/world.js?v=10","./js/rts/config.js":"./js/rts/config.js?v=6","./js/rts/models.js":"./js/rts/models.js?v=6","./js/rts/nav.js":"./js/rts/nav.js?v=6","./js/rts/map.js":"./js/rts/map.js?v=6","./js/rts/post.js":"./js/rts/post.js?v=6","./js/rts/camera.js":"./js/rts/camera.js?v=6","./js/rts/units.js":"./js/rts/units.js?v=6","./js/rts/ui.js":"./js/rts/ui.js?v=6","./js/rts/cover.js":"./js/rts/cover.js?v=6","./js/rts/sites.js":"./js/rts/sites.js?v=6","./js/rts/routes.js":"./js/rts/routes.js?v=6","./js/rts/routedraw.js":"./js/rts/routedraw.js?v=6","./js/rts/terrain.js":"./js/rts/terrain.js?v=6","./js/rts/select.js":"./js/rts/select.js?v=6","./js/rts/smoke.js":"./js/rts/smoke.js?v=6","./js/rts/conditions.js":"./js/rts/conditions.js?v=6","./js/rts/breach.js":"./js/rts/breach.js?v=6","./js/rts/spots.js":"./js/rts/spots.js?v=6","./js/rts/cutaway.js":"./js/rts/cutaway.js?v=6"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","./js/audio.js":"./js/audio.js?v=10","./js/buildings.js":"./js/buildings.js?v=10","./js/constants.js":"./js/constants.js?v=10","./js/fx.js":"./js/fx.js?v=10","./js/matter.js":"./js/matter.js?v=10","./js/physics.js":"./js/physics.js?v=10","./js/render.js":"./js/render.js?v=21","./js/state.js":"./js/state.js?v=10","./js/world.js":"./js/world.js?v=10","./js/rts/config.js":"./js/rts/config.js?v=7","./js/rts/models.js":"./js/rts/models.js?v=7","./js/rts/nav.js":"./js/rts/nav.js?v=7","./js/rts/map.js":"./js/rts/map.js?v=7","./js/rts/post.js":"./js/rts/post.js?v=7","./js/rts/camera.js":"./js/rts/camera.js?v=7","./js/rts/units.js":"./js/rts/units.js?v=7","./js/rts/ui.js":"./js/rts/ui.js?v=7","./js/rts/cover.js":"./js/rts/cover.js?v=7","./js/rts/sites.js":"./js/rts/sites.js?v=7","./js/rts/routes.js":"./js/rts/routes.js?v=7","./js/rts/routedraw.js":"./js/rts/routedraw.js?v=7","./js/rts/terrain.js":"./js/rts/terrain.js?v=7","./js/rts/select.js":"./js/rts/select.js?v=7","./js/rts/smoke.js":"./js/rts/smoke.js?v=7","./js/rts/conditions.js":"./js/rts/conditions.js?v=7","./js/rts/breach.js":"./js/rts/breach.js?v=7","./js/rts/spots.js":"./js/rts/spots.js?v=7","./js/rts/cutaway.js":"./js/rts/cutaway.js?v=7","./js/rts/skirmish.js":"./js/rts/skirmish.js?v=7","./js/rts/bases.js":"./js/rts/bases.js?v=7","./js/rts/flags.js":"./js/rts/flags.js?v=7","./js/rts/footprint.js":"./js/rts/footprint.js?v=7","./js/rts/commander.js":"./js/rts/commander.js?v=7"}}</script>
 <!-- Every module address carries a version tag. The engine's tags match index.html; the battle simulator's (js/rts/) move together when any of its files change. -->
-<script type="module" src="./js/rts/main.js?v=6"></script>
+<script type="module" src="./js/rts/main.js?v=7"></script>
 </body>
 </html>

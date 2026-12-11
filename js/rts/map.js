@@ -35,6 +35,7 @@ function grassTile(sz, seed) {
 }
 const outerTex = (() => { const t = new THREE.CanvasTexture(grassTile(256, 11)); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1000, 1000); t.colorSpace = SRGB; t.anisotropy = 8; return t; })();
 
+export const roadLines = [];   // the roads drawn on the board: [{ pts: [[x, z]] (metres), w }]
 export const paint = { c: null, g: null, tex: null, k: 0, dirty: false, t: 0 };
 {
   const c = document.createElement('canvas'); c.width = c.height = 2048; paint.c = c; paint.g = c.getContext('2d'); paint.k = 2048 / MAP_M;
@@ -79,6 +80,7 @@ const P = {
     g.strokeStyle = 'rgba(70,60,30,.35)'; g.lineWidth = .3 * k; g.strokeRect(x0 * k, z0 * k, (x1 - x0) * k, (z1 - z0) * k);
   },
   road(pts, w, paved) {
+    roadLines.push({ pts, w });   // kept, so bases stay off the roads
     const g = paint.g, k = paint.k; g.lineCap = g.lineJoin = 'round';
     const line = (lw, s) => { g.strokeStyle = s; g.lineWidth = lw * k; g.beginPath(); pts.forEach(([x, z], i) => i ? g.lineTo(x * k, z * k) : g.moveTo(x * k, z * k)); g.stroke(); };
     if (paved) { line(w + .8, '#8d8a80'); line(w, '#4a4b4c'); g.setLineDash([1.6 * k, 1.8 * k]); line(.18, 'rgba(235,225,190,.8)'); g.setLineDash([]); }
@@ -321,7 +323,7 @@ export const MAPS = [
 
 export function buildMap(i) {
   const M = MAPS[i];
-  paint.g.setTransform(1, 0, 0, 1, 0, 0); M.paint(); paint.tex.needsUpdate = true;
+  paint.g.setTransform(1, 0, 0, 1, 0, 0); roadLines.length = 0; M.paint(); paint.tex.needsUpdate = true;
   clearScorch(); clearTerrain(); clearSites(); M.build();
 }
 

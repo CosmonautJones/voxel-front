@@ -11,13 +11,14 @@ import { TS } from './post.js';
 import { COND } from './conditions.js';
 import { boxSelect, simplify } from './select.js';
 import { units, ghost, canPlace, removeGroupAt, armyCost, stats, alive, strength } from './units.js';
+import { SK, income, START } from './skirmish.js';
 
 const $ = id => document.getElementById(id);
 // team: the side Auto-fill and Clear act on; group: the selected squads (one, from a click, or several, from a dragged
 // box); sel: the selected squad when there is exactly one; aim: where the selected squads' men would stand for a click
 // where the pointer is ([{ team, spots }], see actions.preview)
 export const ui = {
-  team: 0, tool: 'rifle', budget: 1, hover: null, msgT: 0, group: [], aim: null, draft: null,
+  team: 0, tool: 'rifle', budget: 1, hover: null, msgT: 0, group: [], aim: null, draft: null, build: null, bsel: null,   // bsel: the player's building selected, to buy from   // build: the building being placed, by the selected engineers
   get sel() { return this.group.length === 1 ? this.group[0] : null; }, set sel(g) { this.group = g == null ? [] : [g]; },
 };
 export const sideAt = x => x < MAP_M / 2 ? 0 : 1;   // a unit dropped in the west is blue's, in the east red's
@@ -53,6 +54,8 @@ export function makeThumbs() {
 // ───────────────────────── panel
 export function initUI(actions) {
   A = actions;
+  $('modes').innerHTML = ['Battle', 'Skirmish'].map((m, i) => `<button data-mode="${i}">${m}</button>`).join('');
+  $('modes').onclick = e => { const b = e.target.closest('button'); if (b) A.setMode(+b.dataset.mode); };
   $('maps').innerHTML = MAPS.map((m, i) => `<button data-map="${i}" title="${m.blurb}">${m.name}</button>`).join('');
   $('budgets').innerHTML = BUDGETS.map((b, i) => `<button data-bud="${i}">${b.n}</button>`).join('');
   $('cards').innerHTML = ORDER.map((k, i) => `<button class="card${ORDER.length % 2 && i === ORDER.length - 1 ? ' wide' : ''}" data-tool="${k}"><img alt=""><span class="nm">${TYPES[k].name}</span><span class="ct">${TYPES[k].cost}</span><span class="bl">${TYPES[k].blurb}</span><kbd>${i + 1}</kbd></button>`).join('');
@@ -63,6 +66,20 @@ export function initUI(actions) {
   $('cards').onclick = e => { const b = e.target.closest('button'); if (b) pickTool(b.dataset.tool); };
   $('undo').onclick = () => { undo(); refresh(); };
   $('plans').onclick = () => A.togglePlans();
+  const K = A.buildingKinds(), what = { barracks: 'Rockets · snipers', motor: 'Tanks', pit: 'A howitzer' };
+  $('bkinds').innerHTML = ['barracks', 'motor', 'pit'].map(k => `<button data-k="${k}"><b>${K[k].name}</b><small>${K[k].cost} · ${K[k].time} s</small><em>${what[k]}</em></button>`).join('');
+  $('pkinds').onclick = e => {   // buy one
+    const c = e.target.closest('button'); if (!c || !ui.bsel) return;
+    if (c.dataset.cancel != null) {   // a building going up, given up: what is not yet built comes back
+      const n = A.buildingKinds()[ui.bsel.kind].name, back = A.cancelBuilding(ui.bsel);
+      if (back) { say(`${n} cancelled: ${back} supply back`, 2); ui.bsel = null; refresh(); }
+      return;
+    }
+    const r = A.queue(ui.bsel, c.dataset.t);
+    if (r !== 'ok') say(r === 'poor' ? 'Not enough supply' : r === 'full' ? (ui.bsel.kind === 'pit' ? 'A gun pit serves one howitzer at a time' : 'Five at most in the queue') : 'Not built yet', 1.6);
+  };
+  $('pkinds').addEventListener('contextmenu', e => { e.preventDefault(); if (ui.bsel && A.unqueue(ui.bsel)) say('Taken off the queue: supply back', 1.2); });
+  $('bkinds').onclick = e => { const b = e.target.closest('button'); if (b) pickBuild(b.dataset.k); };
   $('sides').onclick = e => { const b = e.target.closest('button'); if (b) { ui.team = +b.dataset.team; ui.sel = null; refresh(); } };
   $('auto').onclick = () => { A.autofill(ui.team); refresh(); };
   $('clear').onclick = () => { A.clearSide(ui.team); refresh(); };
@@ -80,15 +97,40 @@ export function initUI(actions) {
 
 export function budgetLeft(t) { return BUDGETS[ui.budget].v - armyCost(t); }
 
+// the selected engineer squad of the player's that would build (in a skirmish's battle), or null
+const engSel = () => A.phase() === 'battle' && A.mode() === 'skirmish' ? ui.group.find(g => { const p = A.placementOf(g); return p && p.type === 'engineer' && p.team === 0; }) ?? null : null;
+// the selected building's cards: what it makes, the cost, how many are queued and how far the first one is along
+let prodOf = null;
+let prodUp = false;
+function prodCards(b) {
+  const up = b.done < 1; if (prodOf === b && prodUp === up) return; prodOf = b; prodUp = up;
+  const K = A.buildingKinds()[b.kind];
+  $('prodT').textContent = up ? `${K.name}: going up` : K.name;
+  if (up) { $('pkinds').innerHTML = `<button data-cancel><b>Cancel</b><small class="back"></small></button>`; return; }
+  $('pkinds').innerHTML = K.makes.map(t => `<button data-t="${t}"><img src="${thumbs['0' + t] || ''}" alt=""><b>${TYPES[t].short}</b><small>${TYPES[t].cost} · ${A.buildTime(t)} s</small><i class="pb"><i></i></i><span class="qn"></span></button>`).join('');
+}
+function pickBuild(k) {
+  if (engSel() == null) { say('Select an engineer squad to build'); return; }
+  ui.build = ui.build === k ? null : k; ui.aim = null;
+  if (ui.build) say(`${A.buildingKinds()[k].name}: click a spot in your zone, or by a flag you hold. Right-click to cancel`, 2.4);
+  refresh();
+}
 export function refresh() {
   const ph = A.phase();
-  document.body.dataset.phase = ph;
+  if (engSel() == null) ui.build = null;
+  if (ui.bsel && (ui.bsel.dead || ph !== 'battle')) ui.bsel = null;
+  $('prod').hidden = !ui.bsel; if (ui.bsel) prodCards(ui.bsel);
+  $('buildbar').hidden = engSel() == null;
+  document.querySelectorAll('#bkinds button').forEach(b => b.classList.toggle('on', b.dataset.k === ui.build));
+  document.body.dataset.phase = ph; const sk = A.mode() === 'skirmish'; document.body.dataset.mode = A.mode();
+  document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', +b.dataset.mode === (sk ? 1 : 0)));
   document.querySelectorAll('#maps button').forEach(b => b.classList.toggle('on', +b.dataset.map === A.map()));
   document.querySelectorAll('#conds button').forEach(b => b.classList.toggle('on', +b.dataset.cond === A.cond()));
   document.querySelectorAll('#budgets button').forEach(b => b.classList.toggle('on', +b.dataset.bud === ui.budget));
   cards();
   $('sides').innerHTML = TEAMS.map((T, t) => {
     const B = BUDGETS[ui.budget].v, c = armyCost(t), n = units.filter(u => u.team === t).length;
+    if (sk) return `<button data-team="${t}" class="side ${t ? 'red' : 'blue'} ${ui.team === t ? 'on' : ''}"><b>${T.name}</b><span>${n} unit${n === 1 ? '' : 's'}</span><i><s style="width:0"></s></i><em>HQ · ${START} supply to start</em></button>`;
     return `<button data-team="${t}" class="side ${t ? 'red' : 'blue'} ${ui.team === t ? 'on' : ''}"><b>${T.name}</b><span>${n} unit${n === 1 ? '' : 's'}</span><i><s style="width:${B > 1e8 ? 0 : Math.min(100, c / B * 100)}%"></s></i><em>${c.toLocaleString()}${B > 1e8 ? '' : ' / ' + B.toLocaleString()}</em></button>`;
   }).join('');
   document.body.classList.toggle('red', ui.team === 1);
@@ -96,8 +138,8 @@ export function refresh() {
   document.body.toggleAttribute('data-sel', ui.group.length > 0);
   $('plans').classList.toggle('on', A.plansOn());
   $('dir').classList.toggle('on', cam.director);
-  $('fight').disabled = !(alive(0) && alive(1));
-  $('fightHint').textContent = alive(0) && alive(1) ? 'Both armies are ready' : !alive(0) && !alive(1) ? 'Place both armies, or press Auto-fill for each side' : `${TEAMS[alive(0) ? 1 : 0].name} has no army yet`;
+  $('fight').disabled = !(alive(0) && alive(1)); $('fight').textContent = sk ? 'START' : 'FIGHT';
+  $('fightHint').textContent = sk ? 'Each side starts with an HQ, two rifle squads and engineers' : alive(0) && alive(1) ? 'Both armies are ready' : !alive(0) && !alive(1) ? 'Place both armies, or press Auto-fill for each side' : `${TEAMS[alive(0) ? 1 : 0].name} has no army yet`;
 }
 
 function cards() {   // the unit cards, in the colours of the side the next drop would go to
@@ -120,7 +162,7 @@ export function bindBoard(el) {
   const onSelected = p => units.some(u => u.alive && ui.group.includes(u.grp) && Math.hypot(u.x - p.x, u.z - p.z) < 1.5)
     || ui.group.some(g => { const q = A.placementOf(g)?.route?.at(-1); return q && Math.hypot(q[0] - p.x, q[1] - p.z) < 1.5; });
   el.addEventListener('pointermove', e => {
-    if (A.phase() !== 'setup' || e.pointerType === 'touch') { box.hidden = true; return; }
+    if (A.phase() === 'over' || e.pointerType === 'touch') { box.hidden = true; return; }
     if (!(e.buttons & 1)) { box.hidden = true; if (down && down[2] === 0) down = null; }   // let go somewhere else (over a panel)
     else if (path) {   // drawing a path: the line follows the pointer over the ground
       const g = groundPick(e.clientX, e.clientY), l = path.at(-1);
@@ -131,43 +173,58 @@ export function bindBoard(el) {
     }
     const was = shown(), p = groundPick(e.clientX, e.clientY); ui.hover = p ? [p.x, p.z] : null;
     const q = ui.group.length && !(e.buttons & 1) && (pickWorld(e.clientX, e.clientY) || p);   // the same pick as a click
-    ui.aim = path ? (path.length > 1 ? A.preview(ui.group, 0, 0, simplify(path)) : null) : q ? A.preview(ui.group, q.x, q.z) : null;   // drawing: at the line's end
+    ui.aim = ui.build ? null : path ? (path.length > 1 ? A.preview(ui.group, 0, 0, simplify(path)) : null) : q ? A.preview(ui.group, q.x, q.z) : null;   // drawing: at the line's end
     if (shown() !== was) cards();
   });
   el.addEventListener('pointerleave', () => { const was = shown(); ui.hover = null; ui.aim = null; if (shown() !== was) cards(); });
   el.addEventListener('pointerdown', e => {
     down = [e.clientX, e.clientY, e.button, performance.now(), e.shiftKey]; path = null; ui.draft = null;
-    if (A.phase() !== 'setup' || e.button !== 0 || e.shiftKey || e.pointerType === 'touch' || !ui.group.length) return;
+    if (A.phase() === 'over' || e.button !== 0 || e.shiftKey || e.pointerType === 'touch' || !ui.group.length || ui.build) return;
     const p = groundPick(e.clientX, e.clientY);
     if (p && onSelected(p)) { path = [[p.x, p.z]]; ui.draft = { team: A.placementOf(ui.group[0])?.team ?? ui.team, pts: path }; ui.aim = null; }
   });
   el.addEventListener('pointerup', e => {
-    if (!down || A.phase() !== 'setup') { down = null; box.hidden = true; return; }
+    const war = A.phase() === 'battle';   // in battle: select squads (in a skirmish, your own) and give them orders
+    if (!down || A.phase() === 'over') { down = null; box.hidden = true; return; }
     const drag = boxOn(e), [x0, y0, btn, t0, sh] = down, line = path; down = null; path = null; ui.draft = null; box.hidden = true;
     if (line && Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) > 7) {   // a drawn path: into waypoints (a short one is a click)
       let L = 0; for (let i = 1; i < line.length; i++) L += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
       if (L < 3) { routeClick(e.clientX, e.clientY); return; }
       const w = pickWorld(e.clientX, e.clientY); if (w) line[line.length - 1] = [w.x, w.z];   // let go over a roof: that building, as a click
-      sayRoute(A.addPath(ui.group, simplify(line)), true); refresh(); return;
+      sayRoute(war ? A.order(ui.group, 0, 0, simplify(line)) : A.addPath(ui.group, simplify(line)), true); refresh(); return;
     }
     if (drag) {   // the squads in the box, of the side with more there
-      ui.group = boxSelect(x0, y0, e.clientX, e.clientY);
+      ui.group = boxSelect(x0, y0, e.clientX, e.clientY, A.commandable); if (ui.group.length) ui.bsel = null;
       if (ui.group.length) { ui.team = A.placementOf(ui.group[0])?.team ?? ui.team; say(ui.group.length > 1 ? `${ui.group.length} squads: click the map to send them, or drag from one of them to draw a path` : 'Squad selected: click to add a point, or drag from it to draw a path', 2.2); }
       refresh(); return;
     }
     if (Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) > 7 || sh) return;
     const p = groundPick(e.clientX, e.clientY), long = performance.now() - t0 > 600;
-    const remove = () => { if (!p) return; const k = removeGroupAt(p.x, p.z, 0) ?? removeGroupAt(p.x, p.z, 1); if (k) { A.removed(); refresh(); } };
-    if (long) { if (e.pointerType === 'touch') remove(); return; }   // on a touch screen, a long press takes a squad back
+    const remove = () => { if (!p) return; if (A.mode() === 'skirmish') { say('In a skirmish your squads stay: more are bought from your buildings once it starts', 2); return; } const k = removeGroupAt(p.x, p.z, 0) ?? removeGroupAt(p.x, p.z, 1); if (k) { A.removed(); refresh(); } };
+    if (long) { if (e.pointerType === 'touch' && !war) remove(); return; }   // on a touch screen, a long press takes a squad back
+    if (war && ui.build) {   // placing a building: a click puts it there, a right-click puts it away
+      if (btn === 2) { ui.build = null; refresh(); return; }   // (a building selected: right-click lets go of it, below)
+      if (btn !== 0 || !p) return;
+      const k = ui.build, r = A.build(engSel(), k, p.x, p.z), n = A.buildingKinds()[k].name;
+      say(r === 'ok' ? `${n} begun: it goes up while engineers work beside it` : BUILD_NO[r] || "Can't build there", r === 'ok' ? 2.2 : 1.8);
+      if (r === 'ok') ui.build = null; refresh(); return;
+    }
     if (btn === 2) {   // undo the selected squad's last point (with none left, let go of it); with none selected, take back the squad
-      if (ui.group.length) { undo(); refresh(); } else remove();
+      if (war) { ui.group = []; ui.bsel = null; } else if (ui.group.length) undo(); else remove();   // in battle: let go
+      refresh();
       return;
     }
     if (btn !== 0) return;
     const g = p && A.groupAt(p.x, p.z);   // a squad, of either side, under the pointer: select it to route it, or let go of it
-    if (g != null) { ui.sel = ui.sel === g ? null : g; if (ui.sel != null) ui.team = A.placementOf(g)?.team ?? ui.team; refresh(); return; }
+    if (g != null && A.commandable(g)) ui.bsel = null;
+    const w = war && A.mode() === 'skirmish' && g == null && (pickWorld(e.clientX, e.clientY) || p), bb = w && A.buildingAt(w.x, w.z);
+    if (bb && bb.team === 0 && !ui.build) {   // one of your buildings: buy from it (going up: cancel it)
+      ui.bsel = bb; ui.group = []; say(bb.done < 1 ? `${A.buildingKinds()[bb.kind].name} going up: cancel it for the unbuilt share back · click the map to set where its units will gather` : `${A.buildingKinds()[bb.kind].name}: click a card to buy · click the map to set where they gather`, 2.4); refresh(); return;
+    }
+    if (war && ui.bsel && p && !ui.group.length) { A.setRally(ui.bsel, p.x, p.z); say('Rally point set', 1.2); return; }
+    if (g != null && A.commandable(g)) { ui.sel = ui.sel === g ? null : g; if (ui.sel != null) ui.team = A.placementOf(g)?.team ?? ui.team; refresh(); return; }
     if (ui.group.length) { routeClick(e.clientX, e.clientY); return; }
-    if (p) tryPlace(p.x, p.z);
+    if (p && !war) tryPlace(p.x, p.z);
   });
 }
 // with squads selected, a click on the map adds a waypoint (for a group, one each, fanned out across the march); a building
@@ -175,6 +232,7 @@ export function bindBoard(el) {
 function routeClick(cx, cy) {
   ui.aim = null;   // shown again from the new end of the route when the pointer next moves
   const p = pickWorld(cx, cy) || groundPick(cx, cy); if (!p) return;
+  if (A.phase() === 'battle') { sayRoute(A.order(ui.group, p.x, p.z)); refresh(); return; }   // an order: off they go
   if (ui.group.length === 1) {   // on one of its own numbered rings: mark smoke there (or take the mark off)
     const g0 = groundPick(cx, cy), route = A.placementOf(ui.sel)?.route || [];
     const i = g0 ? route.findIndex(q => Math.hypot(q[0] - g0.x, q[1] - g0.z) < 1.2) : -1;
@@ -187,6 +245,7 @@ function routeClick(cx, cy) {
   sayRoute(ui.group.length > 1 ? A.addGroupPoint(ui.group, p.x, p.z) : A.addPoint(ui.sel, p.x, p.z));
   refresh();
 }
+const BUILD_NO = { busy: 'They are setting a charge: build once it has blown', supply: 'Not enough supply', zone: 'Build in your zone, or within 10 m of a flag you hold', road: 'Not on a road', building: 'Too close to another building: keep 2 m clear', blocked: 'Not there: it needs open, level ground', refused: 'Only your engineers can build' };
 // what a click or a drawn path did, said to the player; a squad sent into a building is let go of
 function sayRoute(r, drawn) {
   if (r === 'occupy') { say(ui.group.length > 1 ? 'One squad takes that building; the rest wait outside' : 'They will take that building and hold it', 1.8); ui.group = []; }
@@ -194,6 +253,7 @@ function sayRoute(r, drawn) {
   else if (r === 'breach') say(ui.group.length > 1 ? 'Engineers will blow a doorway there; the rest wait outside' : 'They will blow a doorway there', 1.8);
   else if (r === 'taken') say('One breach per engineer squad', 1.6);
   else if (r === 'refused') say("Can't send them there", 1.6);
+  else if (r === 'busy') say('They are setting a charge: they go once it has blown', 1.8);
   else if (drawn) say(ui.group.length > 1 ? 'Path drawn: they follow it in file and fan out at the end' : 'Path drawn', 1.4);
 }
 // what is under the pointer: the first block the view ray meets (a roof, a wall), else the ground
@@ -206,6 +266,7 @@ function pickWorld(cx, cy) {
 function pickTool(k) { ui.tool = k; ui.sel = null; refresh(); }
 
 function tryPlace(x, z) {   // the zone the unit is dropped in decides its side
+  if (A.mode() === 'skirmish') { say('In a skirmish, units are bought from your buildings once it starts'); return; }
   const T = TYPES[ui.tool], t = sideAt(x), [a, b] = ZONES[t];
   if (x < a || x > b || z < ZZ[0] || z > ZZ[1]) { say(`Drop units in the blue zone (west) or the red zone (east)`); return; }
   if (T.cost > budgetLeft(t)) { say(`Not enough left in ${TEAMS[t].name}'s budget`); return; }
@@ -213,7 +274,7 @@ function tryPlace(x, z) {   // the zone the unit is dropped in decides its side
   A.place(ui.tool, t, x, z); ui.team = t; refresh();
 }
 export function stepGhost() {
-  if (A.phase() !== 'setup' || !ui.hover || !ui.tool || ui.group.length) { ghost(null); return; }
+  if (A.phase() !== 'setup' || A.mode() === 'skirmish' || !ui.hover || !ui.tool || ui.group.length) { ghost(null); return; }
   const [x, z] = ui.hover, t = sideAt(x); ghost(ui.tool, t, x, z, canPlace(ui.tool, t, x, z) && TYPES[ui.tool].cost <= budgetLeft(t));
 }
 
@@ -224,7 +285,10 @@ export function bindKeys() {
     const ph = A.phase();
     if (ph === 'setup' && e.code >= 'Digit1' && e.code <= 'Digit' + ORDER.length) pickTool(ORDER[+e.code.slice(5) - 1]);
     else if (ph === 'setup' && e.code === 'Tab') { e.preventDefault(); ui.team ^= 1; ui.sel = null; refresh(); }
+    else if (e.code === 'Escape' && ui.build) { ui.build = null; refresh(); }
+    else if (e.code === 'Escape' && ui.bsel) { ui.bsel = null; refresh(); }
     else if (e.code === 'Escape' && ui.group.length) { ui.group = []; refresh(); }
+    else if (e.code === 'KeyB' && ph === 'battle' && A.mode() === 'skirmish') { const o = ['barracks', 'motor', 'pit'], k = ui.build == null ? o[0] : o[o.indexOf(ui.build) + 1]; if (k) pickBuild(k); else { ui.build = null; refresh(); } }   // through the three, then off
     else if (ph !== 'setup' && e.code === 'KeyP') A.togglePlans();
     else if (e.code === 'Space') { e.preventDefault(); if (ph === 'setup') A.fight(); else if (ph === 'battle') A.setSpeed(A.speed() ? 0 : 1); }
     else if (e.code === 'KeyC') { cam.director = !cam.director; refresh(); }
@@ -241,7 +305,19 @@ export function bindKeys() {
 
 // ───────────────────────── the battle bar, the feed, the result
 let lastFeed = 0;
-export function drawBattle(time, speed) {
+export function drawBattle(time, speed, sk) {
+  if (sk && ui.bsel) {   // the queue on the cards
+    const b = ui.bsel;
+    if ((b.done < 1) !== prodUp) refresh();   // finished while selected: its cards
+    const bk = document.querySelector('#pkinds [data-cancel] .back'); if (bk) bk.textContent = `+${Math.round(A.buildingKinds()[b.kind].cost * (1 - b.done))} back`;
+    document.querySelectorAll('#pkinds button[data-t]').forEach(c => {
+      const t = c.dataset.t, n = b.q.filter(q => q === t).length, head = b.q[0] === t;
+      c.querySelector('.qn').textContent = n ? n : ''; c.querySelector('.pb i').style.width = head ? (b.qt / A.buildTime(t) * 100) + '%' : '0';
+      c.classList.toggle('poor', SK.supply[0] < TYPES[t].cost);
+    });
+  }
+  if (sk && !$('buildbar').hidden) { const K = A.buildingKinds(); document.querySelectorAll('#bkinds button').forEach(b => b.classList.toggle('poor', SK.supply[0] < K[b.dataset.k].cost)); }
+  if (sk) for (let t = 0; t < 2; t++) $('sup' + t).innerHTML = `${Math.floor(SK.supply[t]).toLocaleString()}<small>+${income(t)}/s</small>`;
   const s0 = strength(0), s1 = strength(1), tot = s0 + s1 || 1;
   $('sb0').style.width = (s0 / tot * 100) + '%'; $('sb1').style.width = (s1 / tot * 100) + '%';
   $('n0').textContent = alive(0); $('n1').textContent = alive(1);
@@ -262,7 +338,9 @@ export function showEnd(win, time, blocks) {
     <div><span>Blue losses</span><b>${stats.lost[0]} <small>(${Math.round(stats.value[0]).toLocaleString()})</small></b></div>
     <div><span>Red losses</span><b>${stats.lost[1]} <small>(${Math.round(stats.value[1]).toLocaleString()})</small></b></div>
     <div><span>Blocks destroyed</span><b>${Math.max(0, blocks).toLocaleString()}</b></div>
-    <div><span>Rounds fired</span><b>${stats.shots.toLocaleString()}</b></div>`;
+    <div><span>Rounds fired</span><b>${stats.shots.toLocaleString()}</b></div>` + (A.mode() === 'skirmish' ? `
+    <div><span>Units built <small>blue · red</small></span><b>${SK.built[0]} · ${SK.built[1]}</b></div>
+    <div><span>Supply earned <small>blue · red</small></span><b>${Math.round(SK.earned[0]).toLocaleString()} · ${Math.round(SK.earned[1]).toLocaleString()}</b></div>` : '');
   $('end').hidden = false;
 }
 export function hideEnd() { $('end').hidden = true; $('feed').innerHTML = ''; lastFeed = 0; }

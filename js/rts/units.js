@@ -65,6 +65,14 @@ export function formation(type, team, x, z) {
   else out.push([x, z]);
   return out.slice(0, T.squad);
 }
+// a squad's formation at (x, z) on open ground, clear of other men (anywhere: new units out of a building's door)
+export function canStand(type, team, x, z) {
+  for (const [px, pz] of formation(type, team, x, z)) {
+    if (!canWalk(px, pz)) return false;
+    for (const u of units) if (u.alive && Math.hypot(u.x - px, u.z - pz) < (u.T.r + TYPES[type].r) * .9 + .3) return false;
+  }
+  return true;
+}
 export function canPlace(type, team, x, z) {
   const [a, b] = ZONES[team], m = TYPES[type].kind === 'inf' ? .5 : 2;
   for (const [px, pz] of formation(type, team, x, z)) {
@@ -140,6 +148,22 @@ export function seesFrom(x, z, e) {
   const t = raycast(x + dx / d * .45, oy + dy / d * .45, z + dz / d * .45, dx / d, dy / d, dz / d, d - .45, 1600, GLASS);
   return t < 0 || t > d - .45 - (e.T.r + .2);
 }
+// siege: the enemy's base buildings, as marks to fire on when no enemy man is in reach (main sets posts: team -> the
+// marks of the other side's buildings). Tanks and rocket teams fire on one they can see; a howitzer on one its side has
+export const siege = { posts: null };
+function siegePost(u) {
+  if (!siege.posts || !(u.type === 'tank' || u.type === 'rocket' || u.kind === 'gun')) return null;
+  let best = null, bd = 1e9;
+  for (const p of siege.posts(u.team)) {
+    if (!p.alive) continue;
+    const d = Math.hypot(p.x - u.x, p.z - u.z); if (d > u.T.range || d >= bd) continue;
+    if (u.kind === 'gun') { if (d < u.T.min || !p.seen[u.team]) continue; }
+    else { if (d > sightOf(u, p)) continue; p.seen[u.team] = true; }
+    if (p.y == null) p.y = groundAt(p.x, p.z);
+    best = p; bd = d;
+  }
+  return best;
+}
 function acquire(u) {
   const T = u.T; let best = null, bd = 1e9, blind = null, bbd = 1e9, flash = null, fd = 1e9;
   u.blindF = false;
@@ -162,7 +186,7 @@ function acquire(u) {
     if (u.type === 'sniper') { if (e.kind !== 'tank') cand.push([d + (PRIO[e.type] ?? 0), e, d]); continue; }   // a sniper picks his mark, and leaves tanks alone
     cand.push([d - (u.type === 'rocket' && e.kind !== 'inf' ? 10 : 0), e, d]);
   }
-  if (u.kind === 'gun') { u.tgt = best; u.los = !!best; return; }
+  if (u.kind === 'gun') { u.tgt = best || siegePost(u); u.los = !!best; return; }
   cand.sort((a, b) => a[0] - b[0]);
   for (let i = 0; i < cand.length && i < 4; i++) {
     const e = cand[i][1];
@@ -172,7 +196,7 @@ function acquire(u) {
   if (best) { u.tgt = best; u.los = true; stats.seenT = clock; }
   else if (blind && u.kind !== 'inf' || blind && u.type === 'rocket' && bbd < T.range * .8) { u.tgt = blind; u.los = false; }   // a tank, or a rocket man, will fire into the wall a seen enemy is behind
   else if (flash) { u.tgt = flash; u.los = false; u.blindF = true; }   // at the flash, never a sighting
-  else { u.tgt = null; u.los = false; }
+  else { u.tgt = siegePost(u); u.los = false; }   // no one to shoot: an enemy building, if one is in reach
 }
 
 // ───────────────────────── projectiles
