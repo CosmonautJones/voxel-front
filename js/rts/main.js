@@ -23,8 +23,10 @@ import { cam, stepCam, bindCam, frameMap, zoomK, shake, hotspot } from './camera
 import { TS, initTilt, resizeTilt, renderFrame } from './post.js';
 import { units, combat, npcKill, placeSquad, canPlace, groupAt, removeGroupAt, clearUnits, resetStats, stepBattle, afterPhysics, stepDead, draw, setRings, alive, strength, armyCost, stats } from './units.js';
 import { ui, makeThumbs, initUI, refresh, bindBoard, bindKeys, stepGhost, drawBattle, showEnd, hideEnd, say, stepMsg, budgetLeft } from './ui.js';
+import { lastSpots } from './spots.js';
+import { stepCut } from './cutaway.js';
 
-const G = { gidN: 0, battles: 0, phase: 'setup', map: 0, speed: 1, time: 0, endT: 0, blocks0: 0, slowT: 0, placements: [], battleMs: 0, battleN: 0, plansOn: false };   // battleMs/N: time spent in the battle step, read by the tests
+const G = { gidN: 0, battles: 0, phase: 'setup', map: 0, speed: 1, time: 0, endT: 0, blocks0: 0, slowT: 0, placements: [], battleMs: 0, battleN: 0, plansOn: false, cut: false };   // cut: the cutaway (V) is on   // battleMs/N: time spent in the battle step, read by the tests
 
 // ───────────────────────── hooks the engine calls upward
 Object.assign(hooks, {
@@ -113,13 +115,15 @@ const actions = {
     const q = snap(b.x + b.nx * 1.2, b.z + b.nz * 1.2, true); if (!q) return 'refused';
     (p.route ||= []).push(q); p.breach = { ...b, i: p.route.length - 1 }; return 'breach';
   },
-  // a group sent to (x, z): one point each, 4 m apart across the march ('line') or all the same ('column'). On a
+  // a group sent to (x, z): one point each, 4 m apart across the march (a drawn path's shared points use 'column':
+  // all the same point, the nearest first). On a
   // building, the nearest infantry squad goes in and the rest stop outside it, on the side they come from. The
   // squads share a group id (gid): they keep pace on the way (routes.js).
   addGroupPoint(gs, x, z, form = 'line') {
     let ps = gs.map(actions.placementOf).filter(p => p && (p.occ ?? -1) < 0);
     if (ps.length < 2) return ps.length ? actions.addPoint(ps[0].grp, x, z) : 'refused';
-    if (!ps.every(p => p.gid != null && p.gid === ps[0].gid && (p.g0 || 0) <= (p.route || []).length)) { const gid = ++G.gidN; for (const p of ps) { p.gid = gid; p.g0 = (p.route || []).length; } }
+    let ranked = ps.some(p => p.rank);   // the order of march is set once, when the group forms (or while it has none)
+    if (!ps.every(p => p.gid != null && p.gid === ps[0].gid && (p.g0 || 0) <= (p.route || []).length)) { const gid = ++G.gidN; ranked = false; for (const p of ps) { p.gid = gid; p.g0 = (p.route || []).length; } }
     const from = p => p.route?.length ? p.route.at(-1) : [p.x, p.z];
     let occ = false, ok = false;
     const s = sites[siteAt(x, z)];
@@ -142,9 +146,36 @@ const actions = {
     }
     for (const f of formation(ps.map(from), x, z, form)) {
       const p = ps[f.i], q = snap(f.x, f.z, true); if (!q) continue;
-      (p.route ||= []).push(q); p.rank = f.rank; ok = true;
+      (p.route ||= []).push(q); if (!ranked) p.rank = f.rank; ok = true;
     }
     return blow ? (occ ? 'assault' : 'breach') : occ ? 'occupy' : ok ? 'ok' : 'refused';
+  },
+  // a drawn path (already simplified): one squad takes each point as a click; a group shares the points before the last
+  // in file (the nearest first) and fans out at the last. Points inside buildings are passed over except the last.
+  addPath(gs, pts) {
+    pts = pts.filter((q, i) => i === pts.length - 1 || siteAt(q[0], q[1]) < 0); if (!pts.length) return 'refused';
+    const ps = gs.map(actions.placementOf).filter(p => p && (p.occ ?? -1) < 0);
+    let r = 'refused';
+    const last = pts.at(-1);
+    if (ps.length === 1) {   // the points on the way are plain moves: only the end can be a building or a wall to blow
+      const p = ps[0]; for (const [x, z] of pts.slice(0, -1)) { const q = snap(x, z); if (q) { (p.route ||= []).push(q); r = 'ok'; } }
+      const k = actions.addPoint(p.grp, last[0], last[1]); return k !== 'refused' ? k : r;
+    }
+    for (const [x, z] of pts.slice(0, -1)) if (actions.addGroupPoint(gs, x, z, 'column') !== 'refused') r = 'ok';   // the first sets the order of march
+    const k = actions.addGroupPoint(gs, last[0], last[1]);
+    return k !== 'refused' ? k : r;
+  },
+  // where each selected squad's men would stand for a click at (x, z): the click is made and taken back, so the dots
+  // are what the click would really do. [{ team, spots }]
+  // With pts (a drawn line, simplified), the dots are where the path would leave them.
+  preview(gs, x, z, pts) {
+    const ps = gs.map(actions.placementOf).filter(Boolean), K = ['route', 'occ', 'breach', 'gid', 'g0', 'rank'], n = G.gidN;
+    const kept = ps.map(p => { const o = {}; for (const k of K) if (k in p) o[k] = structuredClone(p[k]); return o; });
+    if (pts) { if (pts.length) actions.addPath(gs, pts); }
+    else if (ps.length > 1) actions.addGroupPoint(gs, x, z); else if (ps.length) actions.addPoint(ps[0].grp, x, z);
+    const out = ps.map(p => ({ team: p.team, spots: lastSpots(p) })).filter(o => o.spots);
+    ps.forEach((p, i) => { for (const k of K) delete p[k]; Object.assign(p, kept[i]); }); G.gidN = n;
+    return out;
   },
   // a smoke grenade marked on waypoint i (infantry only; two a squad): 'on', 'off', 'none left' or 'refused'
   toggleSmoke(g, i) {
@@ -155,6 +186,7 @@ const actions = {
     m.push(i); m.sort((a, b) => a - b); return 'on';
   },
   undoPoint(g) { const p = actions.placementOf(g); if (!p || !p.route || !p.route.length) return false; p.route.pop(); if (p.smoke) p.smoke = p.smoke.filter(i => i < p.route.length); if (p.breach && p.breach.i >= p.route.length) delete p.breach; p.occ = -1; if (p.route.length <= (p.g0 || 0)) untie(p); return true; },
+  toggleCut() { G.cut = !G.cut; say(G.cut ? 'Cutaway on' : 'Cutaway off', 1.2); },
   togglePlans() { G.plansOn = !G.plansOn; say(G.plansOn ? 'Plans shown' : 'Plans hidden', 1); refresh(); },
   plansOn: () => G.plansOn,
   clearSide(t) { clearUnits(t); syncPlacements(); },
@@ -281,7 +313,8 @@ function frame(now) {
   tick(rdt);
   stepCam(rdt * (G.slowT > 0 ? .6 : 1), rdt);
   stepGhost(); draw(); stepMsg(rdt);
-  drawRoutes(G.placements, ui.group, G.phase === 'setup' ? 1 : G.plansOn ? .6 : G.phase === 'battle' ? Math.max(0, 1 - G.time / 2) : 0);   // routes fade out as the battle starts
+  stepCut(G.cut);
+  drawRoutes(G.placements, ui.group, G.phase === 'setup' ? 1 : G.plansOn ? .6 : G.phase === 'battle' ? Math.max(0, 1 - G.time / 2) : 0, G.phase === 'setup' && ui.group.length ? ui.aim : null, G.phase === 'setup' ? ui.draft : null, G.phase !== 'setup');   // routes fade out as the battle starts
   uploadLayers();
   const moving = G.phase === 'battle' || chunks.length > 0 || getPc() > 0;
   if (S.shadowDirty || (moving && frameN % (fps < 40 ? 3 : 1) === 0)) { renderer.shadowMap.needsUpdate = true; S.shadowDirty = false; }

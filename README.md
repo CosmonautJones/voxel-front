@@ -2,7 +2,7 @@
 
 A tilt-shift battle simulator on a destructible voxel engine.
 
-**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.4.0: the battle simulator, rounds 1–4.
+**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.5.0: the battle simulator, rounds 1–5.
 
 ![Voxel Front on the Farmland map](shots/voxel-front.jpg)
 
@@ -11,7 +11,8 @@ A tilt-shift battle simulator on a destructible voxel engine.
 | ![Both armies' plans on the Village: flanks, and squads sent into the houses nearest the middle](shots/vf-plans.jpg) | ![Blue riflemen holding a house, firing from its windows](shots/vf-house.jpg) |
 | ![Shell holes in the grass and the road after a barrage, with the fight going on round them](shots/vf-craters.jpg) | ![Three rifle squads and a tank boxed together and sent on two legs in a line](shots/vf-line.jpg) |
 | ![A night battle on the Village under the light of a flare](shots/vf-night.jpg) | ![A rifle squad running a street under its own smoke screen](shots/vf-smoke.jpg) |
-| ![Engineers pulling back from the doorway their charge has just blown in a wall](shots/vf-breach.jpg) | |
+| ![Engineers pulling back from the doorway their charge has just blown in a wall](shots/vf-breach.jpg) | ![A house cut open with the cutaway, the blue riflemen inside it in plain view](shots/vf-cutaway.jpg) |
+| ![A path drawn down a lane for three squads, with dots where each man will stand at its end](shots/vf-path.jpg) | |
 
 A miniature war on a table top, seen through a tilt-shift lens. Two armies, blue
 in the west and red in the east, are set out in their deployment zones; press Fight and they find their way to
@@ -26,8 +27,9 @@ come later.
 | 1–6 | Pick a unit: riflemen, rocket team, tank, howitzer, sniper team, engineers (during the battle: 1–4 set the speed ½×, 1×, 2×, 4×) |
 | Click the board | Set the unit down. The zone decides the side: the west zone is blue's, the east red's |
 | Click a squad | Select it to plan its route: click the map for waypoints, a building to hold it (for engineers, a wall to blow). Click one of its own waypoints to mark smoke there. Right click undoes a point; Esc lets go |
-| Drag a box | Select every squad of one side inside it, then click the map to send them together |
-| G | Send a group in a line (4 m apart across the march) or a column (all to the same point) |
+| Drag from a selected squad | Draw its path: the line becomes waypoints when you let go (for a group, a shared path that fans out at the end) |
+| Drag a box | Select every squad of one side inside it, then click the map to send them together, fanned out across the march |
+| V | Cutaway: cut open the buildings men are in, to see them inside |
 | Right click a squad | Take it back (a long press on a touch screen) |
 | Tab | The side Auto-fill and Clear act on |
 | Space | Fight; during the battle, pause |
@@ -81,9 +83,15 @@ come later.
   riflemen use craters as cover. Churned ground slows everyone down, vehicles most. Blocks that fall into a hole fill
   it, and nothing digs under a building.
 - **Formations:** drag a box round squads to select them together (of the side with more squads in the box), and a
-  click on the map gives each its own point: in a line 4 m apart across the march, or, after G, a column to the same
-  point. The group keeps pace on the way: a squad that gets more than 6 m ahead waits for the rest. Clicking a building
-  sends the nearest infantry squad in and the rest stop outside it.
+  click on the map fans them out 4 m apart across the line of march. The group keeps pace on the way: a squad that
+  gets more than 6 m ahead waits for the rest. Clicking a building sends the nearest infantry squad in and the rest
+  stop outside it. At its last point each man has his own spot (riflemen three across and two deep), and small dots on
+  the ground show the spots: under the pointer before you click, and on the plan after.
+- **Drawn paths:** press on a selected squad (or its last waypoint) and drag to draw its route down an alley in one
+  go; the line is simplified into waypoints you can still undo one by one. A group follows a drawn path one squad
+  behind another and fans out at the end. A drag that starts anywhere else is the selection box.
+- **Cutaway:** V cuts every building with men inside it open at the window sills, in setup or battle, so you can
+  watch the squads at their windows. It is only a view: sight, cover and hits are unchanged.
 - **Budget:** each side gets 2,000, 4,000, 8,000 or unlimited points, and Auto-fill spends them on a mixed army and
   gives it plans: some squads hold, some swing round a flank, and up to two take the buildings nearest the middle.
 - **Stand-offs:** when no one has seen an enemy for 90 s from the start, or for a minute since the last contact, the
@@ -103,11 +111,13 @@ come later.
   casualties; `nav.js` the walk grid and flow fields; `routes.js` the planned routes, pacing and occupied buildings;
   `sites.js` the buildings' doors and windows; `breach.js` the engineers' charges; `smoke.js` the smoke clouds;
   `conditions.js` night, fog and flares; `terrain.js` the craters; `cover.js` where to crouch; `select.js`
-  drag-select and formations; `ui.js` the setup and battle interface; `map.js` the three battlefields; `post.js` the
+  drag-select, formations and drawn-path simplifying; `spots.js` where each man stands at the end of a route;
+  `cutaway.js` which buildings the cutaway opens; `ui.js` the setup and battle interface; `map.js` the three battlefields; `post.js` the
   tilt-shift, bloom and grade; `camera.js` the camera; `models.js` the voxel models; `routedraw.js` the route marks.
 - `js/*.js`: the voxel engine, copied from [voxel-demolition](https://github.com/CosmonautJones/voxel-demolition): the
-  world grid, the structural solver, physics, effects, rendering and audio. Voxel Front uses it unchanged but for one
-  hook (`setTod` in `render.js` calls `hooks.afterTod`, so the night lighting survives a change of map); fixes to the
+  world grid, the structural solver, physics, effects, rendering and audio. Voxel Front uses it unchanged but for two
+  hooks in `render.js` (`setTod` calls `hooks.afterTod`, so the night lighting survives a change of map; and the
+  voxel and glass materials discard fragments inside the cutaway's boxes, `cutU`); fixes to the
   engine there are not picked up here automatically.
 - `snd/`: short recorded sound effects, made with ElevenLabs sound effects. Until a clip has arrived, the Web Audio
   synthesis in `js/audio.js` plays.

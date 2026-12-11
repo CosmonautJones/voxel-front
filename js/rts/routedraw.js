@@ -5,8 +5,10 @@ import { scene } from '../render.js';
 import { TEAMS } from './config.js';
 import { sites } from './sites.js';
 import { groundAt } from './nav.js';
+import { lastSpots } from './spots.js';
+import { plans } from './routes.js';
 
-const MAXD = 3000, MAXM = 160;
+const MAXD = 3000, MAXM = 160, MAXS = 600;
 function fadeMat() {   // a flat, untoned material whose instances each carry their own opacity
   const m = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
   m.onBeforeCompile = sh => {
@@ -25,6 +27,7 @@ function layer(geo, max) {
 }
 const dashes = layer(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), MAXD);
 const rings = layer(new THREE.RingGeometry(.5, .72, 28).rotateX(-Math.PI / 2), MAXM);
+const dots = layer(new THREE.CircleGeometry(.22, 14).rotateX(-Math.PI / 2), MAXS);   // where each man will stand
 
 // numbers over the waypoints: camera-facing sprites, one cached texture per number
 const numTex = {};
@@ -64,7 +67,13 @@ function label(i) {
 
 const WHITE = new THREE.Color(1, 1, 1), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), pos = new THREE.Vector3(), scl = new THREE.Vector3(), col = new THREE.Color();
 const dashN = L => Math.max(1, Math.floor((L + .4) / .9));   // 0.5 m dashes with 0.4 m gaps
-let nd = 0, nm = 0;
+let nd = 0, nm = 0, ns = 0;
+function dotsAt(spots, c, a) {
+  for (const [x, z] of spots) if (ns < MAXS) {
+    dots.setMatrixAt(ns, m4.compose(pos.set(x, groundAt(x, z) + .08, z), q.identity(), scl.set(1, 1, 1)));
+    dots.setColorAt(ns, c); dots.geometry.attributes.ia.array[ns++] = a;
+  }
+}
 function dashLine(ax, az, bx, bz, c, a) {
   const L = Math.hypot(bx - ax, bz - az), n = dashN(L), step = L / n, len = Math.min(.5, step * .6), h = Math.atan2(bx - ax, bz - az);
   q.setFromAxisAngle(up, h);
@@ -76,9 +85,10 @@ function dashLine(ax, az, bx, bz, c, a) {
 }
 
 // placements: [{ team, x, z, grp, route, occ }]; sel: the selected squads (an array, or one group id, or null), each
-// marked by a wide ring round where it stands; alpha: 0 hides everything
-export function drawRoutes(placements, sel, alpha) {
-  nd = nm = 0;
+// marked by a wide ring round where it stands; alpha: 0 hides everything; aim: [{ team, spots }], the dots for where
+// the selected squads would stand if the player clicked where he is pointing
+export function drawRoutes(placements, sel, alpha, aim, draft, battle) {
+  nd = nm = ns = 0;
   const on = Array.isArray(sel) ? sel : sel == null ? [] : [sel];
   if (alpha > .001) for (const p of placements) {
     if (on.includes(p.grp) && nm < MAXM) {
@@ -102,12 +112,18 @@ export function drawRoutes(placements, sel, alpha) {
     }
     const b = p.breach, bq = b && p.route[b.i];
     if (bq) { dashLine(bq[0], bq[1], b.x, b.z, col, a); dashLine(b.x - b.nz * 1, b.z + b.nx * 1, b.x + b.nz * 1, b.z - b.nx * 1, col, a); }   // the leg to the wall, and the width of the hole
+    const sp = battle ? plans.get(p.grp)?.spots : lastSpots(p); if (sp) dotsAt(sp, col, a * .9);   // where its men will stand at the end (in battle, the spots they were given)
     const s = (p.occ ?? -1) >= 0 && sites[p.occ];
     if (s) { dashLine(s.x0, s.z0, s.x1, s.z0, col, a); dashLine(s.x1, s.z0, s.x1, s.z1, col, a); dashLine(s.x1, s.z1, s.x0, s.z1, col, a); dashLine(s.x0, s.z1, s.x0, s.z0, col, a); }
   }
+  if (alpha > .001 && draft && draft.pts.length > 1) {   // a path being drawn
+    col.setHex(TEAMS[draft.team].ring).lerp(WHITE, .5);
+    for (let i = 1; i < draft.pts.length; i++) dashLine(draft.pts[i - 1][0], draft.pts[i - 1][1], draft.pts[i][0], draft.pts[i][1], col, alpha);
+  }
+  if (alpha > .001 && aim) for (const { team, spots } of aim) { col.setHex(TEAMS[team].ring).lerp(WHITE, .6); dotsAt(spots, col, alpha * .75); }
   for (let i = nm; i < labels.length; i++) if (labels[i]) labels[i].visible = false;
-  for (const [im, n] of [[dashes, nd], [rings, nm]]) {
+  for (const [im, n] of [[dashes, nd], [rings, nm], [dots, ns]]) {
     im.count = n; im.instanceMatrix.needsUpdate = true; if (im.instanceColor) im.instanceColor.needsUpdate = true; im.geometry.attributes.ia.needsUpdate = true;
   }
 }
-export const counts = () => ({ dashes: nd, markers: nm });
+export const counts = () => ({ dashes: nd, markers: nm, dots: ns });

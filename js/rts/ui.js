@@ -9,14 +9,15 @@ import { MAPS } from './map.js';
 import { cam, groundPick } from './camera.js';
 import { TS } from './post.js';
 import { COND } from './conditions.js';
-import { boxSelect } from './select.js';
+import { boxSelect, simplify } from './select.js';
 import { units, ghost, canPlace, removeGroupAt, armyCost, stats, alive, strength } from './units.js';
 
 const $ = id => document.getElementById(id);
 // team: the side Auto-fill and Clear act on; group: the selected squads (one, from a click, or several, from a dragged
-// box); sel: the selected squad when there is exactly one; form: how a group is sent, 'line' or 'column'
+// box); sel: the selected squad when there is exactly one; aim: where the selected squads' men would stand for a click
+// where the pointer is ([{ team, spots }], see actions.preview)
 export const ui = {
-  team: 0, tool: 'rifle', budget: 1, hover: null, msgT: 0, group: [], form: 'line',
+  team: 0, tool: 'rifle', budget: 1, hover: null, msgT: 0, group: [], aim: null, draft: null,
   get sel() { return this.group.length === 1 ? this.group[0] : null; }, set sel(g) { this.group = g == null ? [] : [g]; },
 };
 export const sideAt = x => x < MAP_M / 2 ? 0 : 1;   // a unit dropped in the west is blue's, in the east red's
@@ -113,25 +114,45 @@ export function say(s, t = 2.2) { const m = $('msg'); m.textContent = s; m.style
 // ───────────────────────── placing and removing on the board
 const undo = () => { if (ui.group.length && !ui.group.map(g => A.undoPoint(g)).some(Boolean)) ui.group = []; };   // each selected squad's last point; with none left, let go
 export function bindBoard(el) {
-  let down = null; const box = $('box');
-  const boxOn = e => down && down[2] === 0 && !down[4] && e.pointerType !== 'touch' && Math.abs(e.clientX - down[0]) + Math.abs(e.clientY - down[1]) > 7;
+  let down = null, path = null; const box = $('box');
+  const boxOn = e => down && down[2] === 0 && !down[4] && !path && e.pointerType !== 'touch' && Math.abs(e.clientX - down[0]) + Math.abs(e.clientY - down[1]) > 7;
+  // a press on a selected squad (one of its men, or its last waypoint) starts a drawn path instead of the box
+  const onSelected = p => units.some(u => u.alive && ui.group.includes(u.grp) && Math.hypot(u.x - p.x, u.z - p.z) < 1.5)
+    || ui.group.some(g => { const q = A.placementOf(g)?.route?.at(-1); return q && Math.hypot(q[0] - p.x, q[1] - p.z) < 1.5; });
   el.addEventListener('pointermove', e => {
     if (A.phase() !== 'setup' || e.pointerType === 'touch') { box.hidden = true; return; }
     if (!(e.buttons & 1)) { box.hidden = true; if (down && down[2] === 0) down = null; }   // let go somewhere else (over a panel)
+    else if (path) {   // drawing a path: the line follows the pointer over the ground
+      const g = groundPick(e.clientX, e.clientY), l = path.at(-1);
+      if (g && Math.hypot(g.x - l[0], g.z - l[1]) > .5) path.push([g.x, g.z]);
+    }
     else if (boxOn(e)) {   // a left drag draws the selection box
       const [x0, y0] = down; Object.assign(box.style, { left: Math.min(x0, e.clientX) + 'px', top: Math.min(y0, e.clientY) + 'px', width: Math.abs(e.clientX - x0) + 'px', height: Math.abs(e.clientY - y0) + 'px' }); box.hidden = false;
     }
     const was = shown(), p = groundPick(e.clientX, e.clientY); ui.hover = p ? [p.x, p.z] : null;
+    const q = ui.group.length && !(e.buttons & 1) && (pickWorld(e.clientX, e.clientY) || p);   // the same pick as a click
+    ui.aim = path ? (path.length > 1 ? A.preview(ui.group, 0, 0, simplify(path)) : null) : q ? A.preview(ui.group, q.x, q.z) : null;   // drawing: at the line's end
     if (shown() !== was) cards();
   });
-  el.addEventListener('pointerleave', () => { const was = shown(); ui.hover = null; if (shown() !== was) cards(); });
-  el.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY, e.button, performance.now(), e.shiftKey]; });
+  el.addEventListener('pointerleave', () => { const was = shown(); ui.hover = null; ui.aim = null; if (shown() !== was) cards(); });
+  el.addEventListener('pointerdown', e => {
+    down = [e.clientX, e.clientY, e.button, performance.now(), e.shiftKey]; path = null; ui.draft = null;
+    if (A.phase() !== 'setup' || e.button !== 0 || e.shiftKey || e.pointerType === 'touch' || !ui.group.length) return;
+    const p = groundPick(e.clientX, e.clientY);
+    if (p && onSelected(p)) { path = [[p.x, p.z]]; ui.draft = { team: A.placementOf(ui.group[0])?.team ?? ui.team, pts: path }; ui.aim = null; }
+  });
   el.addEventListener('pointerup', e => {
     if (!down || A.phase() !== 'setup') { down = null; box.hidden = true; return; }
-    const drag = boxOn(e), [x0, y0, btn, t0, sh] = down; down = null; box.hidden = true;
+    const drag = boxOn(e), [x0, y0, btn, t0, sh] = down, line = path; down = null; path = null; ui.draft = null; box.hidden = true;
+    if (line && Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) > 7) {   // a drawn path: into waypoints (a short one is a click)
+      let L = 0; for (let i = 1; i < line.length; i++) L += Math.hypot(line[i][0] - line[i - 1][0], line[i][1] - line[i - 1][1]);
+      if (L < 3) { routeClick(e.clientX, e.clientY); return; }
+      const w = pickWorld(e.clientX, e.clientY); if (w) line[line.length - 1] = [w.x, w.z];   // let go over a roof: that building, as a click
+      sayRoute(A.addPath(ui.group, simplify(line)), true); refresh(); return;
+    }
     if (drag) {   // the squads in the box, of the side with more there
       ui.group = boxSelect(x0, y0, e.clientX, e.clientY);
-      if (ui.group.length) { ui.team = A.placementOf(ui.group[0])?.team ?? ui.team; say(ui.group.length > 1 ? `${ui.group.length} squads: click the map to send them (G: ${ui.form === 'line' ? 'line' : 'column'})` : 'Squad selected', 1.6); }
+      if (ui.group.length) { ui.team = A.placementOf(ui.group[0])?.team ?? ui.team; say(ui.group.length > 1 ? `${ui.group.length} squads: click the map to send them, or drag from one of them to draw a path` : 'Squad selected: click to add a point, or drag from it to draw a path', 2.2); }
       refresh(); return;
     }
     if (Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) > 7 || sh) return;
@@ -149,9 +170,10 @@ export function bindBoard(el) {
     if (p) tryPlace(p.x, p.z);
   });
 }
-// with squads selected, a click on the map adds a waypoint (for a group, one each, in line or column); a building
+// with squads selected, a click on the map adds a waypoint (for a group, one each, fanned out across the march); a building
 // sends infantry in (of a group, the nearest infantry squad; the rest wait outside)
 function routeClick(cx, cy) {
+  ui.aim = null;   // shown again from the new end of the route when the pointer next moves
   const p = pickWorld(cx, cy) || groundPick(cx, cy); if (!p) return;
   if (ui.group.length === 1) {   // on one of its own numbered rings: mark smoke there (or take the mark off)
     const g0 = groundPick(cx, cy), route = A.placementOf(ui.sel)?.route || [];
@@ -162,13 +184,17 @@ function routeClick(cx, cy) {
       refresh(); return;
     }
   }
-  const r = ui.group.length > 1 ? A.addGroupPoint(ui.group, p.x, p.z, ui.form) : A.addPoint(ui.sel, p.x, p.z);
+  sayRoute(ui.group.length > 1 ? A.addGroupPoint(ui.group, p.x, p.z) : A.addPoint(ui.sel, p.x, p.z));
+  refresh();
+}
+// what a click or a drawn path did, said to the player; a squad sent into a building is let go of
+function sayRoute(r, drawn) {
   if (r === 'occupy') { say(ui.group.length > 1 ? 'One squad takes that building; the rest wait outside' : 'They will take that building and hold it', 1.8); ui.group = []; }
   else if (r === 'assault') { say('Engineers blow a way in; one squad goes through it, the rest wait outside', 2.2); ui.group = []; }
   else if (r === 'breach') say(ui.group.length > 1 ? 'Engineers will blow a doorway there; the rest wait outside' : 'They will blow a doorway there', 1.8);
   else if (r === 'taken') say('One breach per engineer squad', 1.6);
   else if (r === 'refused') say("Can't send them there", 1.6);
-  refresh();
+  else if (drawn) say(ui.group.length > 1 ? 'Path drawn: they follow it in file and fan out at the end' : 'Path drawn', 1.4);
 }
 // what is under the pointer: the first block the view ray meets (a roof, a wall), else the ground
 const rc = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -199,11 +225,11 @@ export function bindKeys() {
     if (ph === 'setup' && e.code >= 'Digit1' && e.code <= 'Digit' + ORDER.length) pickTool(ORDER[+e.code.slice(5) - 1]);
     else if (ph === 'setup' && e.code === 'Tab') { e.preventDefault(); ui.team ^= 1; ui.sel = null; refresh(); }
     else if (e.code === 'Escape' && ui.group.length) { ui.group = []; refresh(); }
-    else if (ph === 'setup' && e.code === 'KeyG') { ui.form = ui.form === 'line' ? 'column' : 'line'; say(ui.form === 'line' ? 'Groups go in a line' : 'Groups go in a column', 1.4); }
     else if (ph !== 'setup' && e.code === 'KeyP') A.togglePlans();
     else if (e.code === 'Space') { e.preventDefault(); if (ph === 'setup') A.fight(); else if (ph === 'battle') A.setSpeed(A.speed() ? 0 : 1); }
     else if (e.code === 'KeyC') { cam.director = !cam.director; refresh(); }
     else if (e.code === 'KeyL') A.cycleTod();
+    else if (e.code === 'KeyV') A.toggleCut();
     else if (e.code === 'KeyT') { TS.on = !TS.on; say(TS.on ? 'Tilt-shift on' : 'Tilt-shift off', 1.2); }
     else if (e.code === 'Escape') { if (ph === 'over') A.edit(); }
     else if (ph === 'battle' && e.code === 'Digit1') A.setSpeed(.5);

@@ -29,3 +29,24 @@ export function formation(from, x, z, form) {
   return from.map((p, i) => ({ i, s: (p[0] - cx) * px + (p[1] - cz) * pz })).sort((a, b) => a.s - b.s)
     .map((o, k) => { const off = (k - (n - 1) / 2) * 4; return { i: o.i, x: x + px * off, z: z + pz * off, rank: 0 }; });
 }
+
+// a drawn line (ground points from where the drag began) made into waypoints: Ramer–Douglas–Peucker at 1.5 m, then no
+// two closer than 4 m (the end always kept, and the corner before it unless within 1.5 m), at most 12. The start is where the squad already is: it is not returned.
+export function simplify(pts) {
+  if (pts.length < 2) return [];
+  const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+  const rdp = (a, b) => {
+    const [ax, az] = pts[a], [bx, bz] = pts[b], L = Math.hypot(bx - ax, bz - az) || 1e-9;
+    let far = -1, fd = 1.5;
+    for (let i = a + 1; i < b; i++) { const d = Math.abs((bx - ax) * (az - pts[i][1]) - (ax - pts[i][0]) * (bz - az)) / L; if (d > fd) { fd = d; far = i; } }
+    if (far > 0) { keep[far] = 1; rdp(a, far); rdp(far, b); }
+  };
+  rdp(0, pts.length - 1);
+  const out = []; let px = pts[0][0], pz = pts[0][1];
+  for (let i = 1; i < pts.length; i++) if (keep[i]) {
+    const [x, z] = pts[i], last = i === pts.length - 1;
+    if (Math.hypot(x - px, z - pz) >= 4) { out.push([x, z]); px = x; pz = z; }
+    else if (last) { if (out.length && Math.hypot(x - px, z - pz) < 1.5) out.pop(); out.push([x, z]); }   // the end stays; a corner goes only if the end is on it
+  }
+  return out.length > 12 ? [...out.slice(0, 11), out.at(-1)] : out;
+}
