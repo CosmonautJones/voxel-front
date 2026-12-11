@@ -148,6 +148,19 @@ const actions = {
     }
     return blow ? (occ ? 'assault' : 'breach') : occ ? 'occupy' : ok ? 'ok' : 'refused';
   },
+  // a drawn path (already simplified): one squad takes each point as a click; a group shares the points before the last
+  // in file (the nearest first) and fans out at the last. Points inside buildings are passed over except the last.
+  addPath(gs, pts) {
+    pts = pts.filter((q, i) => i === pts.length - 1 || siteAt(q[0], q[1]) < 0); if (!pts.length) return 'refused';
+    const ps = gs.map(actions.placementOf).filter(p => p && (p.occ ?? -1) < 0);
+    let r = 'refused';
+    if (ps.length === 1) { for (const [x, z] of pts) { const k = actions.addPoint(ps[0].grp, x, z); if (k !== 'refused') r = k; if (k === 'occupy' || k === 'breach') break; } return r; }
+    for (const [x, z] of pts.slice(0, -1)) if (actions.addGroupPoint(gs, x, z, 'column') !== 'refused') r = 'ok';
+    const ranks = ps.map(p => p.rank);   // the fan at the end keeps the file's order of march
+    const last = pts.at(-1), k = actions.addGroupPoint(gs, last[0], last[1]);
+    if (pts.length > 1) ps.forEach((p, i) => { p.rank = ranks[i]; });
+    return k !== 'refused' ? k : r;
+  },
   // where each selected squad's men would stand for a click at (x, z): the click is made and taken back, so the dots
   // are what the click would really do. [{ team, spots }]
   preview(gs, x, z) {
@@ -293,7 +306,7 @@ function frame(now) {
   tick(rdt);
   stepCam(rdt * (G.slowT > 0 ? .6 : 1), rdt);
   stepGhost(); draw(); stepMsg(rdt);
-  drawRoutes(G.placements, ui.group, G.phase === 'setup' ? 1 : G.plansOn ? .6 : G.phase === 'battle' ? Math.max(0, 1 - G.time / 2) : 0, G.phase === 'setup' && ui.group.length ? ui.aim : null);   // routes fade out as the battle starts
+  drawRoutes(G.placements, ui.group, G.phase === 'setup' ? 1 : G.plansOn ? .6 : G.phase === 'battle' ? Math.max(0, 1 - G.time / 2) : 0, G.phase === 'setup' && ui.group.length ? ui.aim : null, G.phase === 'setup' ? ui.draft : null);   // routes fade out as the battle starts
   uploadLayers();
   const moving = G.phase === 'battle' || chunks.length > 0 || getPc() > 0;
   if (S.shadowDirty || (moving && frameN % (fps < 40 ? 3 : 1) === 0)) { renderer.shadowMap.needsUpdate = true; S.shadowDirty = false; }

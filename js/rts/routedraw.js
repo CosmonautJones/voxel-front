@@ -86,7 +86,7 @@ function dashLine(ax, az, bx, bz, c, a) {
 // placements: [{ team, x, z, grp, route, occ }]; sel: the selected squads (an array, or one group id, or null), each
 // marked by a wide ring round where it stands; alpha: 0 hides everything; aim: [{ team, spots }], the dots for where
 // the selected squads would stand if the player clicked where he is pointing
-export function drawRoutes(placements, sel, alpha, aim) {
+export function drawRoutes(placements, sel, alpha, aim, draft) {
   nd = nm = ns = 0;
   const on = Array.isArray(sel) ? sel : sel == null ? [] : [sel];
   if (alpha > .001) for (const p of placements) {
@@ -114,6 +114,10 @@ export function drawRoutes(placements, sel, alpha, aim) {
     const sp = lastSpots(p); if (sp) dotsAt(sp, col, a * .9);   // where its men will stand at the end
     const s = (p.occ ?? -1) >= 0 && sites[p.occ];
     if (s) { dashLine(s.x0, s.z0, s.x1, s.z0, col, a); dashLine(s.x1, s.z0, s.x1, s.z1, col, a); dashLine(s.x1, s.z1, s.x0, s.z1, col, a); dashLine(s.x0, s.z1, s.x0, s.z0, col, a); }
+  }
+  if (alpha > .001 && draft && draft.pts.length > 1) {   // a path being drawn
+    col.setHex(TEAMS[draft.team].ring).lerp(WHITE, .5);
+    for (let i = 1; i < draft.pts.length; i++) dashLine(draft.pts[i - 1][0], draft.pts[i - 1][1], draft.pts[i][0], draft.pts[i][1], col, alpha);
   }
   if (alpha > .001 && aim) for (const { team, spots } of aim) { col.setHex(TEAMS[team].ring).lerp(WHITE, .6); dotsAt(spots, col, alpha * .75); }
   for (let i = nm; i < labels.length; i++) if (labels[i]) labels[i].visible = false;
