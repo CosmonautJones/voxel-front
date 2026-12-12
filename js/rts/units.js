@@ -24,7 +24,7 @@ import { BODY_R, AIM_YS, hitsBody, friendInLine } from './body.js';
 import { nades, lob, windowAim, onNade, stepNades, clearNades } from './grenades.js';
 
 export const units = [];
-export const stats = { lost: [0, 0], value: [0, 0], shots: 0, kills: [0, 0], feed: [], seenT: -1 };   // seenT: battle time anyone last had an enemy in sight
+export const stats = { lost: [0, 0], value: [0, 0], shots: 0, kills: [0, 0], feed: [], seenT: -1, dust: 0 };   // dust: rounds that struck the ground or a wall   // seenT: battle time anyone last had an enemy in sight
 let clock = 0, nextId = 1, nextGrp = 1;
 const tmp = { x: 0, z: 0, d: 0 };
 
@@ -319,6 +319,7 @@ function stepShots(dt) {
   for (const s of shots) {
     const sp = Math.hypot(s.vx, s.vy, s.vz) || 1;
     Q.setFromUnitVectors(ZAX, V2.set(s.vx / sp, s.vy / sp, s.vz / sp));
+    if (s.kind === 'bullet' && !s.tracer) continue;   // a ball round: heard, and seen where it strikes
     if (s.kind === 'bullet' || s.kind === 'mg' || s.kind === 'shell') {
       if (nt >= MAXT) continue;
       const big = s.kind === 'shell', len = Math.min(big ? 4 : 2.4, s.t * sp);
@@ -335,8 +336,8 @@ function impact(s, x, y, z, u) {
     if (u) { hurt(u, w.dmg * (w.vs[u.kind] ?? 1) * (.75 + Math.random() * .5), s.vx * .05, 1.2, s.vz * .05, s.src, 'shot'); if (u.kind !== 'inf') fx(x, y, z, 0, 1, 0, .25, .12, .9, 0); }
     else {
       damageSphere(x, y, z, w.r, w.pw, 0, 0, 0, .5, true);
-      if (Math.random() < .35) puff(x, y, z, 1, .15, .35);
-      if (y < .08 && Math.random() < .5) emit(x, .05, z, (Math.random() - .5) * 1.5, 1.5 + Math.random() * 1.5, (Math.random() - .5) * 1.5, .42, .36, .22, .1, false);
+      puff(x, y, z, 1, .15, .35); stats.dust++;   // where it struck
+      if (y < .08) emit(x, .05, z, (Math.random() - .5) * 1.5, 1.5 + Math.random() * 1.5, (Math.random() - .5) * 1.5, .42, .36, .22, .1, false);
     }
     return;
   }
@@ -529,12 +530,21 @@ export const __test = { clock: () => clock, suppress: (u, a, src) => suppress(u,
 
 // a friend in the way: hold fire (the turn comes back next frame)
 const blocked = (u, ox, oy, oz, e) => friendInLine(units, u, ox, oy, oz, e.x, e.y + aimY(u, e), e.z);
+// a rifleman's round at e, d m off: aimed and steady at 20 m and beyond, quicker and looser inside 12 m
 function rifleShot(u, e, d, spread) {
-  const T = u.T;
+  const quick = d <= 12 ? 1 : d >= 20 ? 0 : (20 - d) / 8;
+  roundAt(u, e.x, e.y + aimY(u, e), e.z, aimSpread(u, (.028 + d * .0006) * spread * (1 + quick * .6)), 1 + Math.random() * .25 - quick * .6);
+}
+// a round into the spot c where an enemy was last seen, to keep his head down: slower, and not aimed at anyone
+function spotShot(u, c) { roundAt(u, c.x, groundAt(c.x, c.z) + 1, c.z, aimSpread(u, .06), 1.35 + Math.random() * .4); }
+// one round from u's rifle at (x, y, z); the next comes after rof x pace, or once the clip of 8 is out, after a reload
+// of 2.5-3.1 s. Every 4th round is a tracer
+function roundAt(u, x, y, z, spread, pace) {
   const ox = u.x + Math.sin(u.h) * .55, oz = u.z + Math.cos(u.h) * .55, oy = u.y + 1.32;
-  if (blocked(u, ox, oy, oz, e)) return;
-  u.cd = T.rof * (.75 + Math.random() * .5);
-  fire('bullet', u.team, ox, oy, oz, e.x, e.y + aimY(u, e), e.z, aimSpread(u, (.028 + d * .0006) * spread), u);
+  if (friendInLine(units, u, ox, oy, oz, x, y, z)) return;   // a friend in the way: hold fire
+  u.cd = u.T.rof * pace;
+  if ((u.mag = (u.mag ?? 8) - 1) <= 0) { u.mag = 8; u.cd = 2.5 + Math.random() * .6; }
+  fire('bullet', u.team, ox, oy, oz, x, y, z, spread, u); shots.at(-1).tracer = (u.rounds = (u.rounds || 0) + 1) % 4 === 0;
   fx(ox, oy, oz, 0, .2, 0, .35, .05, 1, 0);
   sample('rifle', .3, { x: ox, y: oy, z: oz }, .02, 1.05 + Math.random() * .2, 30);
 }
@@ -592,6 +602,7 @@ function stepUnit(u, dt) {
     if (free && !go && !u.slot && act && act !== 'hold' && !(u.cv && !u.inCover)) { move = false; if (!shoot && u.tgt) turnTo(u, bear, 4, dt); }
     const sq = !push && !go && !u.slot && !shoot && !(u.cv && !u.inCover) ? squadOf(u.grp) : null, c = sq && sq.lineT < 6 && nearestContact(u.grp, u.x, u.z, 6);
     if (c && c.d < holdRange(u.type) + 6) { move = false; turnTo(u, Math.atan2(c.x - u.x, c.z - u.z), 4, dt); }   // the man he was shooting dropped out of sight: hold, don't walk in
+    if (c && !u.los && c.d <= T.range && (u.type === 'rifle' || u.type === 'engineer') && !u.pinned && u.cd <= 0 && Math.abs(wrap(Math.atan2(c.x - u.x, c.z - u.z) - u.h)) < .25) spotShot(u, c);   // and keep his head down
     if (u.slot) {   // pinned at his window he steps back and aside into the room, out of its line; then back to it
       const q = u.slot, sp = backSpot(u, q), tx = u.pinned ? sp[0] : q.x, tz = u.pinned ? sp[1] : q.z, l = Math.hypot(tx - u.x, tz - u.z);
       if (l > .02) { const st = Math.min(l, 2.6 * dt); u.x += (tx - u.x) / l * st; u.z += (tz - u.z) / l * st; u.moving = 1; }

@@ -50,7 +50,9 @@ module.exports = async (page, t) => {
     t.ok(r.spread <= 7, `squadsTogether (map ${map}): ${r.spread} m`);
     // spacedOut: in a fight, a man's nearest squadmate is 2 m off or more, on average (one grenade, one man)
     t.ok(r.nn >= 2, `spacedOut (map ${map}): ${r.nn} m to the nearest squadmate`);
-    // settles: one side is broken inside two minutes
-    t.ok(!r.alive[0] || !r.alive[1] || r.t < 120, `settles (map ${map}): ${r.t} s, left ${r.alive}`);
+    // settles: two squads under no order, one side is broken inside two minutes. (Squads sent along routes hold the
+    // points they were given, as ordered; a stand-off there is for the player to break: shown, not judged)
+    if (routes) t.log(`settles (map ${map}, shown): ${r.t} s, left ${r.alive}`);
+    else t.ok(!r.alive[0] || !r.alive[1] || r.t < 120, `settles (map ${map}): ${r.t} s, left ${r.alive}`);
   }
 };

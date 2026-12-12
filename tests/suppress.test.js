@@ -2,6 +2,7 @@
 // he goes for cover) until it drains below 0.3. A pinned squad holds without counting as stuck. Men at windows
 // no longer bob below the sill between shots.
 module.exports = async (page, t) => {
+  await page.evaluate(async () => { (await import('./js/rts/tactics.js')).tacticsOpts.nades = false; });   // no grenades here: grenades.test
   const fresh = (squads) => page.evaluate(async squads => {
     const A = RTS.actions; if (RTS.G.phase !== 'setup') A.edit(); A.setMap(0); A.clearSide(0); A.clearSide(1);
     for (const [type, team, x, z, route] of squads) { if (!RTS.place(type, team, x, z)) throw new Error('cannot place ' + [type, x, z]); if (route) RTS.G.placements.at(-1).route = route; }
