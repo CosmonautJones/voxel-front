@@ -115,7 +115,8 @@ export function initUI(actions) {
   $('tod').onclick = () => A.cycleTod();
   $('dir').onclick = () => { cam.director = !cam.director; refresh(); };
   $('help').onclick = () => { $('keys').hidden = !$('keys').hidden; };
-  for (const el of document.querySelectorAll('.panel, #bar, #view, #endc')) for (const ev of ['pointerdown', 'wheel', 'contextmenu']) el.addEventListener(ev, e => e.stopPropagation(), { passive: ev !== 'contextmenu' });
+  $('gear').onclick = () => { const v = $('view'); v.hidden = !v.hidden; if (v.hidden) $('keys').hidden = true; $('gear').classList.toggle('on', !v.hidden); };   // the view settings, folded away
+  for (const el of document.querySelectorAll('.panel, #bar, #view, #gear, #endc')) for (const ev of ['pointerdown', 'wheel', 'contextmenu']) el.addEventListener(ev, e => e.stopPropagation(), { passive: ev !== 'contextmenu' });
   refresh();
 }
 

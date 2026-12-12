@@ -17,7 +17,10 @@
   [hidden]{display:none !important}
   button{font:inherit;letter-spacing:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
   kbd{font:inherit;font-size:.82em;padding:0 5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;background:rgba(var(--ink),.5);color:var(--mute)}
-  .panel{position:fixed;background:var(--glass);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 10px 40px rgba(0,0,0,.25)}
+  .panel{position:fixed;background:rgba(var(--ink),.8);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 10px 40px rgba(0,0,0,.25)}   /* no frosted glass: a card only where one is wanted */
+  /* the edges: shading from the screen's top and bottom so the type on them reads over any map */
+  .shade{position:fixed;left:0;right:0;pointer-events:none} #shadeT{top:0;height:130px;background:linear-gradient(rgba(10,12,16,.5),rgba(10,12,16,.18) 55%,transparent)} #shadeB{bottom:0;height:150px;background:linear-gradient(transparent,rgba(10,12,16,.22) 45%,rgba(10,12,16,.55))}
+  .ts{text-shadow:0 1px 2px rgba(0,0,0,.75),0 0 12px rgba(0,0,0,.45)}
   h2{margin:0 0 6px;font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--mute)}
   .seg{display:flex;gap:4px;padding:3px;border-radius:10px;background:rgba(0,0,0,.22)} #conds{margin-top:6px}
   .seg button{flex:1;height:30px;border-radius:8px;color:var(--mute);font-weight:600;transition:background .15s,color .15s}
@@ -50,7 +53,7 @@
   .card.wide img{grid-row:1/3;width:52px} .card.wide .nm{margin:0} .card.wide kbd{left:auto;right:10px;top:8px}
   #undo{display:none;height:40px;padding:0 22px;border-radius:20px;background:var(--glass);border:1px solid var(--line);font-size:17px;font-weight:600}
   @media (pointer:coarse){body[data-sel] #undo{display:block}}
-  #plans,#withdraw{height:26px;padding:0 10px;border-radius:7px;background:rgba(0,0,0,.25);color:var(--mute);font-weight:600} #plans.on{background:rgba(244,241,232,.15);color:var(--chalk)}
+  #plans,#withdraw{height:24px;padding:0 9px;border-radius:6px;color:rgba(244,241,232,.6);font-weight:700;font-size:14px;border:1px solid rgba(244,241,232,.2)} #plans:hover,#withdraw:hover{color:var(--chalk)} #plans.on{color:var(--gold);border-color:var(--gold)}
   .row{display:flex;gap:8px} .row button.act{flex:1;height:34px;border-radius:9px;background:rgba(244,241,232,.1);font-weight:600} .row button.act:hover{background:rgba(244,241,232,.18)}
   #army .tip{font-size:13px;color:var(--mute);line-height:1.35}
 
@@ -61,22 +64,27 @@
   #fightHint{font-size:14px;color:var(--chalk);text-shadow:0 1px 8px rgba(0,0,0,.5)}
 
   /* battle bar */
-  #bar{top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:8px 14px}
-  #bar .n{min-width:34px;font-size:22px;font-weight:700;text-align:center} #n0{color:var(--blue)} #n1{color:var(--red)}
-  #sbar{position:relative;display:flex;width:min(34vw,360px);height:10px;border-radius:5px;overflow:hidden;background:rgba(0,0,0,.3)}
-  #sb0{background:linear-gradient(90deg,#3a76d8,var(--blue));transition:width .5s} #sb1{background:linear-gradient(90deg,var(--red),#d8452a);transition:width .5s;margin-left:auto}
-  #clock{font-size:18px;font-weight:600;color:var(--mute);min-width:44px;text-align:center}
-  #speed{display:flex;gap:3px;padding:3px;border-radius:9px;background:rgba(0,0,0,.25)} #speed button{min-width:34px;height:26px;border-radius:7px;color:var(--mute);font-weight:600} #speed button.on{background:rgba(244,241,232,.15);color:var(--chalk)}
-  #feed{position:fixed;right:max(16px,env(safe-area-inset-right));top:74px;display:flex;flex-direction:column;gap:5px;align-items:flex-end;pointer-events:none}
-  #feed div{padding:4px 11px;border-radius:11px;background:var(--glass);border-left:3px solid;font-size:14.5px;animation:in .3s ease-out} #feed .blue{border-color:var(--blue)} #feed .red{border-color:var(--red)}
+  /* the top strip: blue's end, the line between the two sides with the clock and speed under it, red's end; no box */
+  #bar{position:fixed;top:10px;left:50%;transform:translateX(-50%);width:min(820px,calc(100% - 420px));display:grid;grid-template-columns:auto 1fr auto;align-items:start;gap:14px}
+  #bar .end{display:flex;flex-direction:column;align-items:flex-start;line-height:1} #bar .end.red{align-items:flex-end}
+  #bar .n{font-size:30px;font-weight:800;letter-spacing:.02em} #n0{color:var(--blue)} #n1{color:var(--red)}
+  #bar .mid{display:flex;flex-direction:column;align-items:center;gap:7px;padding-top:12px}
+  #sbar{position:relative;display:flex;width:100%;height:4px;border-radius:2px;overflow:hidden;background:rgba(244,241,232,.18);box-shadow:0 1px 4px rgba(0,0,0,.4)}
+  #sb0{background:var(--blue);transition:width .5s} #sb1{background:var(--red);transition:width .5s;margin-left:auto}
+  #bar .ctl{display:flex;align-items:center;gap:10px}
+  #clock{font-size:20px;font-weight:700;min-width:44px;text-align:center}
+  #speed{display:flex;gap:1px} #speed button{min-width:28px;height:24px;border-radius:6px;color:rgba(244,241,232,.6);font-weight:700;font-size:14px} #speed button:hover{color:var(--chalk)} #speed button.on{color:var(--gold)}
+  #feed{position:fixed;right:max(18px,env(safe-area-inset-right));top:86px;display:flex;flex-direction:column;gap:3px;align-items:flex-end;pointer-events:none}
+  #feed div{position:relative;padding:1px 0 1px 12px;font-size:14.5px;animation:in .3s ease-out} #feed div::before{content:'';position:absolute;left:0;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%} #feed .blue::before{background:var(--blue)} #feed .red::before{background:var(--red)}
   @keyframes in{from{opacity:0;transform:translateX(12px)}}
 
   /* view controls */
-  #view{right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;padding:8px 12px}
+  #gear{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:rgba(244,241,232,.75);font-size:22px;line-height:1} #gear:hover,#gear.on{color:var(--chalk)} #gear.on{background:rgba(var(--ink),.6)}
+  #view{right:max(14px,env(safe-area-inset-right));bottom:calc(max(14px,env(safe-area-inset-bottom)) + 48px);display:flex;align-items:center;gap:10px;padding:8px 12px}
   #view label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
   #view input{width:110px;accent-color:var(--gold)}
   #view button{height:28px;padding:0 10px;border-radius:8px;background:rgba(244,241,232,.08);font-weight:600;font-size:14px} #view button.on{background:var(--gold);color:#2a1d05}
-  #keys{right:max(14px,env(safe-area-inset-right));bottom:64px;padding:12px 14px;font-size:14px;line-height:1.6;color:var(--mute)} #keys b{color:var(--chalk);font-weight:600}
+  #keys{right:max(14px,env(safe-area-inset-right));bottom:112px;padding:12px 14px;font-size:14px;line-height:1.6;color:var(--mute)} #keys b{color:var(--chalk);font-weight:600}
 
   /* message and stats */
   #box{position:fixed;border:1.5px dashed rgba(244,241,232,.85);background:rgba(244,241,232,.08);border-radius:3px;pointer-events:none;z-index:5}
@@ -103,7 +111,7 @@
 
   /* phases */
   body:not([data-phase=setup]) #army, body:not([data-phase=setup]) #go{display:none}
-  body[data-phase=setup] #bar, body[data-phase=setup] #feed{display:none}
+  body[data-phase=setup] #bar, body[data-phase=setup] #feed{display:none} body:not([data-phase=setup]) #brand{display:none}
   body[data-mode=skirmish] #deployBox, body[data-mode=skirmish] #budgetBox, body[data-mode=skirmish] #sideRow, body[data-mode=skirmish] #sbar{display:none}
   .sktip, body[data-mode=skirmish] .tip:not(.sktip){display:none} body[data-mode=skirmish] .sktip{display:block}
   #buildbar{bottom:18px;left:50%;transform:translateX(-50%);padding:8px 12px 10px} #buildbar h2{margin:0 0 6px} #buildbar h2 small{opacity:.55;font-weight:500;margin-left:6px}
@@ -116,8 +124,8 @@
   #pkinds b{font-size:15px} #pkinds small{font-size:12px;color:var(--mute)} #pkinds .pb{position:absolute;left:8px;right:8px;bottom:4px;height:3px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden}
   #pkinds .pb i{display:block;height:100%;width:0;background:var(--blue)} #pkinds .qn{position:absolute;top:5px;right:8px;font-weight:700;font-size:15px;color:var(--blue)}
   #prod .ptip{margin-top:6px;font-size:11.5px;color:var(--mute)}
-  #sups{display:none;gap:18px;font-size:15px;font-weight:700} body[data-mode=skirmish] #sups{display:flex}
-#objs{left:max(18px,env(safe-area-inset-left));top:74px;padding:9px 13px;font-size:12.5px;line-height:1.55;max-width:330px;pointer-events:none} #objs .done{color:#9be29b} #objs .done::after{content:' ✓'} #objs .bonus{color:var(--mute)} #objs .bonus.done{color:#e8cf7a} #objs .failed{text-decoration:line-through;opacity:.55}
+  #sup0,#sup1{display:none;font-size:16px;font-weight:700;margin-top:3px} body[data-mode=skirmish] #sup0, body[data-mode=skirmish] #sup1{display:block}
+#objs{position:fixed;left:max(18px,env(safe-area-inset-left));top:16px;font-size:15px;line-height:1.5;max-width:330px;pointer-events:none} #objs .done{color:#9be29b} #objs .done::after{content:' ✓'} #objs .bonus{color:var(--mute)} #objs .bonus.done{color:#e8cf7a} #objs .failed{text-decoration:line-through;opacity:.55}
 #companyP, #brief, #campBox, .cptip, #dRow, #retry, #cont{display:none}
   body[data-camp] #maps, body[data-camp] #conds, body[data-camp] #armiesBox, body[data-camp] #budgetBox, body[data-camp] #sideRow, body[data-camp] .tip, body[data-camp] #again, body[data-camp] #edit{display:none}
   #withdraw{display:none} body[data-camp][data-phase=battle] #withdraw{display:block} #withdraw.ask{background:var(--red);color:#fff}
@@ -140,12 +148,12 @@
   #bObjs{display:grid;gap:4px;margin-bottom:14px;font-size:14px} #bObjs .bonus{color:var(--mute)} #bObjs .meta{margin-top:6px;font-size:12px;color:var(--mute)}
   #brief .row button{height:38px;font-size:16px} #brief .row button.go{background:color-mix(in srgb,var(--blue) 45%,transparent)}
   .card.placed{opacity:.5} .card.wide .ct{top:8px;right:10px} #endS .stars{color:var(--gold);letter-spacing:2px} #endS .stars s{text-decoration:none;opacity:.25}
-#diffs{display:none} body[data-mode=skirmish] #diffs, body[data-mode=campaign] #diffs{display:flex} #sup0{color:var(--blue)} #sup1{color:var(--red)} #sups small{font-weight:500;opacity:.7;margin-left:4px}
+#diffs{display:none} body[data-mode=skirmish] #diffs, body[data-mode=campaign] #diffs{display:flex} #sup0{color:var(--blue)} #sup1{color:var(--red)} #sup0 small,#sup1 small{font-weight:500;opacity:.7;margin-left:4px}
   @media (max-width:760px){
     #companyP{left:8px;right:8px;width:auto;top:64px;max-height:32vh;padding:10px} #brief{left:8px;right:8px;width:auto;top:64px;max-height:calc(100% - 90px);overflow:auto}
     #army{top:auto;bottom:96px;left:8px;right:8px;width:auto;max-height:42vh;padding:10px;gap:10px}
     #cards{grid-template-columns:repeat(4,1fr)} .card .bl,.card kbd{display:none} .card .nm{font-size:13px} .card.wide{grid-template-columns:34px 1fr} .card.wide img{width:34px}
-    #brand b{font-size:22px} #view{display:none} #bar{gap:8px;padding:6px 10px} #sbar{width:28vw}
+    #brand b{font-size:22px} #gear,#view{display:none} #bar{gap:8px;width:calc(100% - 20px)} #bar .n{font-size:24px}
     #fight{height:48px;padding:0 40px;font-size:22px}
   }
 </style>
@@ -170,19 +178,19 @@
 
 <div id="go"><button id="undo">Undo point</button><button id="fight">FIGHT</button><div id="fightHint"></div></div>
 
-<div id="bar" class="panel">
-  <span class="n" id="n0">0</span><div id="sbar"><i id="sb0"></i><i id="sb1"></i></div><div id="sups"><b id="sup0"></b><b id="sup1"></b></div><span class="n" id="n1">0</span>
-  <span id="clock">0:00</span>
-  <button id="plans" title="Show the planned routes (P)">Plans</button>
-  <button id="withdraw" title="Give the mission up: a defeat, and the company goes back as it went in">Withdraw</button>
-  <div id="speed"><button data-s="0">❚❚</button><button data-s=".5">½×</button><button data-s="1">1×</button><button data-s="2">2×</button><button data-s="4">4×</button></div>
+<div class="shade" id="shadeT"></div><div class="shade" id="shadeB"></div>
+<div id="bar" class="ts">
+  <div class="end blue"><span class="n" id="n0">0</span><b id="sup0"></b></div>
+  <div class="mid"><div id="sbar"><i id="sb0"></i><i id="sb1"></i></div><div class="ctl"><span id="clock">0:00</span><div id="speed"><button data-s="0">❚❚</button><button data-s=".5">½×</button><button data-s="1">1×</button><button data-s="2">2×</button><button data-s="4">4×</button></div><button id="plans" title="Show the planned routes (P)">Plans</button><button id="withdraw" title="Give the mission up: a defeat, and the company goes back as it went in">Withdraw</button></div></div>
+  <div class="end red"><span class="n" id="n1">0</span><b id="sup1"></b></div>
 </div>
-<div id="feed"></div>
-<div id="objs" class="panel" hidden></div>
+<div id="feed" class="ts"></div>
+<div id="objs" class="ts" hidden></div>
 <div id="prod" class="panel" hidden><h2 id="prodT"></h2><div id="pkinds"></div><div class="ptip">Click: buy · right-click: take one off · map: rally point</div></div>
 <div id="buildbar" class="panel" hidden><h2>Build <small>B</small></h2><div id="bkinds"></div></div>
 
-<div id="view" class="panel">
+<button id="gear" title="View: miniature, light, director camera, keys">⚙</button>
+<div id="view" class="panel" hidden>
   <label>Miniature <input id="tilt" type="range" min="0" max="1.5" step=".05" value=".75"></label>
   <button id="tod" title="Conditions: day, dusk, night, fog (L, in setup)">Light</button>
   <button id="dir" title="Director camera follows the fighting (C)">Director</button>
