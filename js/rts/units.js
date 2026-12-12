@@ -337,7 +337,11 @@ function stepShots(dt) {
 function impact(s, x, y, z, u) {
   const w = s.w;
   if (u && u.kind === 'inf') { const l = Math.hypot(s.vx, s.vz) || 1; u.hitY = y - u.y + (u.duck || 0); u.hitD = [s.vx / l, s.vz / l]; }   // where on him, and which way the round was going
-  if (s.kind === 'bullet' || s.kind === 'mg') {
+  if (s.kind === 'bullet' || s.kind === 'mg' || s.kind === 'snipe') {
+    if (u && s.kind === 'snipe') {
+      hurt(u, w.dmg * (w.vs[u.kind] ?? 1) * (u.team === s.team ? .6 : 1), s.vx * .05, 1.2, s.vz * .05, s.src, 'shot');
+      return;
+    }
     if (u) {   // a round in the head kills (any man: none has over 100 hp); one in the legs does least
       const zn = u.kind === 'inf' && hitZone(u, u.hitY), dmg = w.dmg * (w.vs[u.kind] ?? 1) * (.75 + Math.random() * .5) * (zn === 'legs' ? .6 : zn === 'chest' ? 1.25 : 1);
       hurt(u, zn === 'head' ? dmg + 100 : dmg, s.vx * .05, 1.2, s.vz * .05, s.src, 'shot'); if (u.kind !== 'inf') fx(x, y, z, 0, 1, 0, .25, .12, .9, 0);
@@ -741,7 +745,9 @@ function moveUnit(u, dt, e) {
   if (u.cv && !u.inCover) { const l = Math.hypot(u.cv.x - u.x, u.cv.z - u.z) || 1; tmp.x = (u.cv.x - u.x) / l; tmp.z = (u.cv.z - u.z) / l; if (l < .25) { u.x = u.cv.x; u.z = u.cv.z; } }   // to his cover, straight
   else if (u.goal) {   // to his point in his squad's move: by the way to the squad's point, then straight to his own
     const g = u.goal, l = Math.hypot(g.x - u.x, g.z - u.z);
-    if (l > 3) goTo(u, g.sx, g.sz, tmp); else { tmp.x = (g.x - u.x) / l; tmp.z = (g.z - u.z) / l; }
+    const offset = Math.hypot(g.x - g.sx, g.z - g.sz);
+    if (l > 3 && Math.hypot(g.sx - u.x, g.sz - u.z) > offset + 1) goTo(u, g.sx, g.sz, tmp);
+    else { tmp.x = (g.x - u.x) / l; tmp.z = (g.z - u.z) / l; }
   }
   else if (routeDir(u, tmp)) { if (!tmp.x && !tmp.z) { u.moving = Math.max(0, u.moving - dt * 4); return; } }   // on his squad's route, or waiting for it
   else if (u.type === 'sniper' && perchDir(u, dt, tmp)) { if (!tmp.x && !tmp.z) { u.moving = Math.max(0, u.moving - dt * 4); return; } }   // to his perch, or on it

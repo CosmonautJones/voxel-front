@@ -304,10 +304,11 @@ const actions = {
     if (G.phase !== 'battle') return 'refused';
     const enemy = units.find(u => u.alive && u.grp === target);
     if (!enemy) return 'refused';
-    let sent = false;
+    let sent = false, incompatible = false;
     for (const g of new Set(gs)) {
       const p = actions.placementOf(g);
       if (!actions.commandable(g) || p.team === enemy.team || busy(g) || !units.some(u => u.grp === g && u.alive)) continue;
+      if (p.type === 'sniper' && enemy.kind === 'tank') { incompatible = true; continue; }
       fresh(p); delete p.pending;
       p.route = [[p.x, p.z]];
       reorder(p, units);
@@ -315,7 +316,7 @@ const actions = {
       plan.attack = target; plan.route = p.route; plan.recheck = 0;
       sent = true;
     }
-    return sent ? 'ok' : 'refused';
+    return sent ? 'ok' : incompatible ? 'incompatible' : 'refused';
   },
   order(gs, x, z, pts) { return G.phase === 'battle' ? command(gs.filter(actions.commandable), x, z, pts) : 'refused'; },
   // a skirmish building by an engineer squad of the player's: paid now, put up as the engineers work at it. The engineers
@@ -555,7 +556,7 @@ function tick(rdt) {
   stepDust(dt); stepFx(dt); stepFires(dt); stepSmoke(dt); if (G.phase === 'battle') stepFlares(dt);
   navRows(G.phase === 'battle' ? 3 : 1);
   if (G.phase === 'battle') {
-    const a0 = alive(0), a1 = alive(1), w = G.mode === 'skirmish' && !G.mission && !G.endT ? skirmishWinner(dt, units) : null;
+    const a0 = alive(0), a1 = alive(1), w = G.mode === 'skirmish' && !G.mission && !G.endT ? skirmishWinner(dt, units, buildings) : null;
     if (G.mission) { if (G.mode !== 'skirmish' && SK.points.length) stepPoints(dt, units); const res = stepObjectives(dt); if (res && !G.endT) { G.endT = .01; G.slowT = 1.6; G.win = res.win ? 0 : 1; } }   // a mission: its objectives decide it
     else if (G.mode === 'skirmish') { if (w != null) { G.endT = .01; G.slowT = 1.6; G.win = w; } }   // a skirmish: until a side is out (skirmishWinner), no time limit
     else if (stalemate(), (!a0 || !a1) && !G.endT) { G.endT = .01; G.slowT = 1.6; G.win = a0 ? 0 : a1 ? 1 : -1; }

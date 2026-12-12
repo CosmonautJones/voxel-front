@@ -61,7 +61,7 @@ export function stepSkirmish(dt, units) {
 // cheapest squad for 30 s
 const CHEAPEST = Math.min(...Object.values(TYPES).map(T => T.cost));
 const boxD = (s, x, z) => Math.hypot(Math.max(s.x0 - x, 0, x - s.x1), Math.max(s.z0 - z, 0, z - s.z1));   // 0 inside it
-export function skirmishWinner(dt, units = []) {
+export function skirmishWinner(dt, units = [], buildings = []) {
   const lost = [0, 1].map(t => {
     if (!hqAlive(t)) return true;
     const s = sites[SK.hq[t]]; let them = 0, us = 0, any = false;
@@ -71,7 +71,7 @@ export function skirmishWinner(dt, units = []) {
       if (u.team === t ? d < 12 : d < 6) u.team === t ? us++ : them++;
     }
     SK.cap[t] = them && !us ? SK.cap[t] + dt : 0;
-    SK.broke[t] = !any && SK.supply[t] < CHEAPEST ? SK.broke[t] + dt : 0;
+    SK.broke[t] = !any && SK.supply[t] < CHEAPEST && !buildings.some(b => !b.dead && b.team === t && b.q.length) ? SK.broke[t] + dt : 0;
     return SK.cap[t] >= HOLD_HQ - 1e-8 || SK.broke[t] >= BROKE - 1e-8;
   });
   return lost[0] && lost[1] ? -1 : lost[0] ? 1 : lost[1] ? 0 : null;

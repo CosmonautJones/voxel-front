@@ -38,4 +38,16 @@ module.exports = async (page, t) => {
   t.ok(result.both && result.own==='refused' && result.advanced && result.focused && result.cancelled && result.held, JSON.stringify(result));
   await page.waitForTimeout(150);
   t.eq(await marks.count(),0,'marker removed after last enemy falls');
+  const mixed = await page.evaluate(async () => {
+    const R = await import('./js/rts/routes.js'), A = RTS.actions;
+    A.edit(); A.clearSide(0); A.clearSide(1);
+    RTS.place('sniper',0,8,30); RTS.place('rifle',0,8,42); RTS.place('tank',1,88,86);
+    A.fight(); A.setSpeed(0);
+    const [s,r,tank] = RTS.G.placements.map(p => p.grp);
+    A.order([s],12,30);
+    const original = R.plans.get(s);
+    return A.attack([s],tank) === 'incompatible' && A.attack([s,r],tank) === 'ok' &&
+      original && R.plans.get(s) === original && original.attack == null && R.plans.get(r)?.attack === tank;
+  });
+  t.ok(mixed, 'mixed selection preserves incompatible squad orders and sends the rest');
 };

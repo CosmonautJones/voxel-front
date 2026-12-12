@@ -9,13 +9,13 @@ module.exports = async (page, t) => {
     A.fight(); RTS.cam.director = false; return RTS.G.placements.map(p => p.grp);
   });
   // one round from a blue man 12 m west at height y into a red man facing him; ticks 3 s and reports how he lay down
-  const SHOT = `async (g, y, hp) => {
+  const SHOT = `async (g, y, hp, kind) => {
     const U = await import('./js/rts/units.js');
     const blue = RTS.units.filter(u => u.grp === g[0]), red = RTS.units.filter(u => u.grp === g[1]);
     blue.forEach((u, i) => { u.x = 10; u.z = 20 + i * 3; u.cd = 99; }); red.forEach((u, i) => { u.x = 80; u.z = 20 + i * 3; u.cd = 99; });
     const s = blue[0], v = red[0]; s.x = 28; s.z = 50; s.cd = 99; v.x = 40; v.z = 50; v.h = -Math.PI / 2; v.hp = hp; v.cd = 99; v.tgt = s;
     const x0 = v.x, z0 = v.z;
-    U.__test.fire('bullet', 0, s.x + .7, s.y + 1.32, s.z, v.x, v.y + y, v.z, 0, s);
+    U.__test.fire(kind, 0, s.x + .7, s.y + 1.32, s.z, v.x, v.y + y, v.z, 0, s);
     let kneelFirst = false, flinch = 0, rx = [];
     for (let k = 0; k < 3 * 30; k++) {
       for (const u of RTS.units) if (u.alive) u.cd = Math.max(u.cd, 5);
@@ -27,7 +27,7 @@ module.exports = async (page, t) => {
     return { alive: v.alive, moved: +Math.hypot(v.x - x0, v.z - z0).toFixed(2), along: +(x0 - v.x < 0 ? v.x - x0 : -(x0 - v.x)).toFixed(2), rx: +(v.rx ?? 0).toFixed(2), kneelFirst, flinch: +flinch.toFixed(2),
       gun: gun ? +Math.hypot(gun.x - v.x, gun.z - v.z).toFixed(2) : -1, armed: v.armed !== false };
   }`;
-  const shot = async (y, hp) => { const g = await fresh(); return page.evaluate(async ([g, S, y, hp]) => eval(S)(g, y, hp), [g, SHOT, y, hp]); };
+  const shot = async (y, hp, kind = 'bullet') => { const g = await fresh(); return page.evaluate(async ([g, S, y, hp, kind]) => eval(S)(g, y, hp, kind), [g, SHOT, y, hp, kind]); };
 
   // deathByZone: head: down where he stood (≤ 0.5 m); chest: 0.5-1.5 m on along the round's line (east), on his back
   // (rx near -90°); legs: to his knees before he tips, then onto his front (rx near +90°)
@@ -35,6 +35,9 @@ module.exports = async (page, t) => {
   t.ok(!h.alive && h.moved <= .5, `deathByZone head: ${JSON.stringify(h)}`);
   t.ok(!c.alive && c.along >= .5 && c.along <= 1.5 && c.rx < -1.2, `deathByZone chest: ${JSON.stringify(c)}`);
   t.ok(!l.alive && l.kneelFirst && l.rx > 1.2, `deathByZone legs: ${JSON.stringify(l)}`);
+
+  const direct = await shot(1.15, 100, 'snipe');
+  t.ok(!direct.alive && direct.rx < -1.2 && direct.along >= .5, 'direct sniper hits use the chest fall');
 
   // gunFalls: the chest-shot man's rifle lies apart from him (0.4-4 m), and his body no longer carries it
   t.ok(c.gun >= .4 && !c.armed, `gunFalls: ${JSON.stringify(c)}`);

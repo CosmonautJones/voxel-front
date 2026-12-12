@@ -52,6 +52,20 @@ module.exports = async (page, t) => {
   });
   t.ok(!an.at25 && an.endT && an.win === 0, `annihilation: ${JSON.stringify(an)}`);
 
+  // A replacement paid for just before elimination must get time to leave the HQ.
+  await fresh();
+  const pending = await page.evaluate(async () => {
+    const K = await import('./js/rts/skirmish.js'), B = await import('./js/rts/bases.js'), U = await import('./js/rts/units.js');
+    for (const u of RTS.units) if (u.alive && u.team === 0) U.__test.kill(u);
+    const hq = B.buildings.find(b => b.team === 0 && b.kind === 'hq');
+    K.SK.broke[0] = 29;
+    K.SK.supply[0] = 240;
+    const bought = B.queue(hq, 'rifle');
+    RTS.tick(1 / 30, 60);
+    return { bought, broke: K.SK.broke[0], end: RTS.G.endT, queued: hq.q.length };
+  });
+  t.ok(pending.bought === 'ok' && pending.queued === 1 && !pending.end && pending.broke === 0, `reinforcing: ${JSON.stringify(pending)}`);
+
   // stillDestroys: red's HQ brought down: blue wins
   hq = await fresh();
   const sd = await page.evaluate(async () => {

@@ -39,7 +39,7 @@ Engineers put up a barracks (rocket teams, snipers), a motor pool (tanks) and gu
 units from your buildings and send them out to take the flags, hold houses and break the enemy. Red is played by a
 commander that builds, buys, takes ground, defends and attacks, and knows only what its men have seen. Destroy their HQ or hold it with infantry for 20 consecutive seconds.
 Stay within 6 m of the building. Defending infantry within 12 m reset the capture bar. A side also loses
-after 30 consecutive seconds with no units and too little supply for the cheapest squad (240). A **Difficulty** row
+after 30 consecutive seconds with no living or queued units and too little supply for the cheapest squad (240). A **Difficulty** row
 sets the commander: Recruit, Regular (the default) or Veteran.
 
 **Campaign** (the third button on the row) is **The Long Week**: eight missions over seven days across the three maps

@@ -309,7 +309,7 @@ export function bindBoard(el) {
     const g = p && A.groupAt(p.x, p.z);   // a squad, of either side, under the pointer: select it to route it, or let go of it
     if (war && g != null && ui.group.length && A.placementOf(ui.group[0])?.team !== A.placementOf(g)?.team) {
       const sent = A.attack(ui.group, g);
-      say(sent === 'ok' ? 'Attack' : 'Squad unavailable', 1.2, [p.x, p.z]);
+      say(sent === 'ok' ? 'Attack' : sent === 'incompatible' ? 'Snipers cannot attack tanks' : 'Squad unavailable', 1.2, [p.x, p.z]);
       return;
     }
     if (g != null && A.commandable(g)) ui.bsel = null;
