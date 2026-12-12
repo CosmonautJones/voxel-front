@@ -151,6 +151,32 @@ to see).
 - [ ] Run: fail.  Implement.  Run firefight battle perf: pass.
 - [ ] Commit.
 
+### Task 9b: A skirmish ends (added by the player: "no way to win skirmish? goes on forever")
+
+**Files:** `js/rts/skirmish.js`, `js/rts/ui.js` (the strip), `tests/skirmishwin.test.js`.
+
+Today a side loses only when its HQ building is brought down (`skirmishWinner`); a side with no men and no money
+left, or an HQ nobody defends, goes on for ever.
+- [ ] Checks `capturesHQ` (infantry of one side within 6 m of the other's HQ, none of its owner's within 12 m, for
+  20 s: that side wins; an owner's man walking back in stops and resets the count), `captureShows` (the strip shows
+  the count, as a bar filling over the HQ's corner of the strip, while it runs), `annihilation` (a side with no units
+  and too little supply to buy the cheapest squad for 30 s loses), `stillDestroys` (bringing down the HQ still wins).
+- [ ] Run: fail.  Implement in `skirmishWinner`: `SK.cap[t]` seconds held against side t, `SK.broke[t]` seconds without
+  men or money.  Run skirmish commander ui perf: pass.
+- [ ] Commit.
+
+### Task 9c: Formation facing and shape (added by the player: "set a key to be able to rotate formation")
+
+**Files:** `js/rts/select.js` (`formation`), `js/rts/main.js` (keys, the ghost), `tests/formation.test.js`.
+
+- [ ] Checks `xTurnsFacing` (X while placing a move point turns the formation's facing 45° each press: the men's
+  points, taken about their middle, turn with it), `zCyclesShape` (Z cycles line, wedge, column, staggered: a wedge's
+  middle man is furthest forward, a staggered line alternates 2 m deep), `ghostShows` (while the button is down, a
+  ghost point per man is drawn where he will stand), `keysSheetLists` (the keys sheet lists X and Z under Select & order).
+- [ ] Run: fail.  Implement `formation(from, x, z, form, facing)`; facing null keeps today's (along the march).  Run
+  formation orders routes ui: pass.
+- [ ] Commit.
+
 ### Task 10: The whole suite, the README
 
 - [ ] Full suite; fix regressions (each a ruling or a fix with its check).
