@@ -17,7 +17,7 @@ const srv = http.createServer((q, r) => {
   const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ['--use-gl=angle', '--use-angle=' + (process.env.ANGLE_BACKEND || 'swiftshader'), '--enable-webgl', '--ignore-gpu-blocklist'] });
   let fails = 0, passes = 0;
   for (const name of names) {
-    const page = await browser.newPage({ viewport: { width: +process.env.W || 1280, height: +process.env.H || 720 }, deviceScaleFactor: +process.env.DPR || 1 });
+    const page = await browser.newPage({ hasTouch: name === 'mobile', isMobile: name === 'mobile', viewport: { width: +process.env.W || 1280, height: +process.env.H || 720 }, deviceScaleFactor: +process.env.DPR || 1 });
     const errs = [];
     page.on('pageerror', e => errs.push(e.message));
     page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); if (process.env.VERBOSE) console.log('  [page]', m.text()); });

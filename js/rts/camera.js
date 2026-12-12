@@ -9,7 +9,7 @@ export const cam = {
   keys: {}, drag: null, director: false, dirT: 0, shake: 0, hot: [],
 };
 const MIN_D = 16, MAX_D = MAP_M > 96 ? 320 : 150;
-export const zoomK = () => (cam.dist - MIN_D) / (MAX_D - MIN_D);
+export const zoomK = () => Math.min(1, (cam.dist - MIN_D) / (MAX_D - MIN_D));
 
 camera.fov = 30; camera.near = .3; camera.far = 2400; camera.updateProjectionMatrix();
 
@@ -33,7 +33,7 @@ export function stepCam(dt, rdt) {
     }
     cam.gyaw += .035 * rdt; cam.gdist += (52 - cam.gdist) * (1 - Math.exp(-.3 * rdt));
   }
-  cam.gx = Math.max(-10, Math.min(MAP_M + 10, cam.gx)); cam.gz = Math.max(-10, Math.min(MAP_M + 10, cam.gz)); cam.gdist = Math.max(MIN_D, Math.min(MAX_D, cam.gdist));
+  cam.gx = Math.max(-10, Math.min(MAP_M + 10, cam.gx)); cam.gz = Math.max(-10, Math.min(MAP_M + 10, cam.gz)); cam.gdist = Math.max(MIN_D, Math.min(innerHeight > innerWidth ? Math.max(MAX_D, MAP_M * 2.5) : MAX_D, cam.gdist));
   const e = 1 - Math.exp(-9 * rdt);
   cam.tx += (cam.gx - cam.tx) * e; cam.tz += (cam.gz - cam.tz) * e; cam.yaw += (cam.gyaw - cam.yaw) * e; cam.pitch += (cam.gpitch - cam.pitch) * e; cam.dist += (cam.gdist - cam.dist) * e;
   const cp = Math.cos(cam.pitch), h = Math.sin(cam.pitch) * cam.dist;

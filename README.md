@@ -4,6 +4,8 @@ A tilt-shift real-time strategy game on a destructible voxel engine: a battle si
 
 **Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.8.2 adds bigger grenade effects, more damage to scenery and a single destination ring for group moves. Fields, windows and fire have a new look, and more of the board stays in focus.
 
+Open **Menu** to switch modes, select a battlefield or change match rules. The sliders button opens Settings during setup or battle. On touchscreens, tap a squad and choose **Add squad** to include more friendly squads. Tap the formation button, then tap the destination. Drag to pan and pinch to zoom.
+
 **[Play Beachhead](https://travisjohnjones.com/voxel-front/index.html?front=large)** opens a fictional D-Day-inspired landing with 273 units per side. Press Space to simulate it, or change the setup and command either army. Heartland offers an inland alternative with farm villages and market squares. Both large boards support Battle and Skirmish. Changing size loads a fresh board. Classic maps retain the campaign.
 
 **[Load 910 units](https://travisjohnjones.com/voxel-front/index.html?front=large&army=mass)** starts a fresh 455-a-side Beachhead with a 24k budget. Use the size buttons in setup to switch. The larger preset can run slowly on some machines.

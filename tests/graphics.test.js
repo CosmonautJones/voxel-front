@@ -10,8 +10,10 @@ module.exports = async(page,t)=>{
     t.ok(r[0]===mode && r[1]>0 && r[1]<=2 && r[2]<=4096, JSON.stringify(r));
   }
   await page.click('#gear');
+  await page.click('#hub');
   await page.click('#scale');
   await page.waitForFunction(()=>window.RTS && RTS.info().map==='Beachhead');
+  await page.click('#hub');
   await page.click('#mass');
   await page.waitForFunction(()=>window.RTS && location.search.includes('army=mass'));
   const r=await page.evaluate(()=>{

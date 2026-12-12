@@ -707,7 +707,6 @@ bindCam(renderer.domElement); bindBoard(renderer.domElement); bindKeys();
 resetWorld(); setPhase('setup'); frameMap();
 if (LARGE) {
   ui.budget = 2;
-  cam.gdist = 242; cam.gpitch = .78; cam.gyaw = -.22;
   // An editable opening. The first wave starts on the sand, the second behind it.
   const rows = MASS ? 20 : 12;
   for (let i = 0; i < rows; i++) {
@@ -729,6 +728,16 @@ if (LARGE) {
   }
   refresh(); say('Beachhead · 160 × 160 · Command either side or press Space to simulate', 6);
 }
+// A portrait phone sees the battle along its long axis, blue in the foreground.
+function orientBoard() {
+  if (innerWidth < innerHeight) {
+    cam.gyaw = -Math.PI / 2; cam.gpitch = .65; cam.gdist = MAP_M * 1.87;
+  } else {
+    cam.gyaw = LARGE ? -.22 : -.62; cam.gpitch = LARGE ? .78 : .86; cam.gdist = LARGE ? 242 : 92;
+  }
+}
+orientBoard();
+matchMedia('(orientation: portrait)').addEventListener('change', () => { if (G.phase === 'setup') orientBoard(); });
 cam.tx = cam.gx; cam.tz = cam.gz; cam.dist = 160; cam.pitch = 1.2; cam.yaw = -1.4;   // the opening shot sweeps down onto the board
 await initTilt();
 requestAnimationFrame(frame);

@@ -134,9 +134,18 @@ export function initUI(actions) {
   $('tilt').oninput = e => { TS.amount = +e.target.value; };
   $('tod').onclick = () => A.cycleTod();
   $('dir').onclick = () => { cam.director = !cam.director; refresh(); };
+  $('hub').onclick = () => showHub(!document.body.hasAttribute('data-menu'));
+  $('closeHub').onclick = () => showHub(false);
+  $('closeSettings').onclick = () => settings(false);
+  $('screenShade').onclick = () => { showHub(false); settings(false); };
+  $('openSettings').onclick = () => settings(true);
+  $('touchGroup').onclick = () => {
+    ui.multi = !ui.multi;
+    refresh();
+  };
   const closeKeys = () => { $('keys').hidden = true; refresh(); };
   $('help').onclick = () => {
-    $('view').hidden = true; $('gear').classList.remove('on');
+    settings(false);
     $('keys').hidden = false; refresh(); $('closeKeys').focus();
   };
   $('closeKeys').onclick = closeKeys;
@@ -153,7 +162,7 @@ export function initUI(actions) {
     return [u.x, u.y + 2.6, u.z];
   });
   $('formation').onclick = cycleFormation;
-  $('gear').onclick = () => { const v = $('view'); v.hidden = !v.hidden; if (v.hidden) $('keys').hidden = true; $('gear').classList.toggle('on', !v.hidden); };   // the view settings, folded away
+  $('gear').onclick = () => settings($('view').hidden);
   for (const el of document.querySelectorAll('.panel, #bar, #view, #gear, #formation, #endc')) for (const ev of ['pointerdown', 'wheel', 'contextmenu']) el.addEventListener(ev, e => e.stopPropagation(), { passive: ev !== 'contextmenu' });
   refresh();
 }
@@ -178,6 +187,19 @@ function pickBuild(k) {
   if (ui.build) say(`${A.buildingKinds()[k].name}: click a spot in your zone, or by a flag you hold. Right-click to cancel`, 2.4);
   refresh();
 }
+function showHub(on) {
+  if (on) settings(false);
+  document.body.toggleAttribute('data-menu', on);
+  $('hub').setAttribute('aria-expanded', String(on));
+  $('screenShade').hidden = !on && $('view').hidden;
+}
+function settings(on) {
+  if (on) showHub(false);
+  $('view').hidden = !on;
+  $('screenShade').hidden = !on && !document.body.hasAttribute('data-menu');
+  $('gear').classList.toggle('on', on);
+  $('gear').setAttribute('aria-expanded', String(on));
+}
 const forms = ['line', 'wedge', 'box', 'file'];
 function cycleFormation() {
   if (ui.group.length < 2) return;
@@ -201,6 +223,9 @@ export function refresh() {
   document.body.dataset.phase = ph; const sk = A.mode() === 'skirmish'; document.body.dataset.mode = A.mode();
   const cs = A.campScreen(); if (cs) document.body.dataset.camp = cs; else delete document.body.dataset.camp;
   document.querySelectorAll('#modes button').forEach(b => b.classList.toggle('on', +b.dataset.mode === (cs ? 2 : sk ? 1 : 0)));
+  if (ph !== 'setup' || cs) showHub(false);
+  $('currentField').textContent = (sk ? 'Skirmish' : 'Battle') + ' · ' + MAPS[A.map()].name;
+  if (cs === 'camp' && !$('rules').dataset.initialized) { $('rules').open = innerHeight > 680; $('rules').dataset.initialized = '1'; }
   if (cs) campPanels(cs);
   document.querySelectorAll('#maps button').forEach(b => b.classList.toggle('on', +b.dataset.map === A.map()));
   document.querySelectorAll('#conds button').forEach(b => b.classList.toggle('on', +b.dataset.cond === A.cond()));
@@ -214,6 +239,10 @@ export function refresh() {
   }).join('');
   document.body.classList.toggle('red', ui.team === 1);
   if (ui.group.some(g => !A.placementOf(g))) ui.group = ui.group.filter(g => A.placementOf(g));
+  if (!ui.group.length || ph === 'over') ui.multi = false;
+  $('touchGroup').hidden = !ui.group.length || ph === 'over';
+  $('touchGroup').setAttribute('aria-pressed',String(!!ui.multi));
+  $('touchGroup').textContent = ui.multi ? 'Done · ' + ui.group.length : 'Add squad';
   $('formation').hidden = ph === 'over' || ui.group.length < 2;
   document.body.toggleAttribute('data-sel', ui.group.length > 0);
   $('plans').classList.toggle('on', A.plansOn());
@@ -297,6 +326,7 @@ export function bindBoard(el) {
   });
   el.addEventListener('pointerleave', () => { const was = shown(); ui.hover = null; ui.aim = null; if (shown() !== was) cards(); });
   el.addEventListener('pointerdown', e => {
+    if (e.pointerType === 'touch' && !e.isPrimary) { down = null; return; }
     down = [e.clientX, e.clientY, e.button, performance.now(), e.shiftKey]; path = null; ui.draft = null;
     if (A.phase() === 'over' || e.button !== 0 || e.shiftKey || e.pointerType === 'touch' || !ui.group.length || ui.build) return;
     const p = groundPick(e.clientX, e.clientY);
@@ -335,6 +365,13 @@ export function bindBoard(el) {
     }
     if (btn !== 0) return;
     const g = p && A.groupAt(p.x, p.z);   // a squad, of either side, under the pointer: select it to route it, or let go of it
+    if (ui.multi && e.pointerType === 'touch') {
+      if (g != null && A.commandable(g) && A.placementOf(g)?.team === A.placementOf(ui.group[0])?.team) {
+        ui.group = ui.group.includes(g) ? ui.group.filter(k => k !== g) : [...ui.group, g];
+        refresh(); return;
+      }
+      ui.multi = false; refresh();
+    }
     if (war && g != null && ui.group.length && A.placementOf(ui.group[0])?.team !== A.placementOf(g)?.team) {
       const sent = A.attack(ui.group, g);
       say(sent === 'ok' ? 'Attack' : sent === 'incompatible' ? 'Snipers cannot attack tanks' : 'Squad unavailable', 1.2, [p.x, p.z]);
@@ -420,6 +457,10 @@ export function bindKeys() {
     // The camera listens first. Reserve F for groups, including held-key repeats.
     if (e.code === 'KeyF' && ui.group.length > 1) cam.keys.KeyF = false;
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.repeat) return;
+    if (!$('view').hidden || document.body.hasAttribute('data-menu')) {
+      if (e.code === 'Escape') { settings(false); showHub(false); }
+      return;
+    }
     if (!$('keys').hidden) {
       if (e.code === 'Escape') $('closeKeys').click();
       return;
