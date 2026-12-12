@@ -1,0 +1,11 @@
+# SDD ledger — plan: /home/user/vf-hud/docs/superpowers/plans/2026-12-11-war-table-hud.md
+Pre-flight: Task 1 produces toScreen/say(at)/stepWorldUI, consumed by Task 4 (prod chips, squad label) — same signatures; Tasks 2,3,5 share index.html CSS only — no conflict
+Task 1: complete (commits 0ee6a7d..452f273, tests: env THREE_DIR=/tmp/claude-0/s/971897670840/scratchpad/three/package node tests/run.js hud waves bases production ui dots → 45 passed, 0 failed)
+Task 2: Ruling: the release's module tags move to ?v=10 (v0.7.1 took ?v=9 for the review fixes) — cost if wrong: none
+Task 2: Ruling: frosted glass is gone everywhere (the .panel rule), not only in battle — setup panels are redone in Tasks 3 and 5 anyway — cost if wrong: setup looks flatter until then
+Task 2: Ruling: the Task 2 checks were written before the code but first run after it (the browser was busy); they were run on the Task 1 commit and failed there (frosted bar and view, no gear) — cost if wrong: none
+Task 2: complete (commits 254dbca..d23430c, tests: env THREE_DIR=/tmp/claude-0/s/971897670840/scratchpad/three/package node tests/run.js hud ui skirmish objectives review7 → 49 passed, 0 failed)
+Task 3: Ruling: the long how-to tips move into the Keys popover (one per mode, as before); the setup screen keeps only the short hint over FIGHT — cost if wrong: a first-time player has to open Keys to read them
+Task 3: Ruling: task-done re-ran only ui after a 121/1 run of the full list (hud ui battle skirmish dots engineers fixes formation orders pathfix paths review6 smoke missions) on the same game code; the one failure was ui's thumbsMatchTeam pointing the mouse at (60, 300), where the old left panel was and the board now is — the check now hovers over the tray — cost if wrong: none, the game code is unchanged between the runs
+Task 3: complete (commits d23430c..e7847a9, tests: env THREE_DIR=/tmp/claude-0/s/971897670840/scratchpad/three/package node tests/run.js ui → 23 passed, 0 failed)
+Ruling: after Task 3 the HUD plan pauses for the firefight plan (docs/superpowers/plans/2026-12-12-firefight.md), which the player asked for mid-round as the bigger problem; Tasks 4-6 resume after it, and the v0.8.0 release carries both — cost if wrong: the HUD's last pieces ship later
