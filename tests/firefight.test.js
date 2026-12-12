@@ -1,11 +1,13 @@
 // Firefights, measured: two rifle squads with no orders meet across open ground. They should stop at fighting range
 // and trade fire from cover (not walk into each other), keep their marks, stay together as squads, and still settle it.
-const PROBE = async (page, map, sec) => page.evaluate(async ([map, sec]) => {
+const PROBE = async (page, map, sec, routes = false) => page.evaluate(async ([map, sec, routes]) => {
   const A = RTS.actions, U = await import('./js/rts/units.js');
   if (RTS.G.phase !== 'setup') A.edit(); A.setMode(0); A.setMap(map); A.setCond(0); A.clearSide(0); A.clearSide(1);
-  RTS.place('rifle', 0, 20, 50); RTS.place('rifle', 1, 76, 50); A.fight(); RTS.cam.director = false;
+  RTS.place('rifle', 0, 20, 50); RTS.place('rifle', 1, 76, 50);
+  if (routes) { RTS.G.placements[0].route = [[80, 50]]; RTS.G.placements[1].route = [[16, 50]]; }   // both sent through the other
+  A.fight(); RTS.cam.director = false;
   const men = RTS.units.filter(u => u.type === 'rifle'), dt = 1 / 30;
-  let contact = -1, closest = 1e9, still = 0, fighting = 0, switches = 0, spread = 0, spreadN = 0, t = 0;
+  let nn = 0, nnN = 0, contact = -1, closest = 1e9, still = 0, fighting = 0, switches = 0, spread = 0, spreadN = 0, t = 0;
   const shotD = [], last = new Map(), seen = new Set();
   for (; t < sec; t += dt) {
     RTS.tick(dt, 1);
@@ -19,6 +21,7 @@ const PROBE = async (page, map, sec) => page.evaluate(async ([map, sec]) => {
       const k = last.get(u); if (k !== undefined && u.tgt && k && u.tgt !== k && k.alive) switches++; if (u.tgt) last.set(u, u.tgt);
       if (u.tgt && u.los && Math.hypot(u.tgt.x - u.x, u.tgt.z - u.z) <= u.T.range) { fighting++; if (u.moving < .2) still++; }
     }
+    if (contact >= 0 && (Math.round(t / dt) % 15 === 0)) for (const s of [b, r]) if (s.length > 1) for (const u of s) { nn += Math.min(...s.filter(o => o !== u).map(o => Math.hypot(o.x - u.x, o.z - u.z))); nnN++; }
     if (contact < 0 && (Math.round(t / dt) % 15 === 0)) for (const s of [b, r]) {
       const cx = s.reduce((a, u) => a + u.x, 0) / s.length, cz = s.reduce((a, u) => a + u.z, 0) / s.length;
       spread += Math.max(...s.map(u => Math.hypot(u.x - cx, u.z - cz))); spreadN++;
@@ -28,12 +31,12 @@ const PROBE = async (page, map, sec) => page.evaluate(async ([map, sec]) => {
   const alive = [0, 1].map(k => men.filter(u => u.alive && u.team === k).length);
   return { map, contact: +contact.toFixed(1), closest: +closest.toFixed(1), shotMed: +(shotD[shotD.length >> 1] || 0).toFixed(1), shots: shotD.length,
     still: +(still / Math.max(1, fighting)).toFixed(2), switchesPerMin: +(switches / Math.max(1, men.length) / (t / 60)).toFixed(1),
-    spread: +(spread / Math.max(1, spreadN)).toFixed(1), t: +t.toFixed(1), alive };
-}, [map, sec]);
+    spread: +(spread / Math.max(1, spreadN)).toFixed(1), nn: +(nn / Math.max(1, nnN)).toFixed(1), t: +t.toFixed(1), alive };
+}, [map, sec, routes]);
 
 module.exports = async (page, t) => {
-  for (const map of [2, 0]) {
-    const r = await PROBE(page, map, 120); t.log(JSON.stringify(r));
+  for (let [map, routes] of [[2, false], [0, false], [2, true], [0, true]]) {
+    const r = await PROBE(page, map, 120, routes); t.log(JSON.stringify(r)); map += routes ? ', routes' : '';
     // holdsAtRange: after contact no man walks within 12 m of an enemy, and men in a fight stand to fire most of the time
     t.ok(r.closest >= 12 && r.still >= .75, `holdsAtRange (map ${map}): closest ${r.closest} m after contact, ${Math.round(r.still * 100)}% of fighting time standing`);
     // fightsAtRange: half the rounds go at marks 15 m or more away
@@ -42,6 +45,8 @@ module.exports = async (page, t) => {
     t.ok(r.switchesPerMin < 3, `keepsMarks (map ${map}): ${r.switchesPerMin} switches a man a minute`);
     // squadsTogether: on the way in, no man is more than 7 m from his squad's middle, on average
     t.ok(r.spread <= 7, `squadsTogether (map ${map}): ${r.spread} m`);
+    // spacedOut: in a fight, a man's nearest squadmate is 2 m off or more, on average (one grenade, one man)
+    t.ok(r.nn >= 2, `spacedOut (map ${map}): ${r.nn} m to the nearest squadmate`);
     // settles: one side is broken inside two minutes
     t.ok(!r.alive[0] || !r.alive[1] || r.t < 120, `settles (map ${map}): ${r.t} s, left ${r.alive}`);
   }
