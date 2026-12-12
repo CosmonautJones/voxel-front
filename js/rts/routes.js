@@ -1,6 +1,6 @@
 // ───────────────────────── routes: a squad's planned waypoints, and the flow fields that lead it from one to the next
 // A plan belongs to a squad (its group). The squad's leader is its first living man; the waypoint advances when he
-// is within 2 m of it, or when he has been stuck (no metre nearer it in 6 s). After the last waypoint the squad
+// is within 2 m of it, or when he has been stuck (6 s without getting on). After the last waypoint the squad
 // holds, or occupies the building the route ends in. Squads without a route have no plan and hunt as before.
 import { fillField, flowDirF, cellOf, canWalk, doorOpen, nav } from './nav.js';
 import { NC, ZONES, ZZ } from './config.js';
@@ -231,11 +231,14 @@ export function stepPlans(dt, units, t = 0) {
       plan.wait = lead > (plan.wait ? 3 : 6) || behind < (plan.wait ? 1 : 0);
       if (plan.wait) { plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; continue; }
     }
-    // stuck: 6 s without getting on: a metre nearer the point by the way there, or (no way there) two metres from where
-    // he was; a leader jostled along a wall by his own men is not getting on
-    const F = plan.mode === 'move' && fieldTo(plan.pts[plan.i][0], plan.pts[plan.i][1], false), k0 = cellOf(plan.lx, plan.lz), k1 = cellOf(L.x, L.z);
-    if (F && F[k0] < 1e8 && F[k1] < 1e8 ? F[k0] - F[k1] >= 1 : Math.hypot(L.x - plan.lx, L.z - plan.lz) >= 2) { plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; }
-    else if ((plan.stuck += dt) >= 6) {
+    // stuck: 6 s in a row each getting him less than half a metre on: nearer the point by the way there, or (no way
+    // there) from where he was; a leader jostled along a wall by his own men is not getting on
+    if ((plan.sec = (plan.sec || 0) + dt) >= 1) {
+      const F = plan.mode === 'move' && fieldTo(plan.pts[plan.i][0], plan.pts[plan.i][1], false), k0 = cellOf(plan.lx, plan.lz), k1 = cellOf(L.x, L.z);
+      const gain = F && F[k0] < 1e8 && F[k1] < 1e8 ? F[k0] - F[k1] : Math.hypot(L.x - plan.lx, L.z - plan.lz);
+      plan.sec = 0; plan.lx = L.x; plan.lz = L.z; if (gain >= .5) plan.stuck = 0;
+    }
+    if ((plan.stuck += dt) >= 6) {
       if (plan.breach?.state === 'go' && plan.i === plan.breach.i) { if (plan.stuck >= 10) { plan.breach.state = 'off'; advance(plan); } }   // the wall can't be reached
       else if (plan.mode === 'occupy') giveUp(plan, units); else advance(plan);
     }   // a way in that is blocked: give it up and hunt
