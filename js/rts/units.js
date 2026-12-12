@@ -613,6 +613,9 @@ function stepUnit(u, dt) {
   let move = true;
   if (u.kind === 'inf') {
     if (u.cv) { u.inCover = Math.hypot(u.cv.x - u.x, u.cv.z - u.z) < .35; move = !u.inCover; }
+    // Two squads can pick the same piece of cover. Stop advancing toward a nearby visible rival.
+    if (u.cv && !u.inCover && e && u.los && d < 10 && actOf(u.grp) !== 'fallBack' &&
+        (u.cv.x - u.x) * dx + (u.cv.z - u.z) * dz > 0) dropCover(u);
     const pm = planOf(u)?.mode, push = (pm === 'move' || pm === 'occupy' || pm === 'breach') && !u.slot && !u.pinned, shoot = (!u.cv || u.inCover) && inRange && (u.los || u.blindF || u.type === 'rocket') && !(u.slot && u.pinned) && !u.planting, spr = u.blindF ? 3 : 1;
     // his squad's fire and movement (tactics.js): his own point to go to; pinned, only a falling-back squad moves
     const free = !pm || pm === 'hunt';   // the squad's own moves are for squads under no order (a held point stays held)

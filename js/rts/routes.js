@@ -227,6 +227,9 @@ export function stepPlans(dt, units, t = 0) {
       alive++; if (u.pinned) pinned++; const e = u.tgt;
       if (e && e.alive && u.los) { sight = true; if (Math.hypot(e.x - u.x, e.z - u.z) < 12) close = true; }
     }
+    // A marching squad may be seen before its own target scan catches up. Stop for close contact either way.
+    if (!close && plan.mode === 'move') close = units.some(o => o.alive && o.los && o.tgt?.alive &&
+      o.tgt.grp === plan.grp && o.team !== plan.team && Math.hypot(o.x - o.tgt.x, o.z - o.tgt.z) < 12);
     plan.quiet = sight ? 0 : plan.quiet + dt;
     // smoke when in trouble: a squad on its way with no smoke of its own planned, a man hit (or down) or pinned, and
     // no one able to see who is doing it, throws a grenade toward the enemy; at most one every 15 s

@@ -2,6 +2,16 @@
 // and trade fire from cover (not walk into each other), keep their marks, stay together as squads, and still settle it.
 const PROBE = async (page, map, sec, routes = false) => page.evaluate(async ([map, sec, routes]) => {
   const A = RTS.actions, U = await import('./js/rts/units.js');
+  const T = await import('./js/rts/tactics.js'), R = await import('./js/rts/routes.js');
+  // Reproduce each scenario independently. Keep the tick loop synchronous so browser frames cannot add steps.
+  const random = Math.random;
+  let q = 99 + map + Number(routes);
+  Math.random = () => {
+    q = q + 0x6D2B79F5 | 0;
+    let x = Math.imul(q ^ q >>> 15, 1 | q);
+    x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x;
+    return ((x ^ x >>> 14) >>> 0) / 4294967296;
+  };
   if (RTS.G.phase !== 'setup') A.edit(); A.setMode(0); A.setMap(map); A.setCond(0); A.clearSide(0); A.clearSide(1);
   RTS.place('rifle', 0, 20, 50); RTS.place('rifle', 1, 76, 50);
   if (routes) { RTS.G.placements[0].route = [[80, 50]]; RTS.G.placements[1].route = [[16, 50]]; }   // both sent through the other
@@ -17,7 +27,7 @@ const PROBE = async (page, map, sec, routes = false) => page.evaluate(async ([ma
     let dmin = 1e9, pair = null; for (const p of b) for (const q of r) { if (!(p.tgt === q && p.los || q.tgt === p && q.los)) continue; const d = Math.hypot(p.x - q.x, p.z - q.z); if (d < dmin) { dmin = d; pair = [p, q]; } }   // men in sight of each other: across a wall is not charging
     if (contact < 0 && live.some(u => u.tgt && u.los && u.tgt.kind === 'inf')) contact = t;
     // (a side down to its last man is broken: the end of it is not judged)
-    if (contact >= 0 && dmin < closest && b.length > 1 && r.length > 1) { closest = dmin; const T = await import('./js/rts/tactics.js'), R = await import('./js/rts/routes.js'); why = { t: +t.toFixed(1), at: pair.map(u => [+u.x.toFixed(1), +u.z.toFixed(1), T.actOf(u.grp), R.planOf(u)?.mode || '-', u.goal ? 'G' : '', u.cv ? (u.inCover ? 'C' : 'c') : '', u.pinned ? 'P' : '', u.tgt ? (u.los ? 'L' : 'l') : '-', u.slot ? 'W' : '', u.flee ? 'F' : ''].join(',')) }; }
+    if (contact >= 0 && dmin < closest && b.length > 1 && r.length > 1) { closest = dmin; why = { t: +t.toFixed(1), at: pair.map(u => [+u.x.toFixed(1), +u.z.toFixed(1), T.actOf(u.grp), R.planOf(u)?.mode || '-', u.goal ? 'G' : '', u.cv ? (u.inCover ? 'C' : 'c') : '', u.pinned ? 'P' : '', u.tgt ? (u.los ? 'L' : 'l') : '-', u.slot ? 'W' : '', u.flee ? 'F' : ''].join(',')) }; }
     for (const u of live) {
       const k = last.get(u); if (k !== undefined && u.tgt && k && u.tgt !== k && k.alive) switches++; if (u.tgt) last.set(u, u.tgt);
       if (u.tgt && u.los && Math.hypot(u.tgt.x - u.x, u.tgt.z - u.z) <= u.T.range) { fighting++; if (u.moving < .2) still++; }
@@ -28,6 +38,7 @@ const PROBE = async (page, map, sec, routes = false) => page.evaluate(async ([ma
       spread += Math.max(...s.map(u => Math.hypot(u.x - cx, u.z - cz))); spreadN++;
     }
   }
+  Math.random = random;
   shotD.sort((a, b) => a - b);
   const alive = [0, 1].map(k => men.filter(u => u.alive && u.team === k).length);
   return { map, why, contact: +contact.toFixed(1), closest: +closest.toFixed(1), shotMed: +(shotD[shotD.length >> 1] || 0).toFixed(1), shots: shotD.length,
