@@ -204,7 +204,7 @@ if(uStressOn>.5){
 }
 vec3 la=abs(vLp)*10.;float lm=la.x+la.y+la.z-max(la.x,max(la.y,la.z))-min(la.x,min(la.y,la.z));float lf=clamp(1.-fwidth(lm)*2.4,0.,1.);diffuseColor.rgb*=(1.-.2*smoothstep(.8,1.,lm)*lf)*(1.+(fract(sin(dot(floor(vWq*40.),vec3(12.9898,78.233,37.719)))*43758.5453)-.5)*.08*lf);`);
 };
-export const glassMat = new THREE.MeshStandardMaterial({ roughness: 0.05, metalness: 0.6, transparent: true, opacity: 0.5, depthWrite: false, flatShading: true, envMapIntensity: 1.5 });
+export const glassMat = new THREE.MeshStandardMaterial({ roughness: .22, metalness: .35, transparent: true, opacity: .85, depthWrite: true, flatShading: true, envMapIntensity: .62 });
 export const waterMat = new THREE.MeshStandardMaterial({ roughness: 0.08, metalness: 0.15, transparent: true, opacity: 0.66, depthWrite: false, flatShading: true });
 glassMat.customProgramCacheKey = () => 'glass-cut';
 glassMat.onBeforeCompile = s => {

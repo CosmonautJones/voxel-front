@@ -11,7 +11,7 @@ import { GRID, MAP_M, TYPES, ORDER, ZONES, ZZ, BUDGETS, WPN } from './config.js'
 import { groundSetup, buildMap, zoneMeshes, MAPS } from './map.js';
 import { navAll, navRows } from './nav.js';
 import { scanSites, capacity } from './sites.js';
-import { startPlans, startPlan, releasePlans, reorder, plans, planOpts } from './routes.js';
+import { startPlans, startPlan, tryShelter, releasePlans, reorder, plans, planOpts } from './routes.js';
 import { stepSmoke, clearSmoke, setWind } from './smoke.js';
 import { COND, cond, setCond, armFlares, clearFlares, stepFlares } from './conditions.js';
 import { sites, siteAt, siteAlive, retireDoors } from './sites.js';
@@ -344,7 +344,7 @@ const actions = {
     if (G.mission) { if (G.mode !== 'skirmish') resetPoints(); startObjectives(G.mission, missionCtx()); startWaves(G.mission.waves); } else { stopObjectives(); stopWaves(); }
     clearMarks();
     if (G.mode === 'skirmish') for (const p of G.placements) if (!(p.route || []).length && (p.occ ?? -1) < 0) p.route = [[p.x, p.z]];   // no orders: hold there
-    startPlans(G.placements, units); if (G.mode === 'skirmish') { setDifficulty(G.diff, 1, !!G.mission?.harder); startSkirmish(); resetCommander(); } setPhase('battle'); setSpeed(1);
+    shelterAt = 2; startPlans(G.placements, units); if (G.mode === 'skirmish') { setDifficulty(G.diff, 1, !!G.mission?.harder); startSkirmish(); resetCommander(); } setPhase('battle'); setSpeed(1);
     say('Battle!', 1.4); hotspot(MAP_M / 2, MAP_M / 2, 1);
   },
   setSpeed,
@@ -450,6 +450,7 @@ function buildFor(g, kind, x, z) {
   return 'ok';
 }
 // the red commander's hands: its squads, its orders and its builds go through the same rules as the player's
+let shelterAt = 2;
 const red = {
   squads: t => G.placements.filter(p => p.team === t).map(p => { const L = units.find(u => u.grp === p.grp && u.alive); return L && { grp: p.grp, type: p.type, x: L.x, z: L.z, mode: plans.get(p.grp)?.mode || null }; }).filter(Boolean),
   order: (gs, x, z) => command(gs, x, z),
@@ -536,7 +537,12 @@ function tick(rdt) {
   let sp = G.phase === 'battle' ? G.speed : 1;
   if (G.slowT > 0) { G.slowT -= rdt; sp *= .3; }
   const dt = rdt * sp;
-  if (G.phase === 'battle' && dt > 0) { const t0 = performance.now(); stepBattle(dt); pendingOrders(); if (G.mode === 'skirmish') { stepPosts(dt); stepSkirmish(dt, units); stepBuildings(dt, units); stepProduction(dt, produce); stepCommander(dt, 1, red); } if (G.mission && !G.endT) stepWaves(dt, waveApi); if (G.mission && G.mode !== 'skirmish') stepPosts(dt); if (G.mission && G.mode !== 'skirmish' && buildings.length) stepBuildings(dt, units); stepMarks(dt); G.battleMs += performance.now() - t0; G.battleN++; G.time += dt; }
+  if (G.phase === 'battle' && dt > 0) { const t0 = performance.now(); stepBattle(dt); pendingOrders();
+    if (!G.mission && G.time >= shelterAt) {
+      shelterAt = G.time + 1;
+      tryShelter(G.placements.filter(p => p.team === 1 && units.some(u => u.alive && u.grp === p.grp)), units, G.mode === 'skirmish');
+    }
+    if (G.mode === 'skirmish') { stepPosts(dt); stepSkirmish(dt, units); stepBuildings(dt, units); stepProduction(dt, produce); stepCommander(dt, 1, red); } if (G.mission && !G.endT) stepWaves(dt, waveApi); if (G.mission && G.mode !== 'skirmish') stepPosts(dt); if (G.mission && G.mode !== 'skirmish' && buildings.length) stepBuildings(dt, units); stepMarks(dt); G.battleMs += performance.now() - t0; G.battleN++; G.time += dt; }
   runTimers(dt);
   acc += dt; let steps = 0; const maxS = Math.ceil(4 * Math.max(1, sp));
   while (acc >= STEP && steps < maxS) { stepChunks(STEP); stepParticles(STEP); acc -= STEP; steps++; }

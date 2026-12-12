@@ -15,6 +15,7 @@ import { stepTactics, clearTactics, squadOf, nearestContact, holdRange, sawEnemy
 import { dig } from './terrain.js';
 import { scorch, blood } from './map.js';
 import { findCover, claimCell, releaseCell, clearClaims, poseFor, stepDuck } from './cover.js';
+import { clear as directWalk } from './spots.js';
 import { stepPlans, routeDir, entering, clearPlans, planOf, walkable, threatPoint, leaveDir, goTo, fieldTo } from './routes.js';
 import { shake, hotspot, cam } from './camera.js';
 import { clouds, smokeBlocks } from './smoke.js';
@@ -344,7 +345,7 @@ function impact(s, x, y, z, u) {
     }
     if (u) {   // a round in the head kills (any man: none has over 100 hp); one in the legs does least
       const zn = u.kind === 'inf' && hitZone(u, u.hitY), dmg = w.dmg * (w.vs[u.kind] ?? 1) * (.75 + Math.random() * .5) * (zn === 'legs' ? .6 : zn === 'chest' ? 1.25 : 1);
-      hurt(u, zn === 'head' ? dmg + 100 : dmg, s.vx * .05, 1.2, s.vz * .05, s.src, 'shot'); if (u.kind !== 'inf') fx(x, y, z, 0, 1, 0, .25, .12, .9, 0);
+      hurt(u, zn === 'head' ? dmg + 100 : u.slot ? dmg * .8 : dmg, s.vx * .05, 1.2, s.vz * .05, s.src, 'shot'); if (u.kind !== 'inf') fx(x, y, z, 0, 1, 0, .25, .12, .9, 0);
     }
     else {
       damageSphere(x, y, z, w.r, w.pw, 0, 0, 0, .5, true);
@@ -552,7 +553,7 @@ function thinkCover(u) {
     if (c) { claimCell(u, c.x, c.z); u.cv = { ...c, ...poseFor() }; u.cvFoe = e; return; }
     if (pm === 'hold') return;   // stay near the rally point even under pressure
     const l = Math.hypot(u.x - f.x, u.z - f.z) || 1;   // nothing near: back, away from the fire
-    for (const s of [5, 4, 3, 2]) { const x = u.x + (u.x - f.x) / l * s, z = u.z + (u.z - f.z) / l * s; if (canWalk(x, z)) { u.cv = { x, z, shield: 0, over: true, fall: true, ...poseFor() }; return; } }
+    for (const s of [5, 4, 3, 2]) { const x = u.x + (u.x - f.x) / l * s, z = u.z + (u.z - f.z) / l * s; if (directWalk(u.x, u.z, x, z)) { u.cv = { x, z, shield: 0, over: true, fall: true, ...poseFor() }; return; } }
     return;
   }
   if (!pm && (actOf(u.grp) === 'fallBack' || actOf(u.grp) === 'stay' && squadOf(u.grp)?.retreated)) {   // fallen back with his squad: the best cover near where he stopped, against them
@@ -560,6 +561,8 @@ function thinkCover(u) {
     if (k) { claimCell(u, k.x, k.z); u.cv = { ...k, ...poseFor() }; u.cvFoe = c.e; }
     return;
   }
+  // The moving half follows its squad instead of picking a competing wall destination.
+  if (!pm && manGoal(u)) return;
   if (!e || !u.los && u.dmgT <= 0) return;
   if (Math.hypot(e.x - u.x, e.z - u.z) > u.T.range && u.dmgT <= 0) return;
   const c = findCover(u, e.x, e.z); if (!c) return;

@@ -2,7 +2,9 @@
 
 A tilt-shift real-time strategy game on a destructible voxel engine: a battle simulator, a skirmish against a red commander with supply, bases and production, and a campaign, The Long Week, fought by one company that carries its veterans from mission to mission.
 
-**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.8.2 adds bigger grenade effects, more damage to scenery and a single destination ring for group moves.
+**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.8.2 adds bigger grenade effects, more damage to scenery and a single destination ring for group moves. Fields, windows and fire have a new look, and more of the board stays in focus.
+
+In free battles and skirmishes, one red rifle squad at a time can stop at a nearby building on the way forward. It leaves after six quiet seconds at a window or 18 seconds total. Campaign scripts and explicit player routes take priority. Window positions soften ordinary body hits by 20%. Blasts and building collapse still apply in full. Soldiers only sidestep to nearby fighting cover when they can reach it directly.
 
 ![Voxel Front on the Farmland map](shots/voxel-front.jpg)
 

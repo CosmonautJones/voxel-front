@@ -1,5 +1,6 @@
 // ───────────────────────── cover: a hedge, a low wall or a heap of rubble between a man and the enemy he is fighting
 import { NC } from './config.js';
+import { clear } from './spots.js';
 import { canWalk, cellOf, shieldMask } from './nav.js';
 
 const claims = new Int32Array(NC * NC);   // the id of the man holding each cell, so two never share one
@@ -36,7 +37,8 @@ export function findCover(u, tx, tz, R = 4, safe = false) {
     const fd = Math.hypot(x - tx, z - tz); if (fd < 9 && fd < Math.hypot(u.x - tx, u.z - tz) + .5) continue;   // not in at him: never to 9 m of him, nearer than he is
     const k = coverAt(x, z, tx, tz); if (k.shield < .25 || !safe && !k.over) continue;
     const s = safe ? k.shield * 10 - d : -d + k.shield * .5;
-    if (s > bs) { bs = s; best = { x, z, ...k }; }
+    // A quick sidestep must be reachable without routing around the obstacle.
+    if (s > bs && clear(u.x, u.z, x, z)) { bs = s; best = { x, z, ...k }; }
   }
   return best;
 }

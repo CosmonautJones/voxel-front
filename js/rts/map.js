@@ -77,6 +77,16 @@ const P = {
     g.fillStyle = row;
     if (along) for (let z = z0 + .4; z < z1; z += .9) g.fillRect(x0 * k, z * k, (x1 - x0) * k, .32 * k);
     else for (let x = x0 + .4; x < x1; x += .9) g.fillRect(x * k, z0 * k, .32 * k, (z1 - z0) * k);
+    // Sunlit stubble and broken earth baked into the board once at map load.
+    g.save(); g.beginPath(); g.rect(x0*k, z0*k, (x1-x0)*k, (z1-z0)*k); g.clip();
+    for (let x = x0; x < x1; x += .33) for (let z = z0; z < z1; z += .33) {
+      const a = x * 10 | 0, b = z * 10 | 0, v = hash3(a, b, kind);
+      const patch = hash3(a >> 4, b >> 4, kind);
+      g.fillStyle = v + .35 * patch > .72 ? 'rgba(255,235,156,.19)' : 'rgba(44,37,15,.15)';
+      const l = .18 + .56 * hash3(b, a, 17);
+      g.fillRect((x + .22 * v)*k, (z + .16 * patch)*k, (along ? l : .14)*k, (along ? .14 : l)*k);
+    }
+    g.restore();
     g.strokeStyle = 'rgba(70,60,30,.35)'; g.lineWidth = .3 * k; g.strokeRect(x0 * k, z0 * k, (x1 - x0) * k, (z1 - z0) * k);
   },
   road(pts, w, paved) {

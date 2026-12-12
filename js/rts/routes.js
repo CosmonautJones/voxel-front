@@ -4,7 +4,7 @@
 // holds, or occupies the building the route ends in. Squads without a route have no plan and hunt as before.
 import { fillField, flowDirF, cellOf, canWalk, groundAt, doorOpen, nav } from './nav.js';
 import { NC, ZONES, ZZ } from './config.js';
-import { sites, siteAt, siteAlive, claimSlot, freeSlots, retireDoors, capacity, releaseFloor } from './sites.js';
+import { sites, siteAt, siteAlive, siteLeft, claimSlot, freeSlots, retireDoors, capacity, releaseFloor } from './sites.js';
 import { coverAt } from './cover.js';
 import { seesFrom } from './units.js';
 import { nearestContact, fileLat } from './tactics.js';
@@ -153,6 +153,42 @@ function holdHere(plan) {
   plan.spots = lastSpots({ grp: plan.grp, team: plan.team, type: L.type, route: plan.pts, occ: -1, x: L.x, z: L.z });
 }
 
+// One short stop on the way forward. Use the existing door navigation and window
+// reservations. A new command replaces the plan and cancels the stop immediately.
+export function tryShelter(placements, units, skirmish) {
+  if (placements.length < 2) return;
+  const [fx, fz] = threatPoint(1);
+  let best = null;
+  for (const p of placements) {
+    const old = plans.get(p.grp);
+    if (old?.shelter) return;
+    if (old?.rested || p.type !== 'rifle' || (skirmish ? old?.mode !== 'move' || old.occ >= 0 : !!old)) continue;
+    const u = units.find(m => m.grp === p.grp && m.alive);
+    if (!u || u.pinned || u.leaving || u.los || u.flee) continue;
+    const [tx, tz] = skirmish ? old.pts[old.i] : [fx, fz];
+    const remaining = Math.hypot(tx - u.x, tz - u.z);
+    for (const [i, s] of sites.entries()) {
+      if (!['house','block','office','tower','barn'].includes(s.kind) || s.dead || !s.slots.length || s.holder.some(g => g != null) || s.upperHolder.some(g => g != null)) continue;
+      const [x, z] = siteMid(s), left = Math.hypot(tx - x, tz - z);
+      if (left > remaining - 3 || left < 6 || !s.slots.some(q => q.dx * (tx - x) + q.dz * (tz - z) > 0)) continue;
+      for (const k of s.doors) {
+        if (!doorOpen[k]) continue;
+        const [a, b] = doorMid(k), walk = Math.hypot(a - u.x, b - u.z);
+        const score = walk + left - remaining;
+        if (walk > 14 || score > 5 || best && score >= best.score || siteLeft(i) < .75) continue;
+        best = { p, i, score };
+      }
+    }
+  }
+  if (!best) return;
+  const { p, i } = best;
+  if (reorder({ grp: p.grp, type: p.type, team: p.team, occ: i }, units) === 'ok') {
+    const plan = plans.get(p.grp);
+    plan.shelter = { until: clock + 18, resume: skirmish ? p : null };
+    plan.forced = false;
+  }
+}
+
 // where a side's enemy is: the middle of those it has seen in the last 5 s; with none, his deployment zone
 export function threatPoint(team) {
   let x = 0, z = 0, n = 0;
@@ -250,6 +286,16 @@ export function stepPlans(dt, units, t = 0) {
     if (!close && plan.mode === 'move') close = units.some(o => o.alive && o.los && o.tgt?.alive &&
       o.tgt.grp === plan.grp && o.team !== plan.team && Math.hypot(o.x - o.tgt.x, o.z - o.tgt.z) < 8);
     plan.quiet = sight ? 0 : plan.quiet + dt;
+    if (plan.shelter) {
+      const stop = plan.shelter;
+      if (L.slot && !stop.arrived) { stop.arrived = true; plan.quiet = 0; }
+      if (plan.mode !== 'occupy' || clock >= stop.until || stop.arrived && plan.quiet >= 6) {
+        delete plan.shelter;
+        if (stop.resume) { reorder(stop.resume, units); plans.get(plan.grp).rested = true; }
+        else if (plan.occ >= 0 && plan.mode !== 'hunt') giveUp(plan, units, true);
+        continue;
+      }
+    }
     // smoke when in trouble: a squad on its way with no smoke of its own planned, a man hit (or down) or pinned, and
     // no one able to see who is doing it, throws a grenade toward the enemy; at most one every 15 s
     const lost = alive < plan.alive; plan.alive = alive;
