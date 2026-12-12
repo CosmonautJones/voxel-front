@@ -72,6 +72,7 @@
   /* the top strip: blue's end, the line between the two sides with the clock and speed under it, red's end; no box */
   #bar{position:fixed;top:10px;left:50%;transform:translateX(-50%);width:min(820px,calc(100% - 420px));display:grid;grid-template-columns:auto 1fr auto;align-items:start;gap:14px}
   #bar .end{display:flex;flex-direction:column;align-items:flex-start;line-height:1} #bar .end.red{align-items:flex-end}
+  #bar .cap{display:block;width:64px;height:4px;margin-top:4px;border-radius:2px;background:rgba(255,255,255,.18);overflow:hidden} #bar .cap[hidden]{display:none} #bar .cap s{display:block;height:100%;width:0;background:#f2c230} #bar .end.red .cap s{margin-left:auto}
   #bar .n{font-size:30px;font-weight:800;letter-spacing:.02em} #n0{color:var(--blue)} #n1{color:var(--red)}
   #bar .mid{display:flex;flex-direction:column;align-items:center;gap:7px;padding-top:12px}
   #sbar{position:relative;display:flex;width:100%;height:4px;border-radius:2px;overflow:hidden;background:rgba(244,241,232,.18);box-shadow:0 1px 4px rgba(0,0,0,.4)}
@@ -111,7 +112,7 @@
 
   /* boot */
   #boot{position:fixed;inset:0;display:grid;place-items:center;background:#25303a;transition:opacity .9s;z-index:9}
-  #boot.gone{opacity:0;pointer-events:none}
+  #boot.gone{opacity:0;pointer-events:none} body[data-phase=battle] #boot.gone{display:none}
   #boot div{text-align:center} #boot b{display:block;font-size:44px;font-weight:800;letter-spacing:.08em} #boot span{color:var(--mute);letter-spacing:.3em;text-transform:uppercase;font-size:13px}
 
   /* phases */
@@ -162,10 +163,30 @@
     #brand b{font-size:22px} #gear,#view{display:none} #bar{gap:8px;width:calc(100% - 20px)} #bar .n{font-size:24px}
     #fight{height:44px;padding:0 22px;font-size:19px}
   }
+  #prod.pinned,#sqLabel,.attackMark{position:fixed;left:0;top:0;bottom:auto;width:max-content}
+  #prod.pinned{max-width:95vw;z-index:3} #pkinds,#bkinds{overflow-x:auto}
+  #sqLabel,.attackMark{pointer-events:none;padding-bottom:7px;font-weight:800}
+  #sqLabel{font-size:14px;color:white} .attackMark{color:#ff5145;text-shadow:0 2px 4px #310301;font-size:24px}
+  .pinned.away{visibility:hidden}
+  #buildbar{max-width:95vw;background:transparent;border:none;box-shadow:none;text-shadow:0 2px 4px black}
+  #bkinds button{background:rgba(var(--ink),.85);border-bottom:3px solid var(--blue)}
+  #keys{inset:50% auto auto 50%;transform:translate(-50%,-50%);display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:18px;width:min(940px,94vw);max-height:90vh;overflow:auto;padding:34px 22px 22px;background:rgba(var(--ink),.96);z-index:9;line-height:1.9}
+  #keys h2{color:var(--gold);margin:0 0 10px} #keys kbd{color:white;margin-right:4px} #keys p{line-height:1.35}
+  #closeKeys{position:absolute;right:12px;top:9px;color:var(--chalk)}
+  body:not([data-mode=skirmish]) #keys .sk,body[data-camp] #keys .sk,body:not([data-camp]) #keys .cp,body[data-camp] .setupOnly,body[data-mode=skirmish] .setupOnly{display:none}
+  #stock{display:none;position:fixed;left:50%;top:20px;transform:translateX(-50%);font-weight:700;text-transform:uppercase;letter-spacing:.1em}
+  body[data-camp=camp] #stock{display:block}
+  #companyP,#brief{position:fixed}
+  body[data-camp=camp] #companyP{left:max(32vw,330px);bottom:12px;top:auto;right:68px;width:auto;max-height:43vh}
+  #company,#shop{display:flex;overflow:auto;gap:7px;scrollbar-width:thin}
+  #company .sq,#shop button{flex:none;background:rgba(var(--ink),.82);min-width:105px}
+  #company .sq{min-width:180px} #companyP h2{margin:5px 0}
+  #brief .row #bDeploy{background:var(--gold);color:#202619;font-weight:800}
+  @media(max-width:760px){body[data-camp=camp] #companyP{left:8px;right:8px}body[data-camp=camp] #army{max-height:39vh}#stock{left:auto;right:10px;transform:none}}
 </style>
 </head>
 <body data-phase="setup">
-<div id="brand"><b>VOXEL FRONT</b><span>Tilt-shift RTS <i>v0.7.1</i></span></div>
+<div id="brand"><b>VOXEL FRONT</b><span>Tilt-shift RTS <i>v0.8.0</i></span></div>
 
 <aside id="army" class="ts">
   <div id="modes" class="tabs" title="Battle: set out two armies. Skirmish: earn, build and fight. Campaign: The Long Week, eight missions with one company"></div>
@@ -180,18 +201,20 @@
   <div id="go"><button id="undo">Undo point</button><button id="fight">FIGHT</button><div id="fightHint"></div></div>
 </div>
 
-<aside id="companyP" class="panel"><h2>Company <span id="req"></span> <small>requisition</small></h2><div id="company"></div><h2>Recruit</h2><div id="shop"></div></aside>
-<aside id="brief" class="panel"><div id="bDay"></div><h1 id="bTitle"></h1><div id="bText"></div><h2>Orders</h2><div id="bObjs"></div><div class="row"><button id="bBack" class="act">Back</button><button id="bDeploy" class="act go">Deploy</button></div></aside>
+<div id="stock" class="ts">Requisition <b id="req"></b></div>
+<aside id="companyP" class="ts"><h2>Company </h2><div id="company"></div><h2>Recruit</h2><div id="shop"></div></aside>
+<aside id="brief" class="ts"><div id="bDay"></div><h1 id="bTitle"></h1><div id="bText"></div><h2>Orders</h2><div id="bObjs"></div><div class="row"><button id="bBack" class="act">Back</button><button id="bDeploy" class="act go">Deploy</button></div></aside>
 
 
 <div class="shade" id="shadeT"></div><div class="shade" id="shadeB"></div><div class="shade" id="shadeL"></div>
 <div id="bar" class="ts">
-  <div class="end blue"><span class="n" id="n0">0</span><b id="sup0"></b></div>
+  <div class="end blue"><span class="n" id="n0">0</span><b id="sup0"></b><i class="cap" id="cap0" hidden title="Your HQ is being taken"><s></s></i></div>
   <div class="mid"><div id="sbar"><i id="sb0"></i><i id="sb1"></i></div><div class="ctl"><span id="clock">0:00</span><div id="speed"><button data-s="0">❚❚</button><button data-s=".5">½×</button><button data-s="1">1×</button><button data-s="2">2×</button><button data-s="4">4×</button></div><button id="plans" title="Show the planned routes (P)">Plans</button><button id="withdraw" title="Give the mission up: a defeat, and the company goes back as it went in">Withdraw</button></div></div>
-  <div class="end red"><span class="n" id="n1">0</span><b id="sup1"></b></div>
+  <div class="end red"><span class="n" id="n1">0</span><b id="sup1"></b><i class="cap" id="cap1" hidden title="Their HQ is being taken"><s></s></i></div>
 </div>
 <div id="feed" class="ts"></div>
 <div id="objs" class="ts" hidden></div>
+<div id="sqLabel" class="ts"></div>
 <div id="prod" class="panel" hidden><h2 id="prodT"></h2><div id="pkinds"></div><div class="ptip">Click: buy · right-click: take one off · map: rally point</div></div>
 <div id="buildbar" class="panel" hidden><h2>Build <small>B</small></h2><div id="bkinds"></div></div>
 
@@ -202,20 +225,14 @@
   <button id="dir" title="Director camera follows the fighting (C)">Director</button>
   <button id="help">Keys</button>
 </div>
-<div id="keys" class="panel" hidden>
-  <div class="tip how">Pick a unit and click in a zone to set it down: the west zone is blue's, the east red's. Click a squad to plan its route: click the map for waypoints, a building to have riflemen or rockets hold it; right-click undoes. Drag from a selected squad to draw its path, or drag a box round several to send them together. Right-click a squad to take it back. Right-drag turns the view, the wheel zooms, WASD pans.</div>
-  <div class="tip how cptip">Click a squad card, then click in the blue zone (west) to set it down; right-click a squad to take it back. Plan routes as in a battle. Veterans wear chevrons; a squad short of men goes in short.</div>
-  <div class="tip how sktip">Plan your opening moves, then press Start. Your HQ earns supply, and so does every flag your infantry holds. Select engineers to build (B); click one of your buildings to buy units from it. During the fight, click or box your squads and send them, or drag from them to draw a path. Lose your HQ and you lose.</div>
-
-  <b>WASD</b> pan · <b>Q E</b> turn · <b>R F</b> tilt · <b>wheel</b> zoom<br>
-  <b>Right-drag</b> turn and tilt · <b>Shift-drag</b> pan<br>
-  <b>1–6</b> pick a unit · <b>Tab</b> side for Auto-fill / Clear · <b>Space</b> fight / pause<br>
-  <b>click a squad</b> to route it, then the map; a building to hold it; engineers: a wall to blow · <b>click its own point</b> smoke there · <b>right click</b> undoes · <b>Esc</b> let go<br>
-  <b>drag from a selected squad</b> to draw its path · <b>drag a box</b> round squads to send them together · <b>V</b> cutaway<br>
-  In battle: <b>click or box your squads</b> and send them · <b>1–4</b> speed ½× to 4× · <b>P</b> plans · <b>C</b> director · <b>L</b> conditions (in setup) · <b>T</b> tilt-shift · <b>`</b> stats<br>
-  Skirmish: <b>B</b> build (engineers selected) · <b>click your building</b> to buy from it, then the map for its rally point · <b>right click a card</b> takes one off<br>
-  Campaign: <b>click a mission</b>, then Brief (or double-click) · <b>Space</b> deploy, then fight · <b>1–9</b> pick a squad card · <b>right click</b> a squad takes it back · <b>Esc</b> after the debrief: back to the week
-</div>
+<section id="keys" class="panel" aria-label="Keyboard and mouse controls" hidden>
+  <button id="closeKeys" aria-label="Close controls">Esc ×</button>
+  <div class="col"><h2>Camera</h2><kbd>WASD</kbd> Pan<br><kbd>Q E</kbd> Turn<br><kbd>R F</kbd> Tilt<br><kbd>Wheel</kbd> Zoom<br><kbd>Shift + drag</kbd> Pan<br><kbd>C</kbd> Director<br><kbd>V</kbd> Cutaway<br><kbd>T</kbd> Tilt-shift</div>
+  <div class="col"><h2>Select &amp; order</h2><kbd>Click</kbd> Select squad<br><kbd>Drag</kbd> Box select<br><kbd>Map</kbd> Send squad<br><kbd>Enemy</kbd> Attack in battle<br><kbd>Drag from squad</kbd> Draw path<br><kbd>Building</kbd> Occupy<br><kbd>Point</kbd> Mark smoke<br><kbd>Esc</kbd> Deselect</div>
+  <div class="col"><h2>Battle</h2><kbd>Space</kbd> Start / pause<br><kbd>1–4</kbd> Speed<br><kbd>P</kbd> Plans<br><kbd>L</kbd> Light in setup<br><kbd>Right drag</kbd> Rotate<br><kbd>Right click</kbd> Undo<br><span class="setupOnly"><kbd>1–6</kbd> Unit card<br><kbd>Tab</kbd> Switch side</span></div>
+  <div class="col sk"><h2>Skirmish</h2><kbd>B</kbd> Engineer builds<br><kbd>Building</kbd> Buy units<br><kbd>Map</kbd> Rally point<br><kbd>Right click</kbd> Cancel unit<p>Hold their HQ for 20 s or destroy it. A side with no units and too little supply for a squad loses after 30 s.</p></div>
+  <div class="col cp"><h2>Campaign</h2><kbd>Double click</kbd> Briefing<br><kbd>Space</kbd> Deploy<br><kbd>1–9</kbd> Squad card<br><kbd>Right click</kbd> Remove<br><kbd>Esc</kbd> Leave debrief</div>
+</section>
 
 <div id="msg"></div>
 <div id="box" hidden></div>
@@ -228,8 +245,8 @@
 
 <div id="boot"><div><b>VOXEL FRONT</b><span>Setting out the table</span></div></div>
 
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","./js/audio.js":"./js/audio.js?v=10","./js/buildings.js":"./js/buildings.js?v=10","./js/constants.js":"./js/constants.js?v=10","./js/fx.js":"./js/fx.js?v=10","./js/matter.js":"./js/matter.js?v=10","./js/physics.js":"./js/physics.js?v=10","./js/render.js":"./js/render.js?v=21","./js/state.js":"./js/state.js?v=10","./js/world.js":"./js/world.js?v=10","./js/rts/config.js":"./js/rts/config.js?v=9","./js/rts/models.js":"./js/rts/models.js?v=9","./js/rts/nav.js":"./js/rts/nav.js?v=9","./js/rts/map.js":"./js/rts/map.js?v=9","./js/rts/post.js":"./js/rts/post.js?v=9","./js/rts/camera.js":"./js/rts/camera.js?v=9","./js/rts/units.js":"./js/rts/units.js?v=9","./js/rts/ui.js":"./js/rts/ui.js?v=9","./js/rts/cover.js":"./js/rts/cover.js?v=9","./js/rts/sites.js":"./js/rts/sites.js?v=9","./js/rts/routes.js":"./js/rts/routes.js?v=9","./js/rts/routedraw.js":"./js/rts/routedraw.js?v=9","./js/rts/terrain.js":"./js/rts/terrain.js?v=9","./js/rts/select.js":"./js/rts/select.js?v=9","./js/rts/smoke.js":"./js/rts/smoke.js?v=9","./js/rts/conditions.js":"./js/rts/conditions.js?v=9","./js/rts/breach.js":"./js/rts/breach.js?v=9","./js/rts/spots.js":"./js/rts/spots.js?v=9","./js/rts/cutaway.js":"./js/rts/cutaway.js?v=9","./js/rts/skirmish.js":"./js/rts/skirmish.js?v=9","./js/rts/bases.js":"./js/rts/bases.js?v=9","./js/rts/flags.js":"./js/rts/flags.js?v=9","./js/rts/footprint.js":"./js/rts/footprint.js?v=9","./js/rts/commander.js":"./js/rts/commander.js?v=9","./js/rts/campaign.js":"./js/rts/campaign.js?v=9","./js/rts/veteran.js":"./js/rts/veteran.js?v=9","./js/rts/objectives.js":"./js/rts/objectives.js?v=9","./js/rts/waves.js":"./js/rts/waves.js?v=9","./js/rts/wavemark.js":"./js/rts/wavemark.js?v=9","./js/rts/pennant.js":"./js/rts/pennant.js?v=9","./js/rts/worldui.js":"./js/rts/worldui.js?v=9"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","./js/audio.js":"./js/audio.js?v=10","./js/buildings.js":"./js/buildings.js?v=10","./js/constants.js":"./js/constants.js?v=10","./js/fx.js":"./js/fx.js?v=10","./js/matter.js":"./js/matter.js?v=10","./js/physics.js":"./js/physics.js?v=10","./js/render.js":"./js/render.js?v=21","./js/state.js":"./js/state.js?v=10","./js/world.js":"./js/world.js?v=10","./js/rts/body.js":"./js/rts/body.js?v=10","./js/rts/grenades.js":"./js/rts/grenades.js?v=10","./js/rts/tactics.js":"./js/rts/tactics.js?v=10","./js/rts/config.js":"./js/rts/config.js?v=10","./js/rts/models.js":"./js/rts/models.js?v=10","./js/rts/nav.js":"./js/rts/nav.js?v=10","./js/rts/map.js":"./js/rts/map.js?v=10","./js/rts/post.js":"./js/rts/post.js?v=10","./js/rts/camera.js":"./js/rts/camera.js?v=10","./js/rts/units.js":"./js/rts/units.js?v=10","./js/rts/ui.js":"./js/rts/ui.js?v=10","./js/rts/cover.js":"./js/rts/cover.js?v=10","./js/rts/sites.js":"./js/rts/sites.js?v=10","./js/rts/routes.js":"./js/rts/routes.js?v=10","./js/rts/routedraw.js":"./js/rts/routedraw.js?v=10","./js/rts/terrain.js":"./js/rts/terrain.js?v=10","./js/rts/select.js":"./js/rts/select.js?v=10","./js/rts/smoke.js":"./js/rts/smoke.js?v=10","./js/rts/conditions.js":"./js/rts/conditions.js?v=10","./js/rts/breach.js":"./js/rts/breach.js?v=10","./js/rts/spots.js":"./js/rts/spots.js?v=10","./js/rts/cutaway.js":"./js/rts/cutaway.js?v=10","./js/rts/skirmish.js":"./js/rts/skirmish.js?v=10","./js/rts/bases.js":"./js/rts/bases.js?v=10","./js/rts/flags.js":"./js/rts/flags.js?v=10","./js/rts/footprint.js":"./js/rts/footprint.js?v=10","./js/rts/commander.js":"./js/rts/commander.js?v=10","./js/rts/campaign.js":"./js/rts/campaign.js?v=10","./js/rts/veteran.js":"./js/rts/veteran.js?v=10","./js/rts/objectives.js":"./js/rts/objectives.js?v=10","./js/rts/waves.js":"./js/rts/waves.js?v=10","./js/rts/wavemark.js":"./js/rts/wavemark.js?v=10","./js/rts/pennant.js":"./js/rts/pennant.js?v=10","./js/rts/worldui.js":"./js/rts/worldui.js?v=10"}}</script>
 <!-- Every module address carries a version tag. The engine's tags match index.html; the battle simulator's (js/rts/) move together when any of its files change. -->
-<script type="module" src="./js/rts/main.js?v=9"></script>
+<script type="module" src="./js/rts/main.js?v=10"></script>
 </body>
 </html>

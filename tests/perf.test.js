@@ -20,11 +20,19 @@ module.exports = async (page, t) => {
   // skirmishWithinBaseline: both bases, five points and the red commander, three minutes in (red has built and bought)
   const sk = await page.evaluate(async () => {
     const A = RTS.actions; if (A.phase() !== 'setup') A.edit(); A.setMode(1); A.setMap(0); A.fight();
-    for (let i = 0; i < 15; i++) { RTS.tick(1 / 30, 300); await new Promise(r => setTimeout(r, 0)); }
-    RTS.G.battleMs = 0; RTS.G.battleN = 0;
-    for (let i = 0; i < 15; i++) { RTS.tick(1 / 30, 30); await new Promise(r => setTimeout(r, 0)); if (A.phase() !== 'battle') break; }
+    // If a new victory condition ends this match early, measure its final active interval.
+    for (let i = 0; i < 15; i++) {
+      RTS.G.battleMs = 0; RTS.G.battleN = 0;
+      RTS.tick(1 / 30, 300);
+      if (RTS.G.endT || A.phase() !== 'battle') break;
+      await new Promise(r => setTimeout(r, 0));
+    }
+    if (!RTS.G.endT && A.phase() === 'battle') {
+      RTS.G.battleMs = 0; RTS.G.battleN = 0;
+      for (let i = 0; i < 15; i++) { RTS.tick(1 / 30, 30); await new Promise(r => setTimeout(r, 0)); if (A.phase() !== 'battle') break; }
+    }
     const ms = RTS.G.battleMs / Math.max(1, RTS.G.battleN), n = RTS.units.filter(u => u.alive).length;
     A.edit(); A.setMode(0); return [ms, n];
   });
-  t.ok(sk[0] <= base * 1.3, `skirmishWithinBaseline: ${sk[0].toFixed(3)} ms a step with ${sk[1]} men, within 1.3× baseline ${base} ms`);
+  t.ok(sk[0] > 0 && sk[0] <= base * 1.3, `skirmishWithinBaseline: ${sk[0].toFixed(3)} ms a step with ${sk[1]} men, within 1.3× baseline ${base} ms`);
 };

@@ -1,5 +1,5 @@
 // ───────────────────────── a man's body as rounds see it: a capsule around the toy soldier as he is drawn (0.42 m
-// across the chest, 0.7 m with his arms, 1.68 m to the crown), always on his feet. Vehicles and guns keep their own
+// across the chest, 0.7 m with his arms, 1.68 m to the crown), lowered while ducking. Vehicles and guns keep their own
 // boxes in units.js.
 export const BODY_R = .27, BODY_A = BODY_R, BODY_B = 1.68 - BODY_R;   // radius, and the axis from ankle to crown
 // the heights a shooter tries, best first: chest, head, belly, legs
@@ -20,9 +20,9 @@ export function segSeg(p0x, p0y, p0z, p1x, p1y, p1z, q0x, q0y, q0z, q1x, q1y, q1
 }
 
 // does the segment pass through the man standing at (x, y, z)? [along the segment 0..1, height on him] or null
-export function hitsBody(x, y, z, x0, y0, z0, x1, y1, z1) {
-  const [d, s, t] = segSeg(x0, y0, z0, x1, y1, z1, x, y + BODY_A, z, x, y + BODY_B, z);
-  return d < BODY_R ? [s, BODY_A + (BODY_B - BODY_A) * t] : null;
+export function hitsBody(x, y, z, x0, y0, z0, x1, y1, z1, duck = 0) {
+  const [d, s, t] = segSeg(x0, y0, z0, x1, y1, z1, x, y + BODY_A, z, x, y + BODY_B - duck, z);
+  return d < BODY_R ? [s, BODY_A + (BODY_B - duck - BODY_A) * t] : null;
 }
 
 // would a round from (x0, y0, z0) to (x1, y1, z1) pass within 0.5 m of a friend in the first 90% of its way?

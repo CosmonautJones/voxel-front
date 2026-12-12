@@ -11,10 +11,11 @@ import { TS } from './post.js';
 import { COND } from './conditions.js';
 import { boxSelect, simplify } from './select.js';
 import { units, ghost, canPlace, removeGroupAt, armyCost, stats, alive, strength } from './units.js';
-import { SK, income, START } from './skirmish.js';
+import { SK, income, START, HOLD_HQ } from './skirmish.js';
 import { MISSIONS, camp, RANKS, TOP_UP, unlockedTypes, missionOpen } from './campaign.js';
 import { briefLines } from './objectives.js';
 import { makesOf } from './bases.js';
+import { plans as activePlans } from './routes.js';
 import { pin, unpin } from './worldui.js';
 
 const $ = id => document.getElementById(id);
@@ -114,7 +115,24 @@ export function initUI(actions) {
   $('tilt').oninput = e => { TS.amount = +e.target.value; };
   $('tod').onclick = () => A.cycleTod();
   $('dir').onclick = () => { cam.director = !cam.director; refresh(); };
-  $('help').onclick = () => { $('keys').hidden = !$('keys').hidden; };
+  const closeKeys = () => { $('keys').hidden = true; refresh(); };
+  $('help').onclick = () => {
+    $('view').hidden = true; $('gear').classList.remove('on');
+    $('keys').hidden = false; refresh(); $('closeKeys').focus();
+  };
+  $('closeKeys').onclick = closeKeys;
+  addEventListener('pointerdown', e => {
+    if ($('keys').hidden || $('keys').contains(e.target)) return;
+    e.stopPropagation(); closeKeys();
+  }, true);
+  pin($('sqLabel'), () => {
+    if (ui.sel == null || A.phase() === 'over') return null;
+    const men = units.filter(u => u.alive && u.grp === ui.sel);
+    if (!men.length) return null;
+    const u = men[0], label = u.T.name + ' · ' + men.length + '/' + u.T.squad;
+    if ($('sqLabel').textContent !== label) $('sqLabel').textContent = label;
+    return [u.x, u.y + 2.6, u.z];
+  });
   $('gear').onclick = () => { const v = $('view'); v.hidden = !v.hidden; if (v.hidden) $('keys').hidden = true; $('gear').classList.toggle('on', !v.hidden); };   // the view settings, folded away
   for (const el of document.querySelectorAll('.panel, #bar, #view, #gear, #endc')) for (const ev of ['pointerdown', 'wheel', 'contextmenu']) el.addEventListener(ev, e => e.stopPropagation(), { passive: ev !== 'contextmenu' });
   refresh();
@@ -144,8 +162,14 @@ export function refresh() {
   const ph = A.phase();
   if (engSel() == null) ui.build = null;
   if (ui.bsel && (ui.bsel.dead || ph !== 'battle')) ui.bsel = null;
-  $('prod').hidden = !ui.bsel; if (ui.bsel) prodCards(ui.bsel);
-  $('buildbar').hidden = engSel() == null;
+  const b = ui.bsel;
+  $('prod').hidden = !b || !$('keys').hidden;
+  if (b) {
+    prodCards(b);
+    pin($('prod'), [(b.x0 + b.x1) / 2, 2, (b.z0 + b.z1) / 2]);
+  } else unpin($('prod'));
+  if (ph !== 'battle') clearMarks();
+  $('buildbar').hidden = engSel() == null || !$('keys').hidden;
   document.querySelectorAll('#bkinds button').forEach(b => b.classList.toggle('on', b.dataset.k === ui.build));
   document.body.dataset.phase = ph; const sk = A.mode() === 'skirmish'; document.body.dataset.mode = A.mode();
   const cs = A.campScreen(); if (cs) document.body.dataset.camp = cs; else delete document.body.dataset.camp;
@@ -283,6 +307,11 @@ export function bindBoard(el) {
     }
     if (btn !== 0) return;
     const g = p && A.groupAt(p.x, p.z);   // a squad, of either side, under the pointer: select it to route it, or let go of it
+    if (war && g != null && ui.group.length && A.placementOf(ui.group[0])?.team !== A.placementOf(g)?.team) {
+      const sent = A.attack(ui.group, g);
+      say(sent === 'ok' ? 'Attack' : 'Squad unavailable', 1.2, [p.x, p.z]);
+      return;
+    }
     if (g != null && A.commandable(g)) ui.bsel = null;
     const w = war && A.mode() === 'skirmish' && g == null && (pickWorld(e.clientX, e.clientY) || p), bb = w && A.buildingAt(w.x, w.z);
     if (bb && bb.team === 0 && !ui.build) {   // one of your buildings: buy from it (going up: cancel it)
@@ -361,6 +390,10 @@ export function stepGhost() {
 export function bindKeys() {
   addEventListener('keydown', e => {
     if (e.target.tagName === 'INPUT' || e.repeat) return;
+    if (!$('keys').hidden) {
+      if (e.code === 'Escape') $('closeKeys').click();
+      return;
+    }
     const ph = A.phase();
     if (ph === 'setup' && A.inCamp() && /^Digit[1-9]$/.test(e.code)) { const c = A.campCards()[+e.code.slice(5) - 1]; if (c && A.campScreen() === 'deploy') { ui.card = c.key; refresh(); } }
     else if (ph === 'setup' && e.code >= 'Digit1' && e.code <= 'Digit' + ORDER.length) pickTool(ORDER[+e.code.slice(5) - 1]);
@@ -393,7 +426,32 @@ export function showObjs(lines) {
   const h = lines.map(l => `<div class="${l.bonus ? 'bonus' : ''}${l.done ? ' done' : ''}${l.failed && !l.done ? ' failed' : ''}">${l.bonus ? '★ ' : ''}${l.text}</div>`).join('');
   if (h !== objHtml) { el.innerHTML = h; objHtml = h; } el.hidden = false;
 }
+const marks = new Map();
+function clearMarks() {
+  for (const el of marks.values()) { unpin(el); el.remove(); }
+  marks.clear();
+}
+function updateMarks() {
+  const targets = new Set();
+  for (const plan of activePlans.values()) {
+    const g = plan.attack;
+    if (g == null) continue;
+    targets.add(g);
+    if (marks.has(g)) continue;
+    const el = document.createElement('div');
+    el.className = 'attackMark'; el.textContent = '▼'; el.setAttribute('aria-label', 'Attack target');
+    document.body.append(el); marks.set(g, el);
+    pin(el, () => {
+      const u = units.find(u => u.alive && u.grp === g);
+      return u ? [u.x, u.y + 3, u.z] : null;
+    });
+  }
+  for (const [g, el] of marks) if (!targets.has(g)) { unpin(el); el.remove(); marks.delete(g); }
+}
 export function drawBattle(time, speed, sk) {
+  if (A.phase() === 'battle') updateMarks();
+  if (ui.bsel?.dead) refresh();
+  if (!sk) $('cap0').hidden = $('cap1').hidden = true;
   if (sk && ui.bsel) {   // the queue on the cards
     const b = ui.bsel;
     if ((b.done < 1) !== prodUp) refresh();   // finished while selected: its cards
@@ -405,7 +463,10 @@ export function drawBattle(time, speed, sk) {
     });
   }
   if (sk && !$('buildbar').hidden) { const K = A.buildingKinds(); document.querySelectorAll('#bkinds button').forEach(b => b.classList.toggle('poor', SK.supply[0] < K[b.dataset.k].cost)); }
-  if (sk) for (let t = 0; t < 2; t++) $('sup' + t).innerHTML = `${Math.floor(SK.supply[t]).toLocaleString()}<small>+${income(t)}/s</small>`;
+  if (sk) for (let t = 0; t < 2; t++) {
+    $('sup' + t).innerHTML = `${Math.floor(SK.supply[t]).toLocaleString()}<small>+${income(t)}/s</small>`;
+    const c = $('cap' + t), f = SK.cap[t] / HOLD_HQ; c.hidden = !f; if (f) c.firstChild.style.width = (Math.min(1, f) * 100).toFixed(1) + '%';   // their HQ being taken
+  }
   const s0 = strength(0), s1 = strength(1), tot = s0 + s1 || 1;
   $('sb0').style.width = (s0 / tot * 100) + '%'; $('sb1').style.width = (s1 / tot * 100) + '%';
   $('n0').textContent = alive(0); $('n1').textContent = alive(1);

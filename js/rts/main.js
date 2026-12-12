@@ -300,6 +300,23 @@ const actions = {
   // an order in battle: the selected squads drop what they were doing and go, from where they are, by click (x, z) or a
   // drawn path (pts); what addPoint/addGroupPoint/addPath give, or 'busy' (engineers setting a charge) or 'refused'.
   // In a skirmish, only blue's squads take orders. Edit puts every squad back as it was set out (G.saved)
+  attack(gs, target) {
+    if (G.phase !== 'battle') return 'refused';
+    const enemy = units.find(u => u.alive && u.grp === target);
+    if (!enemy) return 'refused';
+    let sent = false;
+    for (const g of new Set(gs)) {
+      const p = actions.placementOf(g);
+      if (!actions.commandable(g) || p.team === enemy.team || busy(g) || !units.some(u => u.grp === g && u.alive)) continue;
+      fresh(p); delete p.pending;
+      p.route = [[p.x, p.z]];
+      reorder(p, units);
+      const plan = plans.get(g);
+      plan.attack = target; plan.route = p.route; plan.recheck = 0;
+      sent = true;
+    }
+    return sent ? 'ok' : 'refused';
+  },
   order(gs, x, z, pts) { return G.phase === 'battle' ? command(gs.filter(actions.commandable), x, z, pts) : 'refused'; },
   // a skirmish building by an engineer squad of the player's: paid now, put up as the engineers work at it. The engineers
   // are sent to its nearer side. 'ok', or why not ('supply', 'zone', 'road', 'building', 'blocked', 'refused')
@@ -538,9 +555,9 @@ function tick(rdt) {
   stepDust(dt); stepFx(dt); stepFires(dt); stepSmoke(dt); if (G.phase === 'battle') stepFlares(dt);
   navRows(G.phase === 'battle' ? 3 : 1);
   if (G.phase === 'battle') {
-    const a0 = alive(0), a1 = alive(1), w = G.mode === 'skirmish' && !G.endT ? skirmishWinner(dt) : null;
+    const a0 = alive(0), a1 = alive(1), w = G.mode === 'skirmish' && !G.mission && !G.endT ? skirmishWinner(dt, units) : null;
     if (G.mission) { if (G.mode !== 'skirmish' && SK.points.length) stepPoints(dt, units); const res = stepObjectives(dt); if (res && !G.endT) { G.endT = .01; G.slowT = 1.6; G.win = res.win ? 0 : 1; } }   // a mission: its objectives decide it
-    else if (G.mode === 'skirmish') { if (w != null) { G.endT = .01; G.slowT = 1.6; G.win = w; } }   // a skirmish: until an HQ falls, no time limit
+    else if (G.mode === 'skirmish') { if (w != null) { G.endT = .01; G.slowT = 1.6; G.win = w; } }   // a skirmish: until a side is out (skirmishWinner), no time limit
     else if (stalemate(), (!a0 || !a1) && !G.endT) { G.endT = .01; G.slowT = 1.6; G.win = a0 ? 0 : a1 ? 1 : -1; }
     else if (G.time > 300 && !G.endT) { const s0 = strength(0), s1 = strength(1); G.endT = .01; G.win = s0 > s1 * 1.05 ? 0 : s1 > s0 * 1.05 ? 1 : -2; }   // five minutes in, the stronger side has it
     if (G.endT && (G.endT += rdt) > 3.2) { G.phase = 'over'; refresh(); if (G.cp) debrief(); else showEnd(G.win, G.time, G.blocks0 - LS.m.count - LG.m.count); }

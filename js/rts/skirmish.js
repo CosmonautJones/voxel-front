@@ -2,17 +2,18 @@
 import { sites, siteAt, siteAlive } from './sites.js';
 import { VS } from '../constants.js';
 import { canWalk } from './nav.js';
+import { TYPES } from './config.js';
 
-export const START = 600, HQ_INCOME = 4, POINT_INCOME = 3, POINT_R = 6, TAKE = 10;
+export const START = 600, HQ_INCOME = 4, POINT_INCOME = 3, POINT_R = 6, TAKE = 10, HOLD_HQ = 20, BROKE = 30;
 // supply and earned: per side; hq: each side's HQ site index; hqBox: its box in voxels (to find it again after a rescan)
-export const SK = { supply: [0, 0], earned: [0, 0], built: [0, 0], hq: [-1, -1], hqBox: [null, null], checkT: 0, points: [], mult: [1, 1] };   // mult: each side's income × (difficulty)
+export const SK = { supply: [0, 0], earned: [0, 0], built: [0, 0], hq: [-1, -1], hqBox: [null, null], points: [], mult: [1, 1], cap: [0, 0], broke: [0, 0] };   // mult: each side's income × (difficulty); cap: seconds side t's HQ has been held against it; broke: seconds side t has had no units and no money for a squad
 // a point: { x, z, holder (-1 none, 0, 1: whose it is, and earns), prog (0..1, how far side has it), side (-1, 0, 1) }
 
 // the HQ sites, found again after the sites are scanned
 export function findHQs() {
   for (let t = 0; t < 2; t++) { const b = SK.hqBox[t]; SK.hq[t] = b ? siteAt((b[0] + b[2]) / 2 * VS, (b[1] + b[3]) / 2 * VS) : -1; }
 }
-export function startSkirmish() { SK.supply = [START, START]; SK.earned = [0, 0]; SK.built = [0, 0]; SK.checkT = 0; resetPoints(); }
+export function startSkirmish() { SK.supply = [START, START]; SK.earned = [0, 0]; SK.built = [0, 0]; SK.cap = [0, 0]; SK.broke = [0, 0]; resetPoints(); }
 
 export const hqAlive = t => SK.hq[t] >= 0 && !sites[SK.hq[t]].dead && siteAlive(SK.hq[t]);
 export const income = t => ((hqAlive(t) ? HQ_INCOME : 0) + POINT_INCOME * SK.points.reduce((n, p) => n + (p.holder === t ? 1 : 0), 0)) * SK.mult[t];
@@ -54,10 +55,24 @@ export function stepSkirmish(dt, units) {
   for (let t = 0; t < 2; t++) { const v = income(t) * dt; SK.supply[t] += v; SK.earned[t] += v; }
 }
 
-// the winner once a side has lost its HQ (-1: both at once), else null; checked twice a second. A side with its HQ
-// standing still has a building, and can buy more men, so it is not out while the HQ stands
-export function skirmishWinner(dt) {
-  if ((SK.checkT -= dt) > 0) return null; SK.checkT = .5;
-  const lost = [0, 1].map(t => !hqAlive(t));
+// the winner once a side is out (-1: both at once), else null; checked every simulation step. A side is out when its HQ is
+// brought down; when the enemy's infantry have stood within 6 m of it for 20 s with none of its own within 12 m (one
+// of its men coming back starts the count again); or when it has had no units left and too little supply to buy the
+// cheapest squad for 30 s
+const CHEAPEST = Math.min(...Object.values(TYPES).map(T => T.cost));
+const boxD = (s, x, z) => Math.hypot(Math.max(s.x0 - x, 0, x - s.x1), Math.max(s.z0 - z, 0, z - s.z1));   // 0 inside it
+export function skirmishWinner(dt, units = []) {
+  const lost = [0, 1].map(t => {
+    if (!hqAlive(t)) return true;
+    const s = sites[SK.hq[t]]; let them = 0, us = 0, any = false;
+    for (const u of units) {
+      if (!u.alive) continue; if (u.team === t) any = true;
+      if (u.kind !== 'inf') continue; const d = boxD(s, u.x, u.z);
+      if (u.team === t ? d < 12 : d < 6) u.team === t ? us++ : them++;
+    }
+    SK.cap[t] = them && !us ? SK.cap[t] + dt : 0;
+    SK.broke[t] = !any && SK.supply[t] < CHEAPEST ? SK.broke[t] + dt : 0;
+    return SK.cap[t] >= HOLD_HQ - 1e-8 || SK.broke[t] >= BROKE - 1e-8;
+  });
   return lost[0] && lost[1] ? -1 : lost[0] ? 1 : lost[1] ? 0 : null;
 }

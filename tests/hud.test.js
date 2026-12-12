@@ -76,4 +76,56 @@ const setup = async (page, t) => {
   t.ok(after.n === before && after.tool === 'tank', `trayBlocksBoard: units ${before} → ${after.n}, tool ${after.tool}`);
 };
 
-module.exports = async (page, t) => { await placed(page, t); await battle(page, t); await setup(page, t); };
+module.exports = async (page, t) => { await placed(page, t); await battle(page, t); await setup(page, t); await panels(page, t); };
+
+async function panels(page,t) {
+  await page.evaluate(async () => {
+    const A=RTS.actions, B=await import('./js/rts/bases.js'), UI=await import('./js/rts/ui.js');
+    A.setMode(1); A.fight(); A.setSpeed(0);
+    Object.assign(RTS.cam,{director:false,tx:40,gx:40,tz:40,gz:40,dist:60,gdist:60,yaw:0,gyaw:0,pitch:.9,gpitch:.9});
+    RTS.ui.bsel=B.prebuild('barracks',0,40,40); UI.refresh();
+  });
+  await page.waitForTimeout(400);
+  const distance=await page.evaluate(()=>{
+    const b=RTS.ui.bsel, [x,y]=RTS.toScreen((b.x0+b.x1)/2,0,(b.z0+b.z1)/2);
+    const r=document.querySelector('#prod').getBoundingClientRect();
+    return Math.hypot(r.x+r.width/2-x,r.y+r.height/2-y);
+  });
+  t.ok(distance<120,'prodOverBuilding: '+distance);
+  const open=async()=>{await page.click('#gear');await page.click('#help');};
+  await open();
+  const sheet=await page.evaluate(()=>{
+    const el=document.querySelector('#keys'),r=el.getBoundingClientRect();
+    return Math.abs(r.x+r.width/2-innerWidth/2)<innerWidth*.1 && Math.abs(r.y+r.height/2-innerHeight/2)<innerHeight*.1 &&
+      el.scrollWidth<=el.clientWidth && [...el.querySelectorAll('.col')].every(c=>c.scrollWidth<=c.clientWidth) &&
+      !document.querySelector('#prod:not([hidden]),#view:not([hidden])');
+  });
+  t.ok(sheet && await page.locator('#keys .col:visible').count()===4 && await page.isHidden('#keys .cp'),'keysSheet skirmish');
+  await page.keyboard.press('Escape');
+  t.ok(await page.isHidden('#keys') && await page.isVisible('#prod'),'Escape restores production');
+  await page.evaluate(()=>{RTS.ui.bsel.dead=true;});
+  await page.waitForTimeout(180);
+  t.ok(await page.isHidden('#prod'),'lost building closes production');
+  await page.evaluate(()=>{
+    const u=RTS.units.find(u=>u.type==='rifle' && !u.team);
+    Object.assign(RTS.cam,{tx:u.x,gx:u.x,tz:u.z,gz:u.z});
+    RTS.actions.selectSquad(u.grp);
+  });
+  await page.waitForTimeout(350);
+  t.ok(await page.isVisible('#sqLabel') && /Riflemen.*6\/6/.test(await page.textContent('#sqLabel')),'squadLabel');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+  t.ok(await page.isHidden('#sqLabel'),'deselect hides squad label');
+  await page.evaluate(()=>{RTS.actions.edit(); RTS.actions.campaign();});
+  await open();
+  t.ok(await page.isHidden('#keys .sk') && await page.isVisible('#keys .cp'),'campaign keys');
+  await page.mouse.click(8,8);
+  t.ok(await page.isHidden('#keys'),'outside closes keys');
+  t.ok(await page.evaluate(()=>{
+    const rect=id=>document.getElementById(id).getBoundingClientRect();
+    const edge=rect('missions').right<innerWidth*.3 && rect('company').top>innerHeight*.55 && rect('req').top<70 &&
+      getComputedStyle(document.querySelector('#missions')).backdropFilter==='none';
+    RTS.actions.brief(0);
+    return edge && getComputedStyle(document.querySelector('#brief')).backgroundColor==='rgba(0, 0, 0, 0)' &&
+      getComputedStyle(document.querySelector('#bDeploy')).backgroundColor===getComputedStyle(document.querySelector('#req')).color;
+  }),'campaignEdges');
+}

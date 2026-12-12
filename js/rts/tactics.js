@@ -132,6 +132,7 @@ function decide(s, units) {
   const c = nearestContactS(s, s.cx, s.cz, MEM) || L, d = Math.hypot(c.x - s.cx, c.z - s.cz);
   let act = choose(s, d);
   if (s.act === 'fallBack' && s.goal && clock - s.goalT < 12) act = 'fallBack';   // a fall back once begun is seen through
+  if (act === 'fallBack') s.retreated = true;
   const still = act === 'hold' || act === 'stay';
   if (act !== s.act) { s.act = act; s.goal = still ? null : pointFor(s, act, c); s.goalT = clock; s.half = 0; s.c = { x: c.x, z: c.z }; return; }
   if (still) return;

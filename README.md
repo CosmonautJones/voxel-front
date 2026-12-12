@@ -2,7 +2,7 @@
 
 A tilt-shift real-time strategy game on a destructible voxel engine: a battle simulator, a skirmish against a red commander with supply, bases and production, and a campaign, The Long Week, fought by one company that carries its veterans from mission to mission.
 
-**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.7.1: the battle simulator (rounds 1–5), the skirmish (round 6) and the campaign (round 7).
+**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.8.0 adds squad attacks, new skirmish victories and a redesigned interface.
 
 ![Voxel Front on the Farmland map](shots/voxel-front.jpg)
 
@@ -23,12 +23,23 @@ houses, and a building that loses enough of itself comes down under the engine's
 the fight you can plan each squad's route, mark where it throws smoke, send infantry into buildings to hold them and
 engineers to blow new ways in, and choose to fight by day, at dusk, at night or in fog.
 
+**Firefights.** Squads move in groups, duck behind cover between shots and react to nearby impacts.
+Watch the gaps in a squad's firing rhythm as individual soldiers reload. Misses throw up dust, and a
+fallen soldier drops his rifle. Select one or more squads and click an enemy squad to attack. A red
+triangle tracks the target. A new move order cancels the attack. When the last target falls, the
+attackers hold their position. In Battle, deselect first if you want to control the other army.
+
+**Interface.** Select a squad to see its strength above the field. Select engineers to open the build
+tray, or select a building to buy units and inspect its queue. Open the gear menu and choose Keys
+for controls specific to your mode. Escape or a click outside closes the sheet.
+
 **Skirmish** (the Battlefield row in setup) is the strategy game: each side starts with an HQ, two rifle squads and
 engineers, and 600 supply. Your HQ earns 4 supply a second and every supply flag your infantry holds earns 3 more.
 Engineers put up a barracks (rocket teams, snipers), a motor pool (tanks) and gun pits (one howitzer each); you buy
 units from your buildings and send them out to take the flags, hold houses and break the enemy. Red is played by a
-commander that builds, buys, takes ground, defends and attacks, and knows only what its men have seen. You win when the
-enemy's HQ falls: shell it or blow it apart until there is no standing room left under its roof. A **Difficulty** row
+commander that builds, buys, takes ground, defends and attacks, and knows only what its men have seen. Destroy their HQ or hold it with infantry for 20 consecutive seconds.
+Stay within 6 m of the building. Defending infantry within 12 m reset the capture bar. A side also loses
+after 30 consecutive seconds with no units and too little supply for the cheapest squad (240). A **Difficulty** row
 sets the commander: Recruit, Regular (the default) or Veteran.
 
 **Campaign** (the third button on the row) is **The Long Week**: eight missions over seven days across the three maps
@@ -65,6 +76,7 @@ keys) open from the ⚙ in the bottom right corner.
 | Right click a squad | Take it back (a long press on a touch screen) |
 | Tab | The side Auto-fill and Clear act on |
 | Space | Fight; during the battle, pause |
+| Select squads, then click an enemy in battle | Attack and follow that squad until it is gone |
 | During the battle: click or box squads, then click the map or draw a path | Orders in battle: they drop what they were doing and go (in a skirmish, your own squads only). Engineers setting a charge go once it has blown |
 | B, or the Build bar (skirmish, engineers selected) | Pick a building, then click a spot in your zone or within 10 m of a flag you hold: green where it fits, red where it doesn't. Right click cancels |
 | Click one of your buildings (skirmish) | Its panel: click a card to buy (paid when queued, five at most), right click a card to take the last off, click the map to set where new units gather. A building still going up can be cancelled for the unbuilt share back |

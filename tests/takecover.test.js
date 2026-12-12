@@ -28,7 +28,7 @@ module.exports = async (page, t) => {
     const U = await import('./js/rts/units.js'), u = eval(LONE)(g[0], 34.8, 42), red = RTS.units.find(e => e.grp === g[1]);
     RTS.units.filter(e => e.grp === g[1]).forEach((e, i) => { e.x = 80 + i; e.z = 12; e.hp = 1e9; }); red.x = 34.8; red.z = 65; red.cd = 99;
     let down = 0; const C = await import('./js/rts/cover.js'), was = C.coverAt(34.8, 42, 34.8, 65).shield;
-    for (let k = 0; k < 4 * 30; k++) { red.x = 34.8; red.z = 65; red.cd = 99; U.__test.suppress(u, 1, red); RTS.tick(1 / 30, 1); down = Math.max(down, u.pr || 0, u.kn || 0); }
+    for (let k = 0; k < 4 * 30; k++) { red.x = 34.8; red.z = 65; red.cd = 99; U.__test.suppress(u, 1, red); RTS.tick(1 / 30, 1); down = Math.max(down, u.pr || 0, !u.inCover ? u.kn || 0 : 0); }
     return { was, shield: C.coverAt(u.x, u.z, 34.8, 65).shield, moved: +Math.hypot(u.x - 34.8, u.z - 42).toFixed(2), inCover: u.inCover, pinned: u.pinned, down };
   }, [g, LONE]);
   t.ok(pr.pinned && pr.was === 0 && pr.shield >= .5 && pr.inCover && pr.moved <= 8.5 && pr.down < .05, `pinnedRunsToCover: ${JSON.stringify(pr)}`);

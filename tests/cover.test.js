@@ -9,8 +9,11 @@ module.exports = async (page, t) => {
     const A = RTS.actions; A.clearSide(0); A.clearSide(1);
     const rnd = Math.random; let s = 424242; Math.random = () => { s |= 0; s = s + 0x6D2B79F5 | 0; let x = Math.imul(s ^ s >>> 15, 1 | s); x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296; };   // the same 400 shots every run
     const shoot = (u, n, pinned = false) => {
-      let hit = 0;
+      let hit = 0; u.duck = 0;
       for (let k = 0; k < n; k++) {
+        // Sample the whole reload cycle, including the time spent up to fire.
+        u.cd = 1 - (k % 20) / 20;
+        C.stepDuck(u, .05);
         const hp = u.hp = 1e9; u.sup = pinned ? 1 : 0; u.pinned = pinned;   // up and fighting (near misses would pin him), or pinned flat
         U.__test.fire('bullet', 1, u.x, 1.32, u.z + 20, u.x, u.y + U.__test.midH(u), u.z, .028 + 20 * .0006, null);
         for (let s = 0; s < 40 && U.shots.length; s++) U.__test.stepShots(1 / 60);
@@ -25,12 +28,14 @@ module.exports = async (page, t) => {
     man.x = 34.8; man.z = 44.95;
     const top = (await import('./js/rts/nav.js')).coverToward(man.x, man.z, man.x, man.z + 20);
     man.cv = { x: man.x, z: man.z, top, ...C.poseFor(top) }; man.inCover = true;
-    const cover = shoot(man, 200), flat = shoot(man, 200, true);
+    const seed = s, cover = shoot(man, 200);
+    s = seed; // identical spread for the pinned comparison
+    const flat = shoot(man, 200, true);
     Math.random = rnd; A.clearSide(0); return { open, cover, flat, top };
   });
   t.ok(hits.cover <= hits.open * .75, `coverIsHonest: behind the waist-high wall ${hits.cover}/200 hits, in the open ${hits.open}/200`);
   t.ok(hits.cover > 0, 'coverIsHonest: but he is not immune while he is up and fighting');
-  t.ok(hits.flat >= hits.cover * .7, `coverIsHonest: pinned, he is no smaller a mark (no lying flat): ${hits.flat}/200 hits`);
+  t.ok(hits.flat >= hits.cover * .7, `coverIsHonest: pinned, he still rises between shots: ${hits.flat}/200 hits`);
 
   // a blue squad by the west hedgerow, a red one 12 m beyond it: blue takes cover behind the hedge (on its feet, the hedge hiding some of each man)
   await page.evaluate(() => { const A = RTS.actions; A.place('rifle', 0, 23.5, 31); A.place('rifle', 1, 38, 31); A.fight(); });

@@ -4,7 +4,15 @@ import { canWalk, cellOf, shieldMask } from './nav.js';
 
 const claims = new Int32Array(NC * NC);   // the id of the man holding each cell, so two never share one
 
-// how a man stands behind cover: on his feet, always (the wall in front of him stops what it stops)
+// Standing reference for picking a spot. The same simulated offset drives pose and collision.
+export function stepDuck(u, dt) {
+  const safe = u.inCover && u.cv && !u.cv.fall && !u.slot && !u.planting && !u.flee;
+  const down = safe && u.cd > .19 + (u.id % 5) * .014;
+  const offset = down ? (u.cv.shield >= .75 ? .32 : u.cv.shield >= .5 ? .20 : .15) : 0;
+  const prev = u.duck || 0;
+  u.duck = prev + Math.max(-dt * 4, Math.min(dt * 4, offset - prev));
+}
+
 export function poseFor() { return { eye: 1.5, aim: 1.2, crouch: false }; }
 
 // a standing man's cover at (x, z) against fire from (tx, tz): shield, the share of him hidden (shins, hips, chest,

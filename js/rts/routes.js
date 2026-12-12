@@ -5,6 +5,7 @@
 import { fillField, flowDirF, cellOf, canWalk, doorOpen, nav } from './nav.js';
 import { NC, ZONES, ZZ } from './config.js';
 import { sites, siteAt, siteAlive, claimSlot, freeSlots, retireDoors } from './sites.js';
+import { coverAt } from './cover.js';
 import { seesFrom } from './units.js';
 import { nearestContact, fileLat } from './tactics.js';
 import { addCloud } from './smoke.js';
@@ -106,6 +107,29 @@ function giveUp(plan, units, hunt = planOpts.hunt) {   // the building is gone (
   if (hunt || !plan.leader?.alive) plan.mode = 'hunt'; else holdHere(plan);
 }
 // a plan that holds where its leader stands, the men in a line facing the enemy (a skirmish's squads don't go hunting)
+function trackAttack(plan, enemy) {
+  const L = plan.leader, reach = Math.min(L.T.range, sightOf(L, enemy));
+  const d = Math.hypot(L.x - enemy.x, L.z - enemy.z);
+  if (d < reach * .95 && (L.kind === 'gun' || seesFrom(L.x, L.z, enemy))) {
+    if (plan.mode !== 'hold') holdHere(plan);
+  } else {
+    // Prefer a nearby covered position with sight of the selected squad.
+    const bearing = Math.atan2(L.x - enemy.x, L.z - enemy.z);
+    let point = null, best = Infinity;
+    for (const r of [.86, .65, .4, .2]) for (const a of [0, -.22, .22, -.55, .55, -1, 1]) {
+      const x = enemy.x + reach * r * Math.sin(bearing + a), z = enemy.z + reach * r * Math.cos(bearing + a);
+      if (!canWalk(x, z)) continue;
+      const dist = Math.hypot(x - L.x, z - L.z);
+      if (dist > best + 5) continue;
+      const score = dist - 5 * coverAt(x, z, enemy.x, enemy.z).shield + (seesFrom(x, z, enemy) ? 0 : 50 + r * reach);
+      if (score < best) { point = [x, z]; best = score; }
+    }
+    if (!point) return;
+    plan.pts = [point]; plan.i = 0; plan.last = 1; plan.mode = 'move';
+  }
+  plan.route.splice(0, plan.route.length, ...plan.pts);
+}
+
 function holdHere(plan) {
   const L = plan.leader; plan.occ = -1; plan.pts = [[L.x, L.z]]; plan.i = plan.last = 1; plan.mode = 'hold'; plan.quiet = 0; plan.smoke = new Set();
   plan.spots = lastSpots({ grp: plan.grp, team: plan.team, type: L.type, route: plan.pts, occ: -1, x: L.x, z: L.z });
@@ -181,6 +205,18 @@ export function stepPlans(dt, units, t = 0) {
       if (!L) { if (plan.occ >= 0 && plan.mode !== 'hunt') giveUp(plan, units); plans.delete(plan.grp); continue; }
       plan.lx = L.x; plan.lz = L.z; plan.stuck = 0;
     }
+    if (plan.attack != null) {
+      const enemy = units.find(u => u.alive && u.grp === plan.attack);
+      if (!enemy) {
+        delete plan.attack;
+        holdHere(plan); plan.keep = true;
+        plan.route.splice(0, plan.route.length, ...plan.pts);
+      } else if ((plan.recheck -= dt) <= 0) {
+        plan.recheck = .65;
+        trackAttack(plan, enemy);
+      }
+      continue;
+    }
     // pushing on: a squad on the move fires as it goes, and stops to fight only when an enemy it can see is within
     // 12 m or it has lost half its men (once): the player's route is an order to get on. It goes on after 3 s with
     // nothing in sight and no contact near; a held point is given up
@@ -202,7 +238,7 @@ export function stepPlans(dt, units, t = 0) {
       if (plan.mode === 'breach') { plan.i = plan.breach.i; advance(plan); plan.quiet = 0; plan.stuck = 0; continue; }
     }
     if (plan.mode === 'fight') { if (plan.quiet >= 3 && !nearestContact(plan.grp, L.x, L.z, 3)) { plan.mode = plan.i < plan.last ? 'move' : plan.occ >= 0 ? 'occupy' : 'hold'; plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; } continue; }
-    if (plan.mode === 'hold') { if (plan.quiet >= 20 && planOpts.hunt) plan.mode = 'hunt'; continue; }
+    if (plan.mode === 'hold') { if (!plan.keep && plan.quiet >= 20 && planOpts.hunt) plan.mode = 'hunt'; continue; }
     if (plan.occ >= 0 && plan.mode !== 'hunt' && (plan.chk -= dt) <= 0) { plan.chk = .5; if (!siteAlive(plan.occ)) { retireDoors(plan.occ); giveUp(plan, units); continue; } }
     if (plan.mode === 'occupy') {
       const s = sites[plan.occ], k = cellOf(L.x, L.z);
