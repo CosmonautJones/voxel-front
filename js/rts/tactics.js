@@ -74,6 +74,7 @@ export const tacticsClock = () => clock;
 // bound    no line for 5 s on an enemy seen in the last 30, or still out of reach: half the squad moves to a point that
 //          sees where he was while the other half watches; when the movers are there (or 8 s on) the halves change
 //          over. Never all on the move at once.
+// press    twice the number of the enemy it knows of (and three men or more): a bound, but in to 10 m, to finish it
 // fallBack outgunned 1:3 or worse and half its men pinned: back 8-17 m, into the best cover there
 // Each man goes to his own point, the squad's point plus his place in a line across the way to the enemy, 2.5 m apart.
 let sight = () => true, paths = () => null, toss = null;
@@ -90,13 +91,14 @@ function choose(s, d) {
   const mePinned = s.pinnedN / s.n;
   if (s.n * 3 <= Math.max(1, s.foes.length) && mePinned >= .5) return 'fallBack';
   if (mePinned >= .5) return 'hold';
+  if (s.foes.length && s.n >= 3 && s.n >= 2 * s.foes.length) return 'press';   // twice their number: close in by halves and finish it
   if (s.lineT >= 5 || d > s.hold + 6) return 'bound';   // lost them, or still out of reach: forward by halves
   return 'hold';
 }
 // the squad's point: on rings round the contact c, from the side the squad is on; a bound's must see c
 function pointFor(s, act, c) {
   const d = Math.hypot(s.cx - c.x, s.cz - c.z) || 1, b0 = Math.atan2(s.cx - c.x, s.cz - c.z), back = act === 'fallBack';
-  const rs = back ? [d + 8, d + 11, d + 14, d + 17] : [Math.max(s.hold, d - 8), s.hold];
+  const near = act === 'press' ? 10 : s.hold, rs = back ? [d + 8, d + 11, d + 14, d + 17] : [Math.max(near, d - 8), near];
   const as = back ? [0, .25, -.25, .5, -.5, .8, -.8] : [0, .45, -.45, .9, -.9, 1.3, -1.3];
   let m = null; for (const u of s.men) if (canWalk(u.x, u.z) && (!m || Math.hypot(u.x - s.cx, u.z - s.cz) < Math.hypot(m.x - s.cx, m.z - s.cz))) m = u;   // the walks are judged from the man nearest the middle
   const F = m && paths(m.x, m.z); if (!F) return s.goal;   // no way to judge the walk this second: keep what we had
@@ -126,8 +128,9 @@ function decide(s, units) {
   if (act !== s.act) { s.act = act; s.goal = act === 'hold' ? null : pointFor(s, act, c); s.goalT = clock; s.half = 0; s.c = { x: c.x, z: c.z }; return; }
   if (act === 'hold') return;
   // on the way: re-aim if the enemy has moved, and in a bound change over when the movers are there (or 8 s on)
-  const there = s.goal && s.men.every(u => (act === 'bound' && u.fi % 2 !== s.half) || Math.hypot(u.gx - u.x, u.gz - u.z) < 1.5);
-  if (act === 'bound' && (there || clock - s.goalT > 8)) { s.half ^= 1; s.goal = pointFor(s, act, c); s.goalT = clock; s.c = { x: c.x, z: c.z }; }
+  const byHalves = act === 'bound' || act === 'press';
+  const there = s.goal && s.men.every(u => (byHalves && u.fi % 2 !== s.half) || Math.hypot(u.gx - u.x, u.gz - u.z) < 1.5);
+  if (byHalves && (there || clock - s.goalT > 8)) { s.half ^= 1; s.goal = pointFor(s, act, c); s.goalT = clock; s.c = { x: c.x, z: c.z }; }
   else if (!s.goal || Math.hypot(c.x - s.c.x, c.z - s.c.z) > 4) { s.goal = pointFor(s, act, c); s.c = { x: c.x, z: c.z }; }
 }
 // a grenade: at an enemy seen in the last 2 s who is behind cover that hides half of him or more, or in a house, 8-22 m
@@ -148,7 +151,7 @@ function nearestContactS(s, x, z, age) { let best = null, bd = 1e9; for (const [
 // where u is to go for his squad's act, or null (he fights from where he is). Sets u.gx, u.gz.
 export function manGoal(u) {
   const s = squads.get(u.grp); if (!s || !s.act || s.act === 'hold' || !s.goal || u.gOff > clock) return null;
-  if (s.act === 'bound' && u.fi % 2 !== s.half) return null;
+  if ((s.act === 'bound' || s.act === 'press') && u.fi % 2 !== s.half) return null;
   const c = s.c, dx = c.x - s.goal.x, dz = c.z - s.goal.z, l = Math.hypot(dx, dz) || 1, px = -dz / l, pz = dx / l;
   const k = (u.fi - (s.n - 1) / 2) * 2.5;
   let x = s.goal.x + px * k, z = s.goal.z + pz * k;
