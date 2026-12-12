@@ -1,6 +1,6 @@
 // ───────────────────────── Voxel Front: a tilt-shift battle simulator on the demolition engine
 import * as THREE from 'three';
-import { LARGE, STEP, TOD } from '../constants.js';
+import { LARGE, MASS, STEP, TOD } from '../constants.js';
 import { S, hooks, fuelQ, timers, runTimers } from '../state.js';
 import { renderer, scene, camera, sun, setTod, placeSun, R } from '../render.js';
 import { audioInit } from '../audio.js';
@@ -49,6 +49,8 @@ Object.assign(hooks, {
 });
 
 function resize() {
+  pxr = quality === 'auto' ? Math.min(pxr, pixelLimit()) : pixelLimit();
+  if (renderer.getPixelRatio() !== pxr) renderer.setPixelRatio(pxr);
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   dustMat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
@@ -184,6 +186,7 @@ function setPhase(p) {
   refresh();
 }
 const actions = {
+  setQuality, quality: () => quality,
   phase: () => G.phase, map: () => G.map, speed: () => G.speed, mode: () => G.mode,
   // Battle (0): the simulator. Skirmish (1): an HQ and a starting force each, supply, bases. Either way the board starts afresh
   setMode(i) {
@@ -464,7 +467,7 @@ function setSpeed(s) { G.speed = s; }
 
 // an army that spends the budget: a backbone of riflemen, rockets to answer armour, some tanks and a gun or two
 function autofill(t, budget) {
-  const B = budget ?? Math.min(BUDGETS[ui.budget].v, LARGE ? 8000 : 5200), [a, b] = ZONES[t], f = t ? -1 : 1;
+  const B = budget ?? Math.min(BUDGETS[ui.budget].v, MASS ? 21600 : LARGE ? 13200 : 5200), [a, b] = ZONES[t], f = t ? -1 : 1;
   let left = B - armyCost(t); const from = G.placements.length;
   const keep = left >= 2000 && !G.placements.some(p => p.team === t && p.type === 'engineer') ? TYPES.engineer.cost : 0;   // money kept back for engineers, if a building is to be taken
   const want = left > 3000 ? ['tank', 'rifle', 'rocket', 'rifle', 'arty', 'tank', 'sniper', 'rocket', 'rifle', 'rifle', 'rocket', 'tank', 'rifle'] : ['rifle', 'rocket', 'tank', 'rifle', 'sniper', 'rocket', 'arty', 'rifle'];
@@ -535,6 +538,26 @@ function fogFit() { scene.fog.near = 170; scene.fog.far = 900; }
 
 // ───────────────────────── loop
 let last = performance.now(), acc = 0, fpsT = 0, fpsN = 0, fps = 60, frameN = 0, slowN = 0, pxr = Math.min(devicePixelRatio, 2);
+// Rendering can adapt without changing the number of simulated units or the game clock.
+let quality = 'auto', fastN = 0;
+const gl = renderer.getContext();
+const maxSide = Math.min(renderer.capabilities.maxTextureSize, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+function pixelLimit() {
+  const requested = quality === 'max' ? 2 : quality === 'performance' ? .8 : Math.min(devicePixelRatio, 2);
+  const pixels = quality === 'max' ? 12582912 : quality === 'performance' ? 2073600 : 8388608;
+  return Math.min(requested, Math.sqrt(pixels / Math.max(1, innerWidth * innerHeight)), maxSide / Math.max(1, innerWidth, innerHeight));
+}
+function setQuality(mode) {
+  if (!['auto','performance','max'].includes(mode)) return;
+  quality = mode; slowN = fastN = 0;
+  const size = Math.min(maxSide, mode === 'performance' ? 2048 : 4096);
+  if (sun.shadow.mapSize.x !== size) {
+    sun.shadow.mapSize.set(size, size);
+    sun.shadow.map?.dispose(); sun.shadow.map = null; S.shadowDirty = true;
+  }
+  pxr = pixelLimit(); resize();
+  try { localStorage.setItem('vf.graphics', mode); } catch {}
+}
 let objOn = false, objT = 0;
 function tick(rdt) {
   if (obj.on !== objOn || obj.on && (objT -= rdt) <= 0) { objOn = obj.on; objT = .25; showObjs(obj.on ? objLines() : null); }   // the objective lines, four times a second
@@ -635,7 +658,7 @@ function follow() {
 }
 function frame(now) {
   requestAnimationFrame(frame);
-  const rdt = Math.min(.05, (now - last) / 1000); last = now; frameN++;
+  const elapsed = Math.max(0, (now - last) / 1000), rdt = Math.min(.05, elapsed); last = now; frameN++;
   tick(rdt);
   stepCam(rdt * (G.slowT > 0 ? .6 : 1), rdt);
   stepGhost(); draw(); stepMsg(rdt); stepWorldUI();
@@ -649,12 +672,20 @@ function frame(now) {
     (G.phase === 'setup' || war) && ui.group.length ? ui.aim : null, G.phase === 'setup' || war ? ui.draft : null, G.phase !== 'setup');   // routes fade out as the battle starts
   uploadLayers();
   const moving = G.phase === 'battle' || chunks.length > 0 || getPc() > 0;
-  if (S.shadowDirty || (moving && frameN % (fps < 40 ? 3 : 1) === 0)) { renderer.shadowMap.needsUpdate = true; S.shadowDirty = false; }
+  if (S.shadowDirty || (moving && frameN % (quality === 'max' ? 1 : quality === 'performance' || fps < 40 ? 3 : 1) === 0)) { renderer.shadowMap.needsUpdate = true; S.shadowDirty = false; }
   renderFrame(zoomK());
   if (G.phase !== 'setup') drawBattle(G.time, G.speed, G.mode === 'skirmish');
-  fpsN++; if ((fpsT += rdt) > .5) {
+  fpsN++; if ((fpsT += Math.min(1, elapsed)) > .5) {
     fps = Math.round(fpsN / fpsT); fpsT = fpsN = 0;
-    if (fps < 26 && pxr > .7) { if (++slowN >= 4) { slowN = 0; pxr *= .8; renderer.setPixelRatio(pxr); resize(); } } else slowN = 0;
+    if (quality === 'auto' && !document.hidden) {
+      slowN = fps < 30 && pxr > .65 ? slowN + 1 : 0;
+      fastN = fps >= 55 && pxr < pixelLimit() ? fastN + 1 : 0;
+      if (slowN >= 4 || fastN >= 10) {
+        pxr = slowN ? Math.max(.65, pxr * .8) : Math.min(pixelLimit(), pxr * 1.15);
+        slowN = fastN = 0; resize();
+      }
+    }
+    document.getElementById('renderInfo').textContent = fps + ' fps · ' + renderer.domElement.width + ' × ' + renderer.domElement.height;
     if (statsOn) document.getElementById('stats').textContent = `${fps} fps · ${(LS.m.count + LG.m.count).toLocaleString()} blocks · ${chunks.length} bodies · ${units.filter(u => u.alive).length} units`;
   }
 }
@@ -663,10 +694,11 @@ addEventListener('keydown', e => { if (e.code === 'Backquote') { statsOn = !stat
 
 // ───────────────────────── boot
 renderer.shadowMap.autoUpdate = false;
-sun.shadow.mapSize.set(4096, 4096); if (sun.shadow.map) { sun.shadow.map.dispose(); sun.shadow.map = null; }
+let savedQuality;
+try { savedQuality = localStorage.getItem('vf.graphics'); } catch {}
+setQuality(['max','performance'].includes(savedQuality) ? savedQuality : 'auto');
 addEventListener('resize', resize);
 const wake = () => audioInit(); addEventListener('pointerdown', wake, true); addEventListener('keydown', wake, true);
-resize();
 groundSetup();
 S.tod = 0; setTod(0); fogFit();
 makeThumbs();
@@ -675,15 +707,21 @@ bindCam(renderer.domElement); bindBoard(renderer.domElement); bindKeys();
 resetWorld(); setPhase('setup'); frameMap();
 if (LARGE) {
   ui.budget = 2;
+  cam.gdist = 242; cam.gpitch = .78; cam.gyaw = -.22;
   // An editable opening. The first wave starts on the sand, the second behind it.
-  for (let i = 0; i < 12; i++) {
-    const z = 14 + i * 12;
-    for (const [team, x, type] of [[0, 22, 'rifle'], [0, 12, i % 4 === 1 ? 'tank' : 'rifle'], [1, 136, 'rifle'], [1, 149, i % 4 === 1 ? 'tank' : 'rifle']]) {
-      if (!canPlace(type, team, x, z)) continue;
-      actions.place(type, team, x, z);
+  const rows = MASS ? 20 : 12;
+  for (let i = 0; i < rows; i++) {
+    const z = MASS ? 12 + i * 7 : 14 + i * 12;
+    for (const [team, x, type] of [
+      [0, 30, 'rifle'], [0, 22, 'rifle'], [0, 17, 'rifle'], [0, 12, i % 4 === 1 ? 'tank' : 'rifle'],
+      [1, 129, 'rifle'], [1, 136, 'rifle'], [1, 143, 'rifle'], [1, 149, i % 4 === 1 ? 'tank' : 'rifle'],
+    ]) {
+      const row = z + (x === 17 || x === 143 ? 4 : x === 30 || x === 129 ? -3 : 0);
+      if (!canPlace(type, team, x, row)) continue;
+      actions.place(type, team, x, row);
       const p = G.placements.at(-1);
       if (team && x === 136) {
-        if (i % 4 === 2) actions.addPoint(p.grp, 96, 33 + Math.floor(i / 4) * 40);
+        if (i % (MASS ? 6 : 4) === (MASS ? 3 : 2)) actions.addPoint(p.grp, 96, 33 + Math.floor(i / (MASS ? 6 : 4)) * 40);
         else actions.addPoint(p.grp, 98, z);
       }
       if (!team && x === 22) actions.addPoint(p.grp, 70, z);
@@ -703,5 +741,5 @@ window.RTS = {
   place: (type, team, x, z) => { if (G.mode === 'skirmish' || !canPlace(type, team, x, z)) return false; actions.place(type, team, x, z); refresh(); return true; },
   autofill: t => autofill(t),
   tick: (dt, n = 1) => { for (let i = 0; i < n; i++) tick(dt); draw(); },
-  info: () => ({ phase: G.phase, map: MAPS[G.map].name, blue: alive(0), red: alive(1), blocks: LS.m.count + LG.m.count, bodies: chunks.length, shots: stats.shots, time: G.time, fps }),
+  info: () => ({ phase: G.phase, map: MAPS[G.map].name, blue: alive(0), red: alive(1), blocks: LS.m.count + LG.m.count, bodies: chunks.length, shots: stats.shots, time: G.time, fps, quality, pxr }),
 };

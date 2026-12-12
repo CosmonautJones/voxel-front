@@ -1,5 +1,5 @@
 // ───────────────────────── battle simulator: map size, teams, unit types and weapons
-import { LARGE, VS } from '../constants.js';
+import { LARGE, MASS, VS } from '../constants.js';
 
 export const GRID = LARGE ? 800 : 480;   // 160 or 96 metres
 export const MAP_M = GRID * VS;
@@ -38,4 +38,4 @@ export const WPN = {
   arty:   { speed: 0, grav: 9.81, r: 2.3, pw: 340, dmg: 190, splash: 5.2, vs: { inf: 1, tank: 1.3, gun: 1.4 }, crater: [1.75, .75] },   // crater: [radius, depth] dug when it bursts on the ground
 };
 
-export const BUDGETS = [{ v: 2000, n: '2k' }, { v: 4000, n: '4k' }, { v: 8000, n: '8k' }, { v: 1e9, n: '∞' }];
+export const BUDGETS = [{ v: 2000, n: '2k' }, { v: 4000, n: '4k' }, MASS ? { v: 24000, n: '24k' } : LARGE ? { v: 16000, n: '16k' } : { v: 8000, n: '8k' }, { v: 1e9, n: '∞' }];

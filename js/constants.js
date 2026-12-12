@@ -5,6 +5,7 @@ export const HALF = VS / 2;
 export const H = 15;                                             // storey height in voxels
 // Large battlefields trade unused vertical space for area. Choose before allocating the world.
 export const LARGE = new URLSearchParams(globalThis.location?.search).get('front') === 'large';
+export const MASS = LARGE && new URLSearchParams(globalThis.location?.search).get('army') === 'mass';
 export const NY = LARGE ? 112 : 300;
 export const NX0 = 320;
 export const NZ0 = 320;

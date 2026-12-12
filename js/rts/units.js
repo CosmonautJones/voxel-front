@@ -33,15 +33,15 @@ const tmp = { x: 0, z: 0, d: 0 };
 const MAXI = 700;
 const bodyIM = {}, legIM = [];
 for (let t = 0; t < 2; t++) {
-  for (const k of ['rifle', 'rocket', 'sniper', 'engineer']) for (const h of ['', 'h', 'd']) { const m = new THREE.InstancedMesh(h === 'h' ? headlessGeo(t, k) : soldierGeo(t, k, h !== 'd'), VOXM, h ? MAXI / 2 : MAXI); m.count = 0; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); bodyIM[t + k + h] = m; }
+  for (const k of ['rifle', 'rocket', 'sniper', 'engineer']) for (const h of ['', 'h', 'd']) { const m = new THREE.InstancedMesh(h === 'h' ? headlessGeo(t, k) : soldierGeo(t, k, h !== 'd'), VOXM, MAXI); m.count = 0; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); bodyIM[t + k + h] = m; }
   const l = new THREE.InstancedMesh(legGeo(t), VOXM, MAXI * 2); l.count = 0; l.castShadow = true; l.frustumCulled = false; scene.add(l); legIM.push(l);
 }
 // rings under every unit, so the sides read at a glance from high up; health bars over the hurt
-const ringIM = new THREE.InstancedMesh(new THREE.RingGeometry(.78, 1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: .6, depthWrite: false, toneMapped: false }), 900);
-ringIM.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(900 * 3), 3); ringIM.count = 0; ringIM.frustumCulled = false; ringIM.renderOrder = 2; scene.add(ringIM);
+const ringIM = new THREE.InstancedMesh(new THREE.RingGeometry(.78, 1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: .6, depthWrite: false, toneMapped: false }), MAXI * 2);
+ringIM.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAXI * 2 * 3), 3); ringIM.count = 0; ringIM.frustumCulled = false; ringIM.renderOrder = 2; scene.add(ringIM);
 const barGeo = new THREE.PlaneGeometry(1, .14);
-const barBack = new THREE.InstancedMesh(barGeo, new THREE.MeshBasicMaterial({ color: 0x15181c, transparent: true, opacity: .7, depthWrite: false, toneMapped: false }), 400);
-const barFill = new THREE.InstancedMesh(barGeo, new THREE.MeshBasicMaterial({ toneMapped: false, depthWrite: false, transparent: true }), 400);
+const barBack = new THREE.InstancedMesh(barGeo, new THREE.MeshBasicMaterial({ color: 0x15181c, transparent: true, opacity: .7, depthWrite: false, toneMapped: false }), MAXI * 2);
+const barFill = new THREE.InstancedMesh(barGeo, new THREE.MeshBasicMaterial({ toneMapped: false, depthWrite: false, transparent: true }), MAXI * 2);
 // rank chevrons over a ranked squad's leader, gold, facing the camera; a star over a Veteran's
 const chevMat = new THREE.MeshBasicMaterial({ color: 0xf2c84b, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
 const chevIM = new THREE.InstancedMesh(new THREE.ShapeGeometry(new THREE.Shape([[-.22, .14], [0, 0], [.22, .14], [.22, .06], [0, -.08], [-.22, .06]].map(([x, y]) => new THREE.Vector2(x, y)))), chevMat, 300);
@@ -49,7 +49,7 @@ const starIM = new THREE.InstancedMesh(new THREE.ShapeGeometry(new THREE.Shape(A
 for (const m of [chevIM, starIM]) { m.count = 0; m.frustumCulled = false; m.renderOrder = 3; scene.add(m); }
 const chevSeen = new Set();
 export const chevCount = () => chevIM.count;
-barFill.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(400 * 3), 3);
+barFill.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAXI * 2 * 3), 3);
 for (const b of [barBack, barFill]) { b.count = 0; b.frustumCulled = false; b.renderOrder = 3; scene.add(b); }
 barFill.renderOrder = 4;
 // a ghost of the squad about to be placed
@@ -214,6 +214,9 @@ function acquire(u) {
   const cand = [], sq = squadOf(u.grp), attack = planOf(u)?.attack;
   for (const e of units) {
     if (!e.alive || e.team === u.team || e.slot && e.pinned) continue;
+    // Reject distant groups before the costly sight and angle calculations.
+    const reach = Math.max(T.sight, T.range);
+    if (Math.abs(e.x - u.x) > reach || Math.abs(e.z - u.z) > reach) continue;
     const d = Math.hypot(e.x - u.x, e.z - u.z);
     if (attack != null && e.grp !== attack && !(u.hitBy === e && u.dmgT > 0)) continue;
     if (u.kind === 'gun') {   // the howitzer fires on whatever anyone on its side has seen lately
@@ -837,6 +840,9 @@ function separate(dt) {   // keep men from standing in each other, and out of th
       const b = units[j]; if (!b.alive) continue;
       if (Math.abs(a.y - b.y) > 2) continue;
       const dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz;
+      // Even two tanks cannot touch at five metres. Skip formation and site
+      // checks for distant pairs without changing the order of collision responses.
+      if (d2 >= 25) continue;
       const mates = a.grp === b.grp && a.kind === 'inf' && b.kind === 'inf' && (a.moving > .3 || b.moving > .3) && !a.slot && !b.slot && !a.inCover && !b.inCover && open(a) && open(b);
       const R = mates ? 2 : a.T.r + b.T.r + .25;   // on the move a squad keeps two metres between its men: one grenade, one man
       if (d2 >= R * R || d2 < 1e-6) continue;
@@ -979,7 +985,7 @@ export function draw() {
       if (u.kind === 'tank') { m.turret.rotation.y = u.aim - u.h; m.barrel.position.z = .9 - u.recoil * .35; m.barrel.rotation.x = 0; }
       else { m.pivot.rotation.x = -u.pitch; m.barrel.position.z = -u.recoil * .35; if (u.alive) m.crew.forEach((c, i) => { c.position.y = Math.abs(Math.sin(clock * 3 + i)) * .03 * (u.recoil > .2 ? 1 : 0); }); }
     }
-    if (u.alive && nr < 900) {
+    if (u.alive && nr < MAXI * 2) {
       const r = u.T.r + (u.kind === 'inf' ? .12 : .35);
       ringIM.setMatrixAt(nr, M1.compose(V1.set(u.x, u.y + .05, u.z), Q.identity(), S1.set(r, 1, r)));
       C1.set(TEAMS[u.team].ring); ringIM.setColorAt(nr++, C1);
@@ -989,7 +995,7 @@ export function draw() {
       for (let i = 0; i < u.vetRank; i++) chevIM.setMatrixAt(nc++, M1.compose(V1.set(u.x, y0 + i * .17, u.z), camQ, S1.set(1, 1, 1)));
       if (u.vetRank === 3 && ns < 100) starIM.setMatrixAt(ns++, M1.compose(V1.set(u.x, y0 + 3 * .17 + .14, u.z), camQ, S1.set(1, 1, 1)));
     }
-    if (u.alive && u.hp < u.T.hp && nb < 400) {
+    if (u.alive && u.hp < u.T.hp && nb < MAXI * 2) {
       const w = u.kind === 'inf' ? .7 : 2.2, f = Math.max(0, u.hp / u.T.hp), hy = u.y + (u.kind === 'inf' ? 2.05 : 2.6);
       V1.set(u.x, hy, u.z); barBack.setMatrixAt(nb, M1.compose(V1, camQ, S1.set(w + .06, 1.4, 1)));
       V2.set(-(1 - f) * w / 2, 0, .01).applyQuaternion(camQ); V1.add(V2);

@@ -29,6 +29,9 @@ module.exports = async (page, t) => {
       const squad = RTS.units.filter(u => u.team === team), x = team ? 92 : 4;
       squad.forEach((u,i) => { u.x = x; u.z = 4 + i; });
       A.order([squad[0].grp], x, 6);
+      // Normal battle orders expire after 20 quiet seconds. Keep this fixture
+      // stationary throughout the 70-second clock test so neither team captures.
+      squad[0].plan.keep = true;
     }
     hold(3); RTS.tick(1 / 30, 30 * 30); hold(2); RTS.tick(1 / 30, 30 * 10); const paused = +O.obj.list[0].held.toFixed(1);
     hold(3); RTS.tick(1 / 30, 30 * 29); const at59 = O.obj.result;

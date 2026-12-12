@@ -13,7 +13,7 @@ module.exports = async(page,t)=>{
   });
   t.log(JSON.stringify(a));
   t.ok(a.size===160 && a.tiles && a.bytes<230000000,'extended board covers every physics tile within memory budget');
-  t.ok(a.start.blue>=100 && a.start.red>=100 && a.far>20 && a.now.shots>0,'landing advances inland and reaches contact');
+  t.ok(a.start.blue>=250 && a.start.red>=250 && a.far>20 && a.now.shots>0,'landing advances inland and reaches contact');
   const b=await page.evaluate(async()=>{
     const A=RTS.actions, {SK}=await import('./js/rts/skirmish.js');
     A.edit(); A.setMap(1); A.setMode(1);

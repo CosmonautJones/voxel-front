@@ -44,6 +44,10 @@ module.exports = async (page, t) => {
     if (form === 'box') await page.click('#formation'); else await page.keyboard.press('f');
     t.eq(await page.evaluate(() => RTS.ui.form), form, 'formation control cycles to ' + form);
   }
+  await page.keyboard.down('f');
+  t.ok(!await page.evaluate(() => RTS.cam.keys.KeyF), 'formation hotkey leaves camera tilt alone');
+  await page.keyboard.up('f');
+  for (let i = 0; i < 3; i++) await page.keyboard.press('f');
   const shapes = await page.evaluate(async () => {
     const {formation} = await import('./js/rts/select.js');
     const from = [[0,1],[0,-1],[0,0]];

@@ -5,6 +5,7 @@ import { raycast } from '../world.js';
 import { VOXM } from '../fx.js';
 import { TEAMS, TYPES, ORDER, BUDGETS, MAP_M, ZONES, ZZ } from './config.js';
 import { soldierGeo, legGeo, makeTank, makeGun, SS } from './models.js';
+import { MASS } from '../constants.js';
 import { MAPS } from './map.js';
 import { cam, groundPick } from './camera.js';
 import { TS } from './post.js';
@@ -70,8 +71,16 @@ export function initUI(actions) {
   $('cards').innerHTML = palette();
   const scale = $('scale');
   scale.textContent = MAP_M > 96 ? 'Classic maps · 96 × 96' : 'Large maps · 160 × 160';
+  $('mass').hidden = MAP_M === 96;
+  $('mass').textContent = MASS ? 'Load 546 units' : 'Load 910 units';
+  $('mass').onclick = () => {
+    const url = new URL(location.href);
+    if (MASS) url.searchParams.delete('army'); else url.searchParams.set('army', 'mass');
+    location.assign(url);
+  };
   scale.onclick = () => {
     const url = new URL(location.href);
+    url.searchParams.delete('army');
     if (MAP_M > 96) url.searchParams.delete('front'); else url.searchParams.set('front', 'large');
     location.assign(url);
   };
@@ -120,6 +129,8 @@ export function initUI(actions) {
   $('speed').onclick = e => { const b = e.target.closest('button'); if (b) A.setSpeed(+b.dataset.s); };
   $('again').onclick = () => A.rematch();
   $('edit').onclick = () => A.edit();
+  $('quality').value = A.quality();
+  $('quality').onchange = e => { A.setQuality(e.target.value); e.target.blur(); };
   $('tilt').oninput = e => { TS.amount = +e.target.value; };
   $('tod').onclick = () => A.cycleTod();
   $('dir').onclick = () => { cam.director = !cam.director; refresh(); };
@@ -406,7 +417,9 @@ export function stepGhost() {
 // ───────────────────────── keys
 export function bindKeys() {
   addEventListener('keydown', e => {
-    if (e.target.tagName === 'INPUT' || e.repeat) return;
+    // The camera listens first. Reserve F for groups, including held-key repeats.
+    if (e.code === 'KeyF' && ui.group.length > 1) cam.keys.KeyF = false;
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.repeat) return;
     if (!$('keys').hidden) {
       if (e.code === 'Escape') $('closeKeys').click();
       return;

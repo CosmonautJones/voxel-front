@@ -4,7 +4,11 @@ A tilt-shift real-time strategy game on a destructible voxel engine: a battle si
 
 **Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.8.2 adds bigger grenade effects, more damage to scenery and a single destination ring for group moves. Fields, windows and fire have a new look, and more of the board stays in focus.
 
-**[Play Beachhead](https://travisjohnjones.com/voxel-front/index.html?front=large)** opens a fictional D-Day-inspired landing with 129 units per side. Press Space to simulate it, or change the setup and command either army. Heartland offers an inland alternative with farm villages and market squares. Both large boards support Battle and Skirmish. Changing size loads a fresh board. Classic maps retain the campaign.
+**[Play Beachhead](https://travisjohnjones.com/voxel-front/index.html?front=large)** opens a fictional D-Day-inspired landing with 273 units per side. Press Space to simulate it, or change the setup and command either army. Heartland offers an inland alternative with farm villages and market squares. Both large boards support Battle and Skirmish. Changing size loads a fresh board. Classic maps retain the campaign.
+
+**[Load 910 units](https://travisjohnjones.com/voxel-front/index.html?front=large&army=mass)** starts a fresh 455-a-side Beachhead with a 24k budget. Use the size buttons in setup to switch. The larger preset can run slowly on some machines.
+
+Open the gear to see frame rate and render resolution. **Auto** lowers resolution under sustained load and recovers it when there is headroom. **Performance** lowers resolution and shadow detail. **Max** renders at up to twice the CSS resolution, capped at 12.6 megapixels and the browser's GPU limits, and refreshes 4096-pixel shadows every moving frame when supported. Graphics settings are saved locally. Changing them leaves both armies intact.
 
 In free battles and skirmishes, one red rifle squad at a time can stop at a nearby building on the way forward. It leaves after six quiet seconds at a window or 18 seconds total. Campaign scripts and explicit player routes take priority. Window positions soften ordinary body hits by 20%. Blasts and building collapse still apply in full. Soldiers only sidestep to nearby fighting cover when they can reach it directly.
 
@@ -85,7 +89,7 @@ keys) open from the ⚙ in the bottom right corner.
 | During the battle: click or box squads, then click the map or draw a path | Orders in battle: they drop what they were doing and go (in a skirmish, your own squads only). Engineers setting a charge go once it has blown |
 | B, or the Build bar (skirmish, engineers selected) | Pick a building, then click a spot in your zone or within 10 m of a flag you hold: green where it fits, red where it doesn't. Right click cancels |
 | Click one of your buildings (skirmish) | Its panel: click a card to buy (paid when queued, five at most), right click a card to take the last off, click the map to set where new units gather. A building still going up can be cancelled for the unbuilt share back |
-| Mouse wheel, right drag, shift or middle drag | Zoom, turn, pan (WASD pans, Q/E turn, R/F tilt) |
+| Mouse wheel, right drag, shift or middle drag | Zoom, turn, pan (WASD pans, Q/E turn, Page Up/Down tilt, or R/F without a group selected) |
 | P | Show plans in battle |
 | ⚙ (bottom right) | View settings and the keys |
 | C | Director camera, which follows the fighting |
@@ -149,7 +153,7 @@ keys) open from the ⚙ in the bottom right corner.
   behind another and fans out at the end. A drag that starts anywhere else is the selection box.
 - **Cutaway:** V cuts every building with men inside it open at the window sills, in setup or battle, so you can
   watch the squads at their windows. It is only a view: sight, cover and hits are unchanged.
-- **Budget:** each side gets 2,000, 4,000, 8,000 or unlimited points, and Auto-fill spends them on a mixed army and
+- **Budget:** each side gets 2,000, 4,000, 8,000 (16,000 on large boards) or unlimited points, and Auto-fill spends them on a mixed army and
   gives it plans: some squads hold, some swing round a flank, and up to two take the buildings nearest the middle.
 - **Stand-offs:** when no one has seen an enemy for 90 s from the start, or for a minute since the last contact, the
   stronger side gives up its buildings and perches and goes looking (both sides, if they are within 5 % of each
