@@ -76,7 +76,8 @@ module.exports = async (page, t) => {
   t.ok(m.occ >= 0 && m.got.dashes + m.got.markers === m.want, `markersDrawn: ${JSON.stringify(m.got)}, expected ${m.want} instances`);
 
   // thumbsMatchTeam: red's unit portraits show no blue uniforms, blue's no red ones (each portrait is its own model alone)
-  await page.mouse.move(60, 300); await page.waitForTimeout(60);   // off the board, onto the panel: the cards show the chosen side
+  { const r = await page.evaluate(() => { const b = document.getElementById('cards').getBoundingClientRect(); return [b.left + 4, b.top + b.height / 2]; });
+    await page.mouse.move(r[0], r[1]); await page.waitForTimeout(60); }   // off the board, onto the tray: the cards show the chosen side
   const th = await page.evaluate(async () => {
     const tint = async (src) => {   // pixels of strong blue and strong red
       const im = new Image(); im.src = src; await im.decode();
