@@ -110,6 +110,27 @@ export function flowDirF(F, x, z, out, doors) {
   const ex = bx - x, ez = bz - z, l = Math.hypot(ex, ez) || 1; out.x = ex / l; out.z = ez / l; out.d = best; return out;
 }
 
+// what the blocks within arm's reach (1.5 m) of (x, z) toward (tx, tz) hide of a man standing there: a bit for each of
+// shins (0.3 m), hips (0.8), chest (1.2) and head (1.6) — bit 4 is his eye line (1.5 m): set, he can't see or fire over.
+// A crater's rim hides what is below it.
+const BODY_YS = [.3, .8, 1.2, 1.6, 1.5];
+export function shieldMask(x, z, tx, tz) {
+  const dx = tx - x, dz = tz - z, l = Math.hypot(dx, dz); if (l < .5) return 0;
+  const ux = dx / l, uz = dz / l, mat = W.mat, NX = W.NX, NXZ = W.NXZ, yUse = W.yUse;
+  const fc = Math.floor(z / VS) * NX + Math.floor(x / VS); let g = 0; while (g <= STEP && g < yUse && mat[g * NXZ + fc]) g++;   // the floor under his own feet
+  let m = 0, rim = 0; const own = heightAt(x, z);
+  if (own < -.3) for (let s = .3; s <= 2.41; s += .3) rim = Math.max(rim, heightAt(x + ux * s, z + uz * s) - own);
+  for (let i = 0; i < 5; i++) if (BODY_YS[i] < rim) m |= 1 << i;
+  for (let s = .3; s <= 1.51; s += .15) {
+    const vx = Math.floor((x + ux * s) / VS), vz = Math.floor((z + uz * s) / VS);
+    if (vx < 0 || vz < 0 || vx >= NX || vz >= W.NZ) continue;
+    const c = vz * NX + vx;
+    for (let i = 0; i < 5; i++) { const y = g + Math.floor(BODY_YS[i] / VS); if (y < yUse && mat[y * NXZ + c]) m |= 1 << i; }
+    if (m === 31) break;
+  }
+  return m;
+}
+
 // how much cover a man at (x, z) has toward (tx, tz): the top (m above his ground) of low blocks within arm's reach
 // that way, a hedge or a wall he can fire over. 0 when there is none, or when a wall too high to fire over is in the way.
 export function coverToward(x, z, tx, tz) {

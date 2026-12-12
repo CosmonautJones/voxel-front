@@ -21,17 +21,17 @@ module.exports = async (page, t) => {
   });
   t.ok(cs.wall.shield >= .5 && cs.wall.over && cs.open.shield === 0 && cs.house.shield === 1 && !cs.house.over, `coverShields: ${JSON.stringify(cs)}`);
 
-  // pinnedRunsToCover: a man 3 m south of the garden wall, pinned by fire from the north, is behind the wall within
-  // 4 s, on his feet all the way
+  // pinnedRunsToCover: a man south of the garden wall, pinned by fire from the north, is within 4 s in a spot that
+  // hides half of him or more from it, no more than 8.5 m from where he was, on his feet all the way
   let g = await fresh([['rifle', 0, 12, 50], ['rifle', 1, 88, 86, [[88, 86]]]]);
   const pr = await page.evaluate(async ([g, LONE]) => {
     const U = await import('./js/rts/units.js'), u = eval(LONE)(g[0], 34.8, 42), red = RTS.units.find(e => e.grp === g[1]);
     RTS.units.filter(e => e.grp === g[1]).forEach((e, i) => { e.x = 80 + i; e.z = 12; e.hp = 1e9; }); red.x = 34.8; red.z = 65; red.cd = 99;
-    let down = 0;
+    let down = 0; const C = await import('./js/rts/cover.js'), was = C.coverAt(34.8, 42, 34.8, 65).shield;
     for (let k = 0; k < 4 * 30; k++) { red.x = 34.8; red.z = 65; red.cd = 99; U.__test.suppress(u, 1, red); RTS.tick(1 / 30, 1); down = Math.max(down, u.pr || 0, u.kn || 0); }
-    return { x: +u.x.toFixed(2), z: +u.z.toFixed(2), pinned: u.pinned, down };
+    return { was, shield: C.coverAt(u.x, u.z, 34.8, 65).shield, moved: +Math.hypot(u.x - 34.8, u.z - 42).toFixed(2), inCover: u.inCover, pinned: u.pinned, down };
   }, [g, LONE]);
-  t.ok(pr.pinned && pr.z > 44 && pr.z < 45.3 && Math.abs(pr.x - 34.8) < 4 && pr.down < .05, `pinnedRunsToCover: ${JSON.stringify(pr)}`);
+  t.ok(pr.pinned && pr.was === 0 && pr.shield >= .5 && pr.inCover && pr.moved <= 8.5 && pr.down < .05, `pinnedRunsToCover: ${JSON.stringify(pr)}`);
 
   // noCoverFallsBack: pinned in the open field with nothing within 8 m, fired on from 20 m east, he goes back west 3 m
   // or more in 4 s
@@ -56,11 +56,13 @@ module.exports = async (page, t) => {
     const q = s.slots.find(q => q.dz < 0 && !s.doors.includes(q.k)), men = RTS.units.filter(u => u.team === 0), u = men[0], red = RTS.units.find(e => e.team === 1);
     men.slice(1).forEach(m => { m.x = 8; m.z = 60; }); RTS.units.filter(e => e.team === 1).forEach((e, i) => { e.x = 80 + i; e.z = 12; e.hp = 1e9; });
     u.x = q.x; u.z = q.z; u.y = 0; u.slot = q; q.by = u.id; u.hp = 1e9;
-    const shooter = () => { red.x = q.x; red.z = q.z - 14; red.cd = 99; };
+    let d0 = 0, x0 = 0; for (let d = 6; d <= 20 && !d0; d += 1) for (let o = -3; o <= 3 && !d0; o += .25) { red.x = q.x + o; red.z = q.z - d; red.y = 0; if (U.__test.sees(red, u, 1.5)) { d0 = d; x0 = q.x + o; } }   // a spot outside that sees him at the window
+    if (!d0) return { noView: true };
+    const shooter = () => { red.x = x0; red.z = q.z - d0; red.cd = 99; };
     let hidden = -1;
     for (let k = 0; k < 45; k++) { shooter(); U.__test.suppress(u, 1, red); RTS.tick(1 / 30, 1); if (hidden < 0 && [1.5, 1.2, .85, .45].every(y => !U.__test.sees(red, u, y))) hidden = k / 30; }
     for (let k = 0; k < 12 * 30; k++) { red.x = 80; red.z = 12; RTS.tick(1 / 30, 1); }
-    return { hidden, back: +Math.hypot(u.x - q.x, u.z - q.z).toFixed(2), slot: u.slot === q, pinned: u.pinned };
+    return { d0, hidden, back: +Math.hypot(u.x - q.x, u.z - q.z).toFixed(2), slot: u.slot === q, pinned: u.pinned };
   }, site);
-  t.ok(wb.hidden >= 0 && wb.hidden <= 1.5 && wb.back < .3 && wb.slot && !wb.pinned, `stepsBackFromWindow: ${JSON.stringify(wb)}`);
+  t.ok(wb.hidden > 0 && wb.hidden <= 1.5 && wb.back < .3 && wb.slot && !wb.pinned, `stepsBackFromWindow: ${JSON.stringify(wb)}`);
 };
