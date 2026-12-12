@@ -8,7 +8,7 @@ const claims = new Int32Array(NC * NC);   // the id of the man holding each cell
 export function stepDuck(u, dt) {
   const safe = u.inCover && u.cv && !u.cv.fall && !u.slot && !u.planting && !u.flee;
   const down = safe && u.cd > .19 + (u.id % 5) * .014;
-  const offset = down ? (u.cv.shield >= .75 ? .32 : u.cv.shield >= .5 ? .20 : .15) : 0;
+  const offset = down ? (u.cv.shield >= .75 ? .36 : .15) : 0;
   const prev = u.duck || 0;
   u.duck = prev + Math.max(-dt * 4, Math.min(dt * 4, offset - prev));
 }
@@ -25,10 +25,12 @@ export function coverAt(x, z, tx, tz) { const m = shieldMask(x, z, tx, tz); retu
 // wins, the better shield breaking near-ties; pinned (safe true) the best shield wins, the nearer on a tie.
 // { x, z, shield, over } or null
 export function findCover(u, tx, tz, R = 4, safe = false) {
+  const anchor = u.plan?.mode === 'hold' && u.plan.pts.at(-1);
   const cx = Math.floor(u.x), cz = Math.floor(u.z); let best = null, bs = -1e9;
   for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) {
     const x = cx + dx + .5, z = cz + dz + .5, d = Math.hypot(x - u.x, z - u.z);
     if (d > R + .5 || x < 0 || z < 0 || x >= NC || z >= NC || !canWalk(x, z)) continue;
+    if (anchor && Math.hypot(x - anchor[0], z - anchor[1]) > 5) continue;
     const c = claims[cellOf(x, z)]; if (c && c !== u.id) continue;
     if (spaced(u, x, z)) continue;   // a squadmate's cover next door: a man to each two metres
     const fd = Math.hypot(x - tx, z - tz); if (fd < 9 && fd < Math.hypot(u.x - tx, u.z - tz) + .5) continue;   // not in at him: never to 9 m of him, nearer than he is

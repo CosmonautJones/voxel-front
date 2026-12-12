@@ -8,13 +8,13 @@ A tilt-shift real-time strategy game on a destructible voxel engine: a battle si
 
 | | |
 | --- | --- |
-| ![Both armies' plans on the Village: flanks, and squads sent into the houses nearest the middle](shots/vf-plans.jpg) | ![Blue riflemen holding a house, firing from its windows](shots/vf-house.jpg) |
-| ![Shell holes in the grass and the road after a barrage, with the fight going on round them](shots/vf-craters.jpg) | ![Three rifle squads and a tank boxed together and sent on two legs in a line](shots/vf-line.jpg) |
-| ![A night battle on the Village under the light of a flare](shots/vf-night.jpg) | ![A rifle squad running a street under its own smoke screen](shots/vf-smoke.jpg) |
-| ![Engineers pulling back from the doorway their charge has just blown in a wall](shots/vf-breach.jpg) | ![A house cut open with the cutaway, the blue riflemen inside it in plain view](shots/vf-cutaway.jpg) |
-| ![A path drawn down a lane for three squads, with dots where each man will stand at its end](shots/vf-path.jpg) | ![A skirmish on the Village: both HQs, a red barracks and the supply flags between them](shots/vf-skirmish.jpg) |
-| ![Blue engineers putting up a barracks, its walls rising layer by layer inside the frame of the finished building](shots/vf-build.jpg) | ![The Campaign screen: the week's eight missions and the company, with requisition to spend](shots/vf-campaign.jpg) |
-| ![A mission's briefing: the dispatch and its orders, with the old town at night behind it](shots/vf-briefing.jpg) | ![The Long Field: the objectives in the corner, and red chevrons where a wave is about to come in](shots/vf-mission.jpg) |
+| ![Both armies' plans on the Village: flanks, and squads sent into the houses nearest the middle](shots/vf-plans.jpg) | ![Blue infantry holding a village house](shots/vf-house.jpg) |
+| ![Shell holes in the grass and the road after a barrage, with the fight going on round them](shots/vf-craters.jpg) | ![A group of rifle squads and a tank with their planned routes](shots/vf-line.jpg) |
+| ![A night battle on the Village](shots/vf-night.jpg) | ![A rifle squad running a street under its own smoke screen](shots/vf-smoke.jpg) |
+| ![Engineers standing back as a new doorway opens in a wall](shots/vf-breach.jpg) | ![A house cut open with the cutaway, the blue riflemen inside it in plain view](shots/vf-cutaway.jpg) |
+| ![Three selected squads with a shared path across Farmland](shots/vf-path.jpg) | ![A skirmish on the Village with both HQs and the supply flags between them](shots/vf-skirmish.jpg) |
+| ![Blue engineers at their barracks with the build tray visible](shots/vf-build.jpg) | ![The Campaign screen: the week's eight missions and the company, with requisition to spend](shots/vf-campaign.jpg) |
+| ![A mission's briefing: the dispatch and its orders, with the old town at night behind it](shots/vf-briefing.jpg) | ![The Long Field with the survival objective and the approach across the wheat](shots/vf-mission.jpg) |
 
 A miniature war on a table top, seen through a tilt-shift lens. Two armies, blue
 in the west and red in the east, are set out in their deployment zones; press Fight and they find their way to

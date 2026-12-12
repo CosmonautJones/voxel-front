@@ -21,6 +21,12 @@ function place(el) {
   const s = w && toScreen(w[0], w[1], w[2]);
   if (!s || !s[2]) { el.classList.add('away'); if (p.off) p.off(el); return; }
   el.classList.remove('away');
+  // Keep purchase controls reachable when the building is close to a screen edge.
+  if (el.id === 'prod') {
+    const half = el.offsetWidth / 2 + 6;
+    s[0] = Math.max(half, Math.min(innerWidth - half, s[0]));
+    s[1] = Math.max(el.offsetHeight + 8, s[1]);
+  }
   el.style.transform = `translate(${s[0].toFixed(1)}px, ${s[1].toFixed(1)}px) translate(-50%, -100%)`;
 }
 export function stepWorldUI() { for (const el of [...pins.keys()]) place(el); }

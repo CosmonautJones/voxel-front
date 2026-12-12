@@ -174,6 +174,8 @@
   #keys h2{color:var(--gold);margin:0 0 10px} #keys kbd{color:white;margin-right:4px} #keys p{line-height:1.35}
   #closeKeys{position:absolute;right:12px;top:9px;color:var(--chalk)}
   body:not([data-mode=skirmish]) #keys .sk,body[data-camp] #keys .sk,body:not([data-camp]) #keys .cp,body[data-camp] .setupOnly,body[data-mode=skirmish] .setupOnly{display:none}
+  body[data-camp=camp] #shadeL,body[data-camp=brief] #shadeL{width:min(600px,100vw);background:linear-gradient(90deg,rgba(10,14,21,.82),rgba(10,14,21,.55) 55%,transparent)}
+  body[data-camp=camp] #shadeB{height:250px;background:linear-gradient(transparent,rgba(10,14,21,.72))}
   #stock{display:none;position:fixed;left:50%;top:20px;transform:translateX(-50%);font-weight:700;text-transform:uppercase;letter-spacing:.1em}
   body[data-camp=camp] #stock{display:block}
   #companyP,#brief{position:fixed}
@@ -182,10 +184,11 @@
   #company .sq,#shop button{flex:none;background:rgba(var(--ink),.82);min-width:105px}
   #company .sq{min-width:180px} #companyP h2{margin:5px 0}
   #brief .row #bDeploy{background:var(--gold);color:#202619;font-weight:800}
-  @media(max-width:760px){body[data-camp=camp] #companyP{left:8px;right:8px}body[data-camp=camp] #army{max-height:39vh}#stock{left:auto;right:10px;transform:none}}
+  @media(max-width:760px){#gear{display:block}#view{display:flex;max-width:95vw;overflow:auto}body[data-camp=camp] #companyP{left:8px;right:8px}body[data-camp=camp] #army{max-height:39vh}#stock{left:auto;right:10px;transform:none}}
 </style>
 </head>
 <body data-phase="setup">
+<div class="shade" id="shadeT"></div><div class="shade" id="shadeB"></div><div class="shade" id="shadeL"></div>
 <div id="brand"><b>VOXEL FRONT</b><span>Tilt-shift RTS <i>v0.8.0</i></span></div>
 
 <aside id="army" class="ts">
@@ -206,7 +209,6 @@
 <aside id="brief" class="ts"><div id="bDay"></div><h1 id="bTitle"></h1><div id="bText"></div><h2>Orders</h2><div id="bObjs"></div><div class="row"><button id="bBack" class="act">Back</button><button id="bDeploy" class="act go">Deploy</button></div></aside>
 
 
-<div class="shade" id="shadeT"></div><div class="shade" id="shadeB"></div><div class="shade" id="shadeL"></div>
 <div id="bar" class="ts">
   <div class="end blue"><span class="n" id="n0">0</span><b id="sup0"></b><i class="cap" id="cap0" hidden title="Your HQ is being taken"><s></s></i></div>
   <div class="mid"><div id="sbar"><i id="sb0"></i><i id="sb1"></i></div><div class="ctl"><span id="clock">0:00</span><div id="speed"><button data-s="0">❚❚</button><button data-s=".5">½×</button><button data-s="1">1×</button><button data-s="2">2×</button><button data-s="4">4×</button></div><button id="plans" title="Show the planned routes (P)">Plans</button><button id="withdraw" title="Give the mission up: a defeat, and the company goes back as it went in">Withdraw</button></div></div>

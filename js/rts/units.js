@@ -230,12 +230,12 @@ function acquire(u) {
     const on = (sq?.on.get(e) || 0) - (u.tgt === e ? 1 : 0);   // squadmates already on him: spread the fire
     cand.push([d - (u.type === 'rocket' && e.kind !== 'inf' ? 10 : 0) + (sq && on >= Math.ceil(sq.n / 2) ? 12 : on * 1.5), e, d]);
   }
-  if (u.kind === 'gun') { u.tgt = best || siegePost(u); u.los = !!best; return; }
+  if (u.kind === 'gun') { u.tgt = best || (attack == null ? siegePost(u) : null); u.los = !!best; return; }
   cand.sort((a, b) => a[0] - b[0]);
   const cur = u.tgt;
-  if (cur && cur.alive && cur.kind === 'inf' && cur.team !== u.team && u.kind === 'inf' && u.type !== 'sniper' && u.los) {
+  if (cur && (attack == null || cur.grp === attack) && cur.alive && cur.kind === 'inf' && cur.team !== u.team && u.kind === 'inf' && u.type !== 'sniper' && u.los) {
     const dc = Math.hypot(cur.x - u.x, cur.z - u.z), b = cand[0];
-    if (dc <= sightOf(u, cur) && dc <= T.range + 4 && (!b || b[1] === cur || b[2] >= dc * .6 && b[1] !== u.hitBy) && los(u, cur)) { cur.spotT = clock; stats.seenT = clock; sawEnemy(u, cur); return; }
+    if (dc <= sightOf(u, cur) && dc <= T.range + 4 && (!b || b[1] === cur || b[2] >= dc * .6 && !(b[1] === u.hitBy && u.dmgT > 0 && b[2] < dc * .85)) && los(u, cur)) { cur.spotT = clock; stats.seenT = clock; sawEnemy(u, cur); return; }
   }
   for (let i = 0; i < cand.length && i < 4; i++) {
     const e = cand[i][1];
@@ -245,7 +245,7 @@ function acquire(u) {
   if (best) { u.tgt = best; u.los = true; stats.seenT = clock; if (u.kind === 'inf') sawEnemy(u, best); }
   else if (blind && u.kind !== 'inf' || blind && u.type === 'rocket' && bbd < T.range * .8) { u.tgt = blind; u.los = false; }   // a tank, or a rocket man, will fire into the wall a seen enemy is behind
   else if (flash) { u.tgt = flash; u.los = false; u.blindF = true; }   // at the flash, never a sighting
-  else { u.tgt = siegePost(u); u.los = false; }   // no one to shoot: an enemy building, if one is in reach
+  else { u.tgt = attack == null ? siegePost(u) : null; u.los = false; }   // no one to shoot: an enemy building, if one is in reach
 }
 
 // ───────────────────────── projectiles
@@ -536,11 +536,12 @@ function thinkCover(u) {
     if (coverAt(u.x, u.z, f.x, f.z).shield >= .5) return;   // where he lies hides half of him or more: he stays down there
     const c = findCover(u, f.x, f.z, 8, true);
     if (c) { claimCell(u, c.x, c.z); u.cv = { ...c, ...poseFor() }; u.cvFoe = e; return; }
+    if (pm === 'hold') return;   // stay near the rally point even under pressure
     const l = Math.hypot(u.x - f.x, u.z - f.z) || 1;   // nothing near: back, away from the fire
     for (const s of [5, 4, 3, 2]) { const x = u.x + (u.x - f.x) / l * s, z = u.z + (u.z - f.z) / l * s; if (canWalk(x, z)) { u.cv = { x, z, shield: 0, over: true, fall: true, ...poseFor() }; return; } }
     return;
   }
-  if (actOf(u.grp) === 'fallBack' || actOf(u.grp) === 'stay' && squadOf(u.grp)?.retreated) {   // fallen back with his squad: the best cover near where he stopped, against them
+  if (!pm && (actOf(u.grp) === 'fallBack' || actOf(u.grp) === 'stay' && squadOf(u.grp)?.retreated)) {   // fallen back with his squad: the best cover near where he stopped, against them
     const c = nearestContact(u.grp, u.x, u.z, 30) || squadOf(u.grp)?.last, k = c && findCover(u, c.x, c.z, 8, true);
     if (k) { claimCell(u, k.x, k.z); u.cv = { ...k, ...poseFor() }; u.cvFoe = c.e; }
     return;

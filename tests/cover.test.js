@@ -27,13 +27,17 @@ module.exports = async (page, t) => {
     const open = shoot(man, 200);
     man.x = 34.8; man.z = 44.95;
     const top = (await import('./js/rts/nav.js')).coverToward(man.x, man.z, man.x, man.z + 20);
-    man.cv = { x: man.x, z: man.z, top, ...C.poseFor(top) }; man.inCover = true;
+    man.cv = { x: man.x, z: man.z, top, ...C.coverAt(man.x, man.z, man.x, man.z + 20), ...C.poseFor(top) }; man.inCover = true;
     const seed = s, cover = shoot(man, 200);
     s = seed; // identical spread for the pinned comparison
     const flat = shoot(man, 200, true);
-    Math.random = rnd; A.clearSide(0); return { open, cover, flat, top };
+    // Hold geometry and spread fixed to isolate the deeper heavy-cover pose.
+    s = seed; man.cv.shield = .75;
+    const heavy = shoot(man, 200);
+    Math.random = rnd; A.clearSide(0); return { open, cover, flat, heavy, top };
   });
   t.ok(hits.cover <= hits.open * .75, `coverIsHonest: behind the waist-high wall ${hits.cover}/200 hits, in the open ${hits.open}/200`);
+  t.ok(hits.heavy > 0 && hits.heavy < hits.cover, 'heavy cover pose: ' + hits.heavy + '/200 hits');
   t.ok(hits.cover > 0, 'coverIsHonest: but he is not immune while he is up and fighting');
   t.ok(hits.flat >= hits.cover * .7, `coverIsHonest: pinned, he still rises between shots: ${hits.flat}/200 hits`);
 

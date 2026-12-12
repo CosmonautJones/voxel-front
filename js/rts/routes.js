@@ -106,11 +106,11 @@ function giveUp(plan, units, hunt = planOpts.hunt) {   // the building is gone (
   for (const u of units) if (u.grp === plan.grp) { if (s) freeSlots(plan.occ, u); u.slot = u.slotQ = null; u.leaving = true; }   // out by a door
   if (hunt || !plan.leader?.alive) plan.mode = 'hunt'; else holdHere(plan);
 }
-// a plan that holds where its leader stands, the men in a line facing the enemy (a skirmish's squads don't go hunting)
+// Reconsider the approach on a short interval, while the marker follows the target every frame.
 function trackAttack(plan, enemy) {
-  const L = plan.leader, reach = Math.min(L.T.range, sightOf(L, enemy));
+  const L = plan.leader, reach = L.kind === 'gun' ? L.T.range : Math.min(L.T.range, sightOf(L, enemy));
   const d = Math.hypot(L.x - enemy.x, L.z - enemy.z);
-  if (d < reach * .95 && (L.kind === 'gun' || seesFrom(L.x, L.z, enemy))) {
+  if (d >= (L.T.min || 0) && d < reach * .95 && (L.kind === 'gun' || seesFrom(L.x, L.z, enemy))) {
     if (plan.mode !== 'hold') holdHere(plan);
   } else {
     // Prefer a nearby covered position with sight of the selected squad.
@@ -118,7 +118,7 @@ function trackAttack(plan, enemy) {
     let point = null, best = Infinity;
     for (const r of [.86, .65, .4, .2]) for (const a of [0, -.22, .22, -.55, .55, -1, 1]) {
       const x = enemy.x + reach * r * Math.sin(bearing + a), z = enemy.z + reach * r * Math.cos(bearing + a);
-      if (!canWalk(x, z)) continue;
+      if (reach * r < (L.T.min || 0) || !canWalk(x, z)) continue;
       const dist = Math.hypot(x - L.x, z - L.z);
       if (dist > best + 5) continue;
       const score = dist - 5 * coverAt(x, z, enemy.x, enemy.z).shield + (seesFrom(x, z, enemy) ? 0 : 50 + r * reach);
@@ -185,16 +185,17 @@ function waitSpot(b, L) {
 // group pace: a squad's progress is (waypoints done since the group's first) × 1000 less its leader's distance to the
 // next one, plus 5 m a place in a column (the nearest goes first). A squad more than 6 m ahead of its group's
 // slowest (of those marching with it) waits until it is within 3 m; in a column, a squad closer than 5 m a place
-// behind the head waits until it is a metre further back than that.
+// behind the preceding squad waits until it is a metre further back than that.
 const progress = p => (p.i - p.g0) * 1000 - Math.hypot(p.pts[p.i][0] - p.leader.x, p.pts[p.i][1] - p.leader.z) + p.rank * 5;
 const paced = p => p.gid != null && p.mode === 'move' && p.i >= p.g0 && p.leader && p.leader.alive;
-const slow = new Map(), head = new Map();   // per group: the slowest squad's progress; the column's head (rank, progress)
+const slow = new Map(), columns = new Map();   // progress by rank in each marching column
 export function stepPlans(dt, units, t = 0) {
   clock += dt; budget = 2; now = t; all = units;
-  slow.clear(); head.clear();
+  slow.clear(); columns.clear();
   for (const p of plans.values()) if (paced(p)) {
     const v = progress(p); if (!(slow.get(p.gid) <= v)) slow.set(p.gid, v);
-    const h = head.get(p.gid); if (!h || p.rank < h[0]) head.set(p.gid, [p.rank, v - p.rank * 5]);
+    if (!columns.has(p.gid)) columns.set(p.gid, []);
+    columns.get(p.gid)[p.rank] = v;
   }
   stepBreaches(dt, units);
   if ((sweep -= dt) <= 0) { sweep = 2; sites.forEach((s, i) => { if (!s.dead && s.doors.length && s.n0 && !siteAlive(i)) retireDoors(i); }); }   // lost buildings
@@ -261,9 +262,13 @@ export function stepPlans(dt, units, t = 0) {
     if (plan.pinned || plan.bw) { plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; continue; }   // waiting for them to get up, or for the charge, is not being stuck
     if (plan.mode === 'move') { const p = plan.pts[plan.i]; if (Math.hypot(p[0] - L.x, p[1] - L.z) < 2 && !(plan.breach?.state === 'go' && plan.i === plan.breach.i)) { advance(plan); plan.wait = false; continue; } }
     if (plan.mode === 'move') {   // keeping pace with the group; waiting is not being stuck
-      const lead = paced(plan) ? progress(plan) - slow.get(plan.gid) : 0, h = paced(plan) && head.get(plan.gid);
-      // in a column, a squad also keeps 5 m a place behind the head: they string out rather than march abreast
-      const behind = h && plan.rank > h[0] ? h[1] - (progress(plan) - plan.rank * 5) - (plan.rank - h[0]) * 5 : 1e9;
+      const column = paced(plan) && columns.get(plan.gid);
+      const lead = column ? progress(plan) - slow.get(plan.gid) : 0;
+      // Follow the nearest preceding squad, even if it has slowed on rough ground.
+      let behind = Infinity;
+      if (column) for (let i = plan.rank - 1; i >= 0; i--) {
+        if (column[i] != null) { behind = column[i] - progress(plan); break; }
+      }
       plan.wait = lead > (plan.wait ? 3 : 6) || behind < (plan.wait ? 1 : 0);
       if (plan.wait) { plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; continue; }
     }
@@ -285,7 +290,7 @@ export function stepPlans(dt, units, t = 0) {
 // snipers come down off their perches to go looking with the rest
 export function releasePlans(team, units) {
   for (const plan of plans.values()) {
-    if (plan.team !== team || plan.mode === 'hunt' || plan.leader?.kind === 'gun') continue;   // guns stay where they were put
+    if (plan.attack != null || plan.team !== team || plan.mode === 'hunt' || plan.leader?.kind === 'gun') continue;   // guns stay where they were put
     const b = plan.breach;
     if (b && (b.state === 'plant' || b.state === 'back' || b.state === 'fuse')) continue;   // a charge being set goes off first
     if (b && b.state === 'go') b.state = 'off';
