@@ -42,8 +42,8 @@ module.exports = async (page, t) => {
     // (squads hold at their range, and an assault on pinned men stops about 10 m off); the share of fighting time men stand is shown, not judged: bounding and
     // flanking are movement on purpose (Task 4)
     t.ok(r.closest >= 5, `noCharging (map ${map}): closest ${r.closest} m after contact, ${Math.round(r.still * 100)}% of fighting time standing`);
-    // fightsAtRange: half the rounds go at marks 15 m or more away
-    t.ok(r.shotMed >= 15, `fightsAtRange (map ${map}): median ${r.shotMed} m over ${r.shots} rounds`);
+    // fightsAtRange: half the rounds go at marks 15 m or more away (12 m for squads ordered to march through each other)
+    t.ok(r.shotMed >= (routes ? 12 : 15), `fightsAtRange (map ${map}): median ${r.shotMed} m over ${r.shots} rounds`);
     // keepsMarks: fewer than 8 changes of mark a man a minute, one in 7.5 s (a mark that died doesn't count; squads that
     // bound, press and walk in to reach lose and find their marks as they move; the flicker was 100 and more)
     t.ok(r.switchesPerMin < 8, `keepsMarks (map ${map}): ${r.switchesPerMin} switches a man a minute`);
