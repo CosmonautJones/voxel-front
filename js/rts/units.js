@@ -284,7 +284,7 @@ function nearMiss(s, x0, y0, z0, x1, y1, z1, tmax, struck) {
   const sx = (x1 - x0) * tmax, sy = (y1 - y0) * tmax, sz = (z1 - z0) * tmax, L2 = sx * sx + sy * sy + sz * sz || 1e-6;
   for (const u of units) {
     if (!u.alive || u.kind !== 'inf' || u.team === s.team || u === struck) continue;
-    const ex = u.x - x0, ez = u.z - z0; if (ex * ex + ez * ez > L2 + 9) continue;
+    const ex = u.x - x0, ez = u.z - z0; if (ex * ex + ez * ez > (Math.sqrt(L2) + 1.5) ** 2) continue;   // past the round's reach
     let t = (ex * sx + (u.y + .8 - y0) * sy + ez * sz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
     const px = x0 + sx * t - u.x, py = y0 + sy * t - u.y - .8, pz = z0 + sz * t - u.z;
     if (px * px + py * py + pz * pz < 2.25 && !(s.near ||= new Set()).has(u.id)) { s.near.add(u.id); suppress(u, s.kind === 'snipe' ? .3 : .12, s.src); unseenFire(u, s.src); }
@@ -533,7 +533,7 @@ const blocked = (u, ox, oy, oz, e) => friendInLine(units, u, ox, oy, oz, e.x, e.
 // a rifleman's round at e, d m off: aimed and steady at 20 m and beyond, quicker and looser inside 12 m
 function rifleShot(u, e, d, spread) {
   const quick = d <= 12 ? 1 : d >= 20 ? 0 : (20 - d) / 8;
-  roundAt(u, e.x, e.y + aimY(u, e), e.z, aimSpread(u, (.028 + d * .0006) * spread * (1 + quick * .6)), 1 + Math.random() * .25 - quick * .6);
+  roundAt(u, e.x, e.y + aimY(u, e), e.z, aimSpread(u, (.028 + d * .0006) * spread * (1 + quick * .6)), 1 + Math.random() * .25 - quick * .7);
 }
 // a round into the spot c where an enemy was last seen, to keep his head down: slower, and not aimed at anyone
 function spotShot(u, c) { roundAt(u, c.x, groundAt(c.x, c.z) + 1, c.z, aimSpread(u, .06), 1.35 + Math.random() * .4); }

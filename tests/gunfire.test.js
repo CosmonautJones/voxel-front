@@ -52,7 +52,7 @@ module.exports = async (page, t) => {
   t.ok(every4 && dust === 10, `tracersAndStrikes: tracers ${tr.map(x => x ? 'T' : '.').join('')}; ${dust} puffs from 10 rounds into the ground`);
 
   // suppressesLastSeen: a blue squad holding in the open lane 18 m off sees a red man; a wall goes up in front of him
-  // and he steps behind it. For the next 6 s blue keeps firing on where he was, his meter rises, and after the first
+  // (four voxels of concrete, so the rounds do not chip through it in the 6 s) and he steps behind it. For the next 6 s blue keeps firing on where he was, his meter rises, and after the first
   // second none of them has a line on him
   g = await fresh([['rifle', 0, 12, 50], ['rifle', 1, 88, 86, [[88, 86]]]], 0);
   const ls = await page.evaluate(async g => {
@@ -67,10 +67,10 @@ module.exports = async (page, t) => {
     let seenT = -1;
     for (let k = 0; k < 6 * 30 && seenT < 0; k++) { hold(); r.x = 40; r.z = 50.5; RTS.tick(1 / 30, 1); if (blue.some(u => u.tgt === r && u.los)) seenT = k; }
     if (seenT < 0) return { unseen: true };
-    for (let x = 40.4; x < 40.8; x += VS) for (let z = 48.9; z < 52.1; z += VS) for (let y = 0; y < 2.8; y += VS) W.mat[idx(Math.floor(x / VS), Math.floor(y / VS), Math.floor(z / VS))] = CONC;
+    for (let x = 40.4; x < 41.2; x += VS) for (let z = 48.9; z < 52.1; z += VS) for (let y = 0; y < 2.8; y += VS) W.mat[idx(Math.floor(x / VS), Math.floor(y / VS), Math.floor(z / VS))] = CONC;
     const seen = new WeakSet(); let rounds = 0, sup = 0, los = 0; r.sup = 0;
     for (let k = 0; k < 6 * 30; k++) {
-      hold(); r.x = 41.6; r.z = 50.5; r.pinned = false; RTS.tick(1 / 30, 1);
+      hold(); r.x = 41.5; r.z = 50.5; r.pinned = false; RTS.tick(1 / 30, 1);
       for (const s of U.shots) if (!seen.has(s)) { seen.add(s); if (s.team === 0) rounds++; }
       if (k >= 30 && blue.some(u => u.tgt === r && u.los)) los++;   // (a man's line is looked at again every 0.3-0.55 s)
       sup = Math.max(sup, r.sup);
@@ -78,4 +78,23 @@ module.exports = async (page, t) => {
     return { rounds, sup: +sup.toFixed(2), losFrames: los };
   }, g);
   t.ok(ls.rounds >= 4 && ls.sup > .1 && !ls.losFrames, `suppressesLastSeen: ${JSON.stringify(ls)}`);
+
+  // feelsStrikesOnCover: a round that strikes the wall a man crouches behind, 1.1 m in front of him, keeps his head
+  // down however the frame falls (rounds fired from 20 to 25 m off, a frame of 1/30 s, straight at him)
+  g = await fresh([['rifle', 0, 12, 50], ['rifle', 1, 88, 86, [[88, 86]]]], 0);
+  const sc = await page.evaluate(async g => {
+    const U = await import('./js/rts/units.js'), { W, idx } = await import('./js/world.js'), { CONC, VS } = await import('./js/constants.js');
+    const u = RTS.units.find(m => m.grp === g[0]), r = RTS.units.find(m => m.grp === g[1]);
+    r.x = 41.5; r.z = 50.5; r.hp = 1e9;
+    const missed = [];
+    for (let ox = 15; ox < 20; ox += .25) {
+      for (let x = 40.4; x < 41.2; x += VS) for (let z = 49.5; z < 51.5; z += VS) for (let y = 0; y < 2.8; y += VS) W.mat[idx(Math.floor(x / VS), Math.floor(y / VS), Math.floor(z / VS))] = CONC;
+      r.sup = 0; U.shots.length = 0;
+      U.__test.fire('bullet', 0, ox, 1.3, 50.5, 41.5, 1.1, 50.5, 0, u);
+      for (let k = 0; k < 10 && U.shots.length; k++) U.__test.stepShots(1 / 30);
+      if (!(r.sup > 0)) missed.push(ox);
+    }
+    return missed;
+  }, g);
+  t.ok(!sc.length, `feelsStrikesOnCover: rounds into his wall from x ${sc.join(', ') || '(none)'} went unfelt`);
 };
