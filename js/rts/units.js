@@ -480,7 +480,7 @@ function thinkCover(u) {
     const f = u.pinned ? threatOf(u) : e || (u.cvFoe && u.cvFoe.alive && Math.hypot(u.cvFoe.x - u.x, u.cvFoe.z - u.z) < u.T.range + 5 ? u.cvFoe : null);
     const k = f ? coverAt(u.cv.x, u.cv.z, f.x, f.z) : { shield: 0, over: false };
     if (u.cv.fall) { if (!u.pinned || Math.hypot(u.cv.x - u.x, u.cv.z - u.z) < .5) dropCover(u); else return; }   // fell back that far: look again
-    else if (!canWalk(u.cv.x, u.cv.z) || k.shield < .5 || !u.pinned && !k.over) dropCover(u);
+    else if (!canWalk(u.cv.x, u.cv.z) || k.shield < .25 || !u.pinned && !k.over) dropCover(u);
     else { if (e && !u.pinned) u.cvFoe = e; Object.assign(u.cv, k); return; }
   }
   if (u.pinned) {

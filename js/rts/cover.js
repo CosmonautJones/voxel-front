@@ -12,16 +12,17 @@ export function poseFor() { return { eye: 1.5, aim: 1.2, crouch: false }; }
 const bits = m => (m & 1) + (m >> 1 & 1) + (m >> 2 & 1) + (m >> 3 & 1);
 export function coverAt(x, z, tx, tz) { const m = shieldMask(x, z, tx, tz); return { shield: bits(m) / 4, over: !(m & 16) }; }
 
-// cover near him against (tx, tz): a free cell within R m that hides half of him or more. Fighting (safe false) it must
-// let him fire over it, and the nearest wins, the better shield on a tie; pinned (safe true) the best shield wins, the
-// nearer on a tie. { x, z, shield, over } or null
+// cover near him against (tx, tz): a free cell within R m that hides some of him (a hedge or a crater's rim his shins,
+// a garden wall his hips too, a house all of him). Fighting (safe false) it must let him fire over it, and the nearest
+// wins, the better shield breaking near-ties; pinned (safe true) the best shield wins, the nearer on a tie.
+// { x, z, shield, over } or null
 export function findCover(u, tx, tz, R = 4, safe = false) {
   const cx = Math.floor(u.x), cz = Math.floor(u.z); let best = null, bs = -1e9;
   for (let dz = -R; dz <= R; dz++) for (let dx = -R; dx <= R; dx++) {
     const x = cx + dx + .5, z = cz + dz + .5, d = Math.hypot(x - u.x, z - u.z);
     if (d > R + .5 || x < 0 || z < 0 || x >= NC || z >= NC || !canWalk(x, z)) continue;
     const c = claims[cellOf(x, z)]; if (c && c !== u.id) continue;
-    const k = coverAt(x, z, tx, tz); if (k.shield < .5 || !safe && !k.over) continue;
+    const k = coverAt(x, z, tx, tz); if (k.shield < .25 || !safe && !k.over) continue;
     const s = safe ? k.shield * 10 - d : -d + k.shield * .5;
     if (s > bs) { bs = s; best = { x, z, ...k }; }
   }

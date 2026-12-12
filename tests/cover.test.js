@@ -32,7 +32,7 @@ module.exports = async (page, t) => {
   t.ok(hits.cover > 0, 'coverIsHonest: but he is not immune while he is up and fighting');
   t.ok(hits.flat >= hits.cover * .7, `coverIsHonest: pinned, he is no smaller a mark (no lying flat): ${hits.flat}/200 hits`);
 
-  // a blue squad by the west hedgerow, a red one 12 m beyond it: blue goes to ground behind the hedge
+  // a blue squad by the west hedgerow, a red one 12 m beyond it: blue takes cover behind the hedge (on its feet, the hedge hiding some of each man)
   await page.evaluate(() => { const A = RTS.actions; A.place('rifle', 0, 23.5, 31); A.place('rifle', 1, 38, 31); A.fight(); });
   let frac = 0, n = 0, dupAll = 0;
   for (let i = 0; i < 8; i++) {
@@ -40,7 +40,7 @@ module.exports = async (page, t) => {
     const r = await page.evaluate(() => {
       const blue = RTS.units.filter(u => u.team === 0 && u.alive), cells = new Set(); let dup = 0;
       for (const u of blue) if (u.inCover) { const k = (u.cv.x | 0) + ',' + (u.cv.z | 0); if (cells.has(k)) dup++; cells.add(k); }
-      return { alive: blue.length, inCover: blue.filter(u => u.inCover && u.cv.top >= .5 && u.cv.top <= 1.5).length, dup };
+      return { alive: blue.length, inCover: blue.filter(u => u.inCover && u.cv.shield >= .25 && u.cv.over).length, dup };
     });
     if (i >= 2 && r.alive) { frac += r.inCover / r.alive; n++; } dupAll += r.dup;
   }
