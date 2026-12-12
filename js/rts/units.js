@@ -564,7 +564,8 @@ function stepUnit(u, dt) {
     if (u.cv) { u.inCover = Math.hypot(u.cv.x - u.x, u.cv.z - u.z) < .35; move = !u.inCover; }
     const pm = planOf(u)?.mode, push = (pm === 'move' || pm === 'occupy' || pm === 'breach') && !u.slot && !u.pinned, shoot = (!u.cv || u.inCover) && inRange && (u.los || u.blindF || u.type === 'rocket') && !(u.slot && u.pinned) && !u.planting, spr = u.blindF ? 3 : 1;
     // his squad's fire and movement (tactics.js): his own point to go to; pinned, only a falling-back squad moves
-    const mg = !push && !u.slot && !u.planting && manGoal(u), go = mg && Math.hypot(mg.x - u.x, mg.z - u.z) > 1.2 && (!u.pinned || actOf(u.grp) === 'fallBack') && !(e && u.los && d < 12 && actOf(u.grp) !== 'fallBack');   // run into one close by: stop and fight him
+    const free = !pm || pm === 'hunt';   // the squad's own moves are for squads under no order (a held point stays held)
+    const mg = free && !u.slot && !u.planting && manGoal(u), go = mg && Math.hypot(mg.x - u.x, mg.z - u.z) > 1.2 && (!u.pinned || actOf(u.grp) === 'fallBack') && !(e && u.los && d < 12 && actOf(u.grp) !== 'fallBack');   // run into one close by: stop and fight him
     u.goal = go ? mg : null; if (go) goStuck(u, dt); else u.gpx = null;
     const bear = Math.atan2(dx, dz);
     if ((push || go) && u.type === 'rifle') {   // on the march: he fires as he walks, less steadily
@@ -574,7 +575,7 @@ function stepUnit(u, dt) {
       else if (shoot && (u.los || u.blindF) && u.cd <= 0) { u.halt = .4; move = false; }
     }
     const act = actOf(u.grp);   // his squad is moving by halves, or round them: the rest wait where they are
-    if (!push && !go && !u.slot && act && act !== 'hold' && !(u.cv && !u.inCover)) { move = false; if (!shoot && u.tgt) turnTo(u, bear, 4, dt); }
+    if (free && !go && !u.slot && act && act !== 'hold' && !(u.cv && !u.inCover)) { move = false; if (!shoot && u.tgt) turnTo(u, bear, 4, dt); }
     const sq = !push && !go && !u.slot && !shoot && !(u.cv && !u.inCover) ? squadOf(u.grp) : null, c = sq && sq.lineT < 6 && nearestContact(u.grp, u.x, u.z, 6);
     if (c && c.d < holdRange(u.type) + 6) { move = false; turnTo(u, Math.atan2(c.x - u.x, c.z - u.z), 4, dt); }   // the man he was shooting dropped out of sight: hold, don't walk in
     if (u.slot) {   // pinned at his window he steps back and aside into the room, out of its line; then back to it
