@@ -21,8 +21,8 @@ import { pin, unpin } from './worldui.js';
 
 const $ = id => document.getElementById(id);
 // team: the side Auto-fill and Clear act on; group: the selected squads (one, from a click, or several, from a dragged
-// box); sel: the selected squad when there is exactly one; aim: where the selected squads' men would stand for a click
-// where the pointer is ([{ team, spots }], see actions.preview)
+// box); sel: the selected squad when there is exactly one; aim: the shared destination
+// under the pointer ({ team, x, z }, see actions.preview)
 export const ui = {
   team: 0, tool: 'rifle', card: null, budget: 1, hover: null, msgT: 0, group: [], aim: null, draft: null, build: null, bsel: null,   // bsel: the player's building selected, to buy from   // build: the building being placed, by the selected engineers
   get sel() { return this.group.length === 1 ? this.group[0] : null; }, set sel(g) { this.group = g == null ? [] : [g]; },

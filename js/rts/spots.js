@@ -1,6 +1,5 @@
 // ───────────────────────── spots: where each man of a squad stands at its last point in the open, laid out across
-// the last leg. The march (routes.js) walks the men to them and the plan draws them as dots (routedraw.js), so the
-// dots show where the men really go.
+// the last leg. The route renderer shows the destination. The squad fans out automatically on arrival.
 import { TYPES } from './config.js';
 import { canWalk } from './nav.js';
 

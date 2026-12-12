@@ -35,6 +35,25 @@ module.exports = async (page, t) => {
   const nf = await page.evaluate(async ([g, W]) => eval(W)(g, true), [g, WALL]);
   t.ok(nf.thrown === 0, `noGrenadeOnFriends: ${JSON.stringify(nf)}`);
 
+  // Measure the same solid section of an actual Village house before and after one game event.
+  await fresh([['rifle', 0, 12, 50], ['rifle', 1, 88, 86]], 0);
+  const wall = await page.evaluate(async () => {
+    const N = await import('./js/rts/grenades.js'), { W, idx } = await import('./js/world.js');
+    const { GLASS } = await import('./js/constants.js');
+    const count = z => {
+      let n = 0;
+      for (let x = 152; x < 184; x++) for (let y = 1; y <= 14; y++) {
+        const m = W.mat[idx(x,y,z)];
+        if (m && m !== GLASS) n++;
+      }
+      return n;
+    };
+    const before = count(140), back = count(171);
+    N.burstAt(31.7,.45,27.8,0,null);
+    return { before, lost: before-count(140), farLoss: back-count(171) };
+  });
+  t.ok(wall.lost >= 20 && wall.lost < wall.before / 2 && wall.farLoss === 0, 'local wall damage ' + JSON.stringify(wall));
+
   // fragBreaks: a burst against the Village's west hedgerow (at z 60, clear of its gaps) knocks blocks out of it, and kills a man 1 m from it
   g = await fresh([['rifle', 0, 12, 50], ['rifle', 1, 88, 86, [[88, 86]]]], 0);
   const fb = await page.evaluate(async g => {

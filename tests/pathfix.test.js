@@ -47,23 +47,20 @@ module.exports = async (page, t) => {
   const pr = await page.evaluate(g => { const p = RTS.actions.placementOf(g); return { occ: p.occ, r: p.route }; }, g[0]);
   t.ok(roof >= 0 && pr.occ === roof, `pathEndsOnRoof: occ ${pr.occ} (house ${roof}), route ${JSON.stringify(pr.r)}`);
 
-  // dotsWhileDrawing: halfway through a drag from a selected squad, the dots show at the line's end
+  // During a drag the marker follows the endpoint.
   g = await fresh(2, [['rifle', 8, 30]], [16, 38, 56]); await page.evaluate(g => { RTS.ui.sel = g; }, g[0]); await page.waitForTimeout(400);
   const d0 = await scr(8, 30), d1 = await scr(8, 40), d2 = await scr(8, 48);
   await page.mouse.move(d0[0], d0[1]); await page.mouse.down(); await page.mouse.move(d1[0], d1[1], { steps: 8 }); await page.mouse.move(d2[0], d2[1], { steps: 8 });
   await page.waitForTimeout(150);
-  const dw = await page.evaluate(async () => { const RD = await import('./js/rts/routedraw.js'); return { n: RD.counts().dots, aim: RTS.ui.aim, route: (RTS.G.placements[0].route || []).length }; });
+  const dw = await page.evaluate(async () => { const RD = await import('./js/rts/routedraw.js'); return { n: RD.counts().previews, aim: RTS.ui.aim, route: (RTS.G.placements[0].route || []).length }; });
   await page.mouse.up(); await page.waitForTimeout(100);
-  const sp = dw.aim && dw.aim[0] && dw.aim[0].spots || [];
-  const cx = sp.reduce((a, s) => a + s[0], 0) / (sp.length || 1), cz = sp.reduce((a, s) => a + s[1], 0) / (sp.length || 1);
-  t.ok(dw.n === 6 && sp.length === 6 && Math.hypot(cx - 8, cz - 48) < 2.5 && dw.route === 0, `dotsWhileDrawing: ${dw.n} dots round (${cx.toFixed(1)}, ${cz.toFixed(1)}), nothing added before letting go (route ${dw.route})`);
-
-  // battleDotsFromPlan: in battle, the plan's dots are the spots the men were given, not worked out afresh
+  t.ok(dw.n === 1 && Math.hypot(dw.aim.x - 8, dw.aim.z - 48) < 2.5 && dw.route === 0, 'one preview ring at the end of the drag');
+  // The live order stays simple even if the formation changes.
   g = await fresh(2, [['rifle', 8, 30]]);
   const bd = await page.evaluate(async g => {
     const A = RTS.actions, R = await import('./js/rts/routes.js'), RD = await import('./js/rts/routedraw.js');
     A.addPoint(g, 8, 50); A.fight(); RTS.G.plansOn = true; R.plans.get(g).spots = [[8, 50], [9, 50]];
-    await new Promise(r => setTimeout(r, 200)); const n = RD.counts().dots; RTS.G.plansOn = false; A.edit(); return n;
+    await new Promise(r => setTimeout(r, 200)); const n = RD.counts().destinations; RTS.G.plansOn = false; A.edit(); return n;
   }, g[0]);
-  t.ok(bd === 2, `battleDotsFromPlan: ${bd} dots drawn for a plan with 2 spots`);
+  t.ok(bd === 1, 'one destination for a plan with two assigned positions');
 };

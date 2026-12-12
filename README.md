@@ -2,7 +2,7 @@
 
 A tilt-shift real-time strategy game on a destructible voxel engine: a battle simulator, a skirmish against a red commander with supply, bases and production, and a campaign, The Long Week, fought by one company that carries its veterans from mission to mission.
 
-**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.8.1 adds two-floor garrisons, smoother squad movement and a quicker firing rhythm.
+**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.8.2 adds bigger grenade effects, more damage to scenery and a single destination ring for group moves.
 
 ![Voxel Front on the Farmland map](shots/voxel-front.jpg)
 
@@ -137,8 +137,8 @@ keys) open from the ⚙ in the bottom right corner.
 - **Formations:** drag a box round squads to select them together (of the side with more squads in the box), and a
   click on the map fans them out 4 m apart across the line of march. The group keeps pace on the way: a squad that
   gets more than 6 m ahead waits for the rest. Clicking a building fills available floors with nearby infantry. Extra squads
-  stop outside it. At its last point each man has his own spot (riflemen three across and two deep), and small dots on
-  the ground show the spots: under the pointer before you click, and on the plan after.
+  stop outside it. At its last point each man has his own spot (riflemen three across and two deep), and one ring marks
+  the shared destination. Longer routes keep their numbered waypoints.
 - **Drawn paths:** press on a selected squad (or its last waypoint) and drag to draw its route down an alley in one
   go; the line is simplified into waypoints you can still undo one by one. A group follows a drawn path one squad
   behind another and fans out at the end. A drag that starts anywhere else is the selection box.

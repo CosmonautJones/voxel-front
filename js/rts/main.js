@@ -24,7 +24,6 @@ import { cam, stepCam, bindCam, frameMap, zoomK, shake, hotspot } from './camera
 import { TS, initTilt, resizeTilt, renderFrame } from './post.js';
 import { trimGroup, siege, blast, onBlast, setVet, units, combat, npcKill, placeSquad, canPlace, canStand, groupAt, removeGroupAt, clearUnits, resetStats, stepBattle, afterPhysics, stepDead, draw, setRings, alive, strength, armyCost, stats } from './units.js';
 import { ui, makeThumbs, initUI, refresh, bindBoard, bindKeys, stepGhost, drawBattle, showEnd, showDebrief, hideEnd, say, stepMsg, budgetLeft, showObjs } from './ui.js';
-import { lastSpots } from './spots.js';
 import { stepCut } from './cutaway.js';
 import { SK, findHQs, startSkirmish, stepSkirmish, skirmishWinner, placePoints, resetPoints, stepPoints } from './skirmish.js';
 import { obj, startObjectives, stepObjectives, stopObjectives, objLines, starsFor } from './objectives.js';
@@ -274,21 +273,16 @@ const actions = {
     const k = actions.addGroupPoint(gs, last[0], last[1]);
     return k !== 'refused' ? k : r;
   },
-  // where each selected squad's men would stand for a click at (x, z): the click is made and taken back, so the dots
-  // are what the click would really do. [{ team, spots }]
-  // With pts (a drawn line, simplified), the dots are where the path would leave them. In battle, as an order would:
-  // from where each squad is now
+  // A single hover ring, even for a box selection. Never build or mutate a route on pointer movement.
   preview(gs, x, z, pts) {
     const war = G.phase === 'battle';
-    if (war) gs = gs.filter(g => actions.commandable(g) && !busy(g));
-    const ps = gs.map(actions.placementOf).filter(Boolean), K = ['route', 'occ', 'breach', 'gid', 'g0', 'rank', 'smoke', 'x', 'z'], n = G.gidN;
-    const kept = ps.map(p => { const o = {}; for (const k of K) if (k in p) o[k] = structuredClone(p[k]); return o; });
-    if (war) ps.forEach(fresh);
-    if (pts) { if (pts.length) actions.addPath(gs, pts); }
-    else if (ps.length > 1) actions.addGroupPoint(gs, x, z); else if (ps.length) actions.addPoint(ps[0].grp, x, z);
-    const out = ps.map(p => ({ team: p.team, spots: lastSpots(p) })).filter(o => o.spots);
-    ps.forEach((p, i) => { for (const k of K) delete p[k]; Object.assign(p, kept[i]); }); G.gidN = n;
-    return out;
+    const g = gs.find(id => war ? actions.commandable(id) && !busy(id) : (actions.placementOf(id)?.occ ?? -1) < 0);
+    const p = actions.placementOf(g);
+    if (!p || pts && !pts.length) return null;
+    if (pts) [x,z] = pts.at(-1);
+    if (siteAt(x,z) >= 0) return null;
+    const point = snap(x,z,gs.length > 1);
+    return point && {team:p.team, x:point[0], z:point[1]};
   },
   // a smoke grenade marked on waypoint i (infantry only; two a squad): 'on', 'off', 'none left' or 'refused'
   toggleSmoke(g, i) {
