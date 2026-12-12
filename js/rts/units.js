@@ -334,9 +334,9 @@ function impact(s, x, y, z, u) {
   const w = s.w;
   if (u && u.kind === 'inf') { const l = Math.hypot(s.vx, s.vz) || 1; u.hitY = y - u.y; u.hitD = [s.vx / l, s.vz / l]; }   // where on him, and which way the round was going
   if (s.kind === 'bullet' || s.kind === 'mg') {
-    if (u) {   // a round in the head kills; one in the legs does least
+    if (u) {   // a round in the head kills (any man: none has over 100 hp); one in the legs does least
       const zn = u.kind === 'inf' && hitZone(u, y - u.y), dmg = w.dmg * (w.vs[u.kind] ?? 1) * (.75 + Math.random() * .5) * (zn === 'legs' ? .6 : zn === 'chest' ? 1.25 : 1);
-      hurt(u, zn === 'head' ? Math.max(dmg, u.hp) : dmg, s.vx * .05, 1.2, s.vz * .05, s.src, 'shot'); if (u.kind !== 'inf') fx(x, y, z, 0, 1, 0, .25, .12, .9, 0);
+      hurt(u, zn === 'head' ? dmg + 100 : dmg, s.vx * .05, 1.2, s.vz * .05, s.src, 'shot'); if (u.kind !== 'inf') fx(x, y, z, 0, 1, 0, .25, .12, .9, 0);
     }
     else {
       damageSphere(x, y, z, w.r, w.pw, 0, 0, 0, .5, true);
@@ -529,6 +529,7 @@ function thinkCover(u) {
   }
   if (u.pinned) {
     const f = threatOf(u); if (!f) return;
+    if (coverAt(u.x, u.z, f.x, f.z).shield >= .5) return;   // where he lies hides half of him or more: he stays down there
     const c = findCover(u, f.x, f.z, 8, true);
     if (c) { claimCell(u, c.x, c.z); u.cv = { ...c, ...poseFor() }; u.cvFoe = e; return; }
     const l = Math.hypot(u.x - f.x, u.z - f.z) || 1;   // nothing near: back, away from the fire

@@ -76,23 +76,27 @@ module.exports = async (page, t) => {
   }, g);
   t.ok(cr.rounds[0] + cr.rounds[1] >= 50, `closesToReach: ${JSON.stringify(cr)}`);
 
-  // pressesWhenStronger: six men against two at 20 m in the open (none of them pinned, the two not firing): in 20 s the
-  // six have closed to 13 m or less, by halves, finishing it instead of trading rounds at their usual 18 m
-  g = await fresh([['rifle', 0, 14, 50], ['rifle', 1, 88, 86, [[88, 86]]]], 2);
-  const pw = await page.evaluate(async g => {
-    const Tc = await import('./js/rts/tactics.js'); Tc.tacticsOpts.nades = false;
-    const blue = RTS.units.filter(u => u.grp === g[0]), reds = RTS.units.filter(u => u.grp === g[1]).slice(0, 2);
-    RTS.units.filter(u => u.grp === g[1]).slice(2).forEach(u => { u.x = 90; u.z = 6; });
-    blue.forEach((u, i) => { u.x = 42; u.z = 45 + i * 2; u.hp = 1e9; });
-    let most = 0;
-    for (let k = 0; k < 20 * 30; k++) {
-      RTS.units.filter(u => u.grp === g[1]).forEach((e, i) => { e.cd = 99; e.hp = 1e9; if (i >= 2) { e.x = 90; e.z = 6 + i; } });
-      reds.forEach((e, i) => { e.x = 62; e.z = 48 + i * 4; e.cv = null; });
-      blue.forEach(u => { u.sup = 0; u.pinned = false; });
-      RTS.tick(1 / 30, 1); most = Math.max(most, blue.filter(u => u.goal).length);
-    }
-    const d = blue.reduce((a, u) => a + Math.hypot(u.x - 62, u.z - 50), 0) / blue.length;
-    return { d: +d.toFixed(1), act: Tc.squadOf(g[0])?.act, most };
-  }, g);
-  t.ok(pw.d <= 13 && pw.most <= 4, `pressesWhenStronger: ${JSON.stringify(pw)}`);
+  // pressesWhenStronger: six men against two, and five against three, at 20 m in the open (none of them pinned, the reds
+  // not firing): in 20 s the stronger squad has closed to 13 m or less, by halves, finishing it instead of trading
+  // rounds at its usual 18 m (a squad half as strong again as the enemy it knows of presses)
+  for (const [nb, nr] of [[6, 2], [5, 3]]) {
+    g = await fresh([['rifle', 0, 14, 50], ['rifle', 1, 88, 86, [[88, 86]]]], 2);
+    const pw = await page.evaluate(async ([g, nb, nr]) => {
+      const U = await import('./js/rts/units.js'), Tc = await import('./js/rts/tactics.js'); Tc.tacticsOpts.nades = false;
+      const all = RTS.units.filter(u => u.grp === g[0]); all.slice(nb).forEach(u => U.__test.kill(u));
+      const blue = all.slice(0, nb), reds = RTS.units.filter(u => u.grp === g[1]).slice(0, nr);
+      blue.forEach((u, i) => { u.x = 42; u.z = 45 + i * 2; u.hp = 1e9; });
+      let most = 0;
+      for (let k = 0; k < 20 * 30; k++) {
+        RTS.units.filter(u => u.grp === g[1]).forEach((e, i) => { e.cd = 99; e.hp = 1e9; if (i >= nr) { e.x = 90; e.z = 6 + i; } });
+        reds.forEach((e, i) => { e.x = 62; e.z = 47 + i * 3; e.cv = null; });
+        blue.forEach(u => { u.sup = 0; u.pinned = false; });
+        RTS.tick(1 / 30, 1); most = Math.max(most, blue.filter(u => u.goal).length);
+      }
+      Tc.tacticsOpts.nades = true;
+      const d = blue.reduce((a, u) => a + Math.hypot(u.x - 62, u.z - 50), 0) / blue.length;
+      return { d: +d.toFixed(1), act: Tc.squadOf(g[0])?.act, most };
+    }, [g, nb, nr]);
+    t.ok(pw.d <= 13 && pw.most <= 4, `pressesWhenStronger (${nb} v ${nr}): ${JSON.stringify(pw)}`);
+  }
 };

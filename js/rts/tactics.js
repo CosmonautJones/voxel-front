@@ -74,7 +74,7 @@ export const tacticsClock = () => clock;
 // bound    no line for 5 s on an enemy seen in the last 30, or still out of reach: half the squad moves to a point that
 //          sees where he was while the other half watches; when the movers are there (or 8 s on) the halves change
 //          over. Never all on the move at once.
-// press    twice the number of the enemy it knows of (and three men or more): a bound, but in to 10 m, to finish it
+// press    half as many again as the enemy it knows of (and three men or more): a bound, but in to 10 m, to finish it
 // fallBack outgunned 1:3 or worse and half its men pinned, and not half of them in cover: back 8-17 m, into the best
 //          cover there (a point kept to the end)
 // stay     outgunned so (within the last 30 s) and not falling back: each man stays where he is, or goes on to his
@@ -98,7 +98,7 @@ function choose(s, d) {
   if (outgunned && mePinned >= .5 && covered < .5) return 'fallBack';   // a pinned man in cover stays down: out of it he is cut down
   if (outgunned) return 'stay';   // and three to one against, no squad goes forward: each man stays where he is
   if (mePinned >= .5) return 'hold';
-  if (s.foes.length && s.n >= 3 && s.n >= 2 * s.foes.length) return 'press';   // twice their number: close in by halves and finish it
+  if (s.foes.length && s.n >= 3 && s.n >= 1.5 * s.foes.length) return 'press';   // half as strong again: close in by halves and finish it
   if (s.lineT >= 5 || d > s.hold + 6) return 'bound';   // lost them, or still out of reach: forward by halves
   return 'hold';
 }
