@@ -36,7 +36,7 @@ module.exports = async (page, t) => {
   await page.evaluate(() => { const A = RTS.actions; A.place('rifle', 0, 23.5, 31); A.place('rifle', 1, 38, 31); A.fight(); });
   let frac = 0, n = 0, dupAll = 0;
   for (let i = 0; i < 8; i++) {
-    await page.evaluate(() => RTS.tick(1 / 30, 30));
+    await page.evaluate(async () => { const Tc = await import('./js/rts/tactics.js'); for (const u of RTS.units) { const q = Tc.squadOf(u.grp); if (q) q.nades = 0; } RTS.tick(1 / 30, 30); });   // no grenades: they flush men out of cover (grenades.test)
     const r = await page.evaluate(() => {
       const blue = RTS.units.filter(u => u.team === 0 && u.alive), cells = new Set(); let dup = 0;
       for (const u of blue) if (u.inCover) { const k = (u.cv.x | 0) + ',' + (u.cv.z | 0); if (cells.has(k)) dup++; cells.add(k); }
