@@ -16,7 +16,8 @@ const PROBE = async (page, map, sec, routes = false) => page.evaluate(async ([ma
     if (!b.length || !r.length) break;
     let dmin = 1e9, pair = null; for (const p of b) for (const q of r) { if (!(p.tgt === q && p.los || q.tgt === p && q.los)) continue; const d = Math.hypot(p.x - q.x, p.z - q.z); if (d < dmin) { dmin = d; pair = [p, q]; } }   // men in sight of each other: across a wall is not charging
     if (contact < 0 && live.some(u => u.tgt && u.los && u.tgt.kind === 'inf')) contact = t;
-    if (contact >= 0 && dmin < closest && b.length > 1 && r.length > 1) {   // (a side down to its last man is broken: the end of it is not judged) closest = dmin; const T = await import('./js/rts/tactics.js'), R = await import('./js/rts/routes.js'); why = { t: +t.toFixed(1), at: pair.map(u => [+u.x.toFixed(1), +u.z.toFixed(1), T.actOf(u.grp), R.planOf(u)?.mode || '-', u.goal ? 'G' : '', u.cv ? (u.inCover ? 'C' : 'c') : '', u.pinned ? 'P' : '', u.tgt ? (u.los ? 'L' : 'l') : '-', u.slot ? 'W' : '', u.flee ? 'F' : ''].join(',')) }; }
+    // (a side down to its last man is broken: the end of it is not judged)
+    if (contact >= 0 && dmin < closest && b.length > 1 && r.length > 1) { closest = dmin; const T = await import('./js/rts/tactics.js'), R = await import('./js/rts/routes.js'); why = { t: +t.toFixed(1), at: pair.map(u => [+u.x.toFixed(1), +u.z.toFixed(1), T.actOf(u.grp), R.planOf(u)?.mode || '-', u.goal ? 'G' : '', u.cv ? (u.inCover ? 'C' : 'c') : '', u.pinned ? 'P' : '', u.tgt ? (u.los ? 'L' : 'l') : '-', u.slot ? 'W' : '', u.flee ? 'F' : ''].join(',')) }; }
     for (const u of live) {
       const k = last.get(u); if (k !== undefined && u.tgt && k && u.tgt !== k && k.alive) switches++; if (u.tgt) last.set(u, u.tgt);
       if (u.tgt && u.los && Math.hypot(u.tgt.x - u.x, u.tgt.z - u.z) <= u.T.range) { fighting++; if (u.moving < .2) still++; }

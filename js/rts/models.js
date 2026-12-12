@@ -11,8 +11,8 @@ const cache = new Map();
 const memo = (k, f) => { if (!cache.has(k)) cache.set(k, f()); return cache.get(k); };
 
 // a soldier faces +z and stands on his own origin; the legs are separate so they can swing
-export function soldierGeo(team, kind) {
-  return memo(`s${team}${kind}`, () => {
+export function soldierGeo(team, kind, armed = true) {
+  return memo(`s${team}${kind}${armed ? '' : 'd'}`, () => {
     const P = TEAMS[team].pal;
     const pal = [P.uni, P.dark, 0xe0b48e, P.helm, 0x2b2d30, 0x5d6b3e, P.top, 0x6b5a3e];
     const L = [
@@ -28,7 +28,8 @@ export function soldierGeo(team, kind) {
       ...kind === 'engineer' ? [[-2, 12, -5, 4, 5, 3, 5], [-1, 17, -5, 2, 1, 2, 8], [3, 9, -1, 1, 3, 3, 8]]   // a dark demolition pack, its flap, a satchel on the hip
         : [[-2, 12, -4, 4, 5, 2, 8]],      // pack
     ];
-    if (kind === 'sniper') L.push(
+    if (!armed) L.push(kind === 'rocket' ? [-5, 12, -1, 2, 3, 3, 1, 1] : [-4, 13, 0, 2, 2, 5, 1, 1], [-2, 13, 5, 1, 2, 2, 3], [1, 13, 5, 1, 2, 2, 3]);   // arms out, hands empty
+    else if (kind === 'sniper') L.push(
       [-4, 13, 0, 2, 2, 5, 1, 1],
       [-2, 13, 5, 1, 2, 2, 3], [1, 13, 5, 1, 2, 2, 3],
       [0, 14, -4, 1, 2, 19, 8], [0, 15, 7, 1, 1, 8, 5], [0, 16, 0, 1, 1, 5, 5], [0, 13, 2, 1, 1, 2, 5]);   // the long rifle: wooden stock, barrel, scope and grip

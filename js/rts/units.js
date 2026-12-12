@@ -32,7 +32,7 @@ const tmp = { x: 0, z: 0, d: 0 };
 const MAXI = 700;
 const bodyIM = {}, legIM = [];
 for (let t = 0; t < 2; t++) {
-  for (const k of ['rifle', 'rocket', 'sniper', 'engineer']) for (const h of ['', 'h']) { const m = new THREE.InstancedMesh(h ? headlessGeo(t, k) : soldierGeo(t, k), VOXM, h ? MAXI / 2 : MAXI); m.count = 0; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); bodyIM[t + k + h] = m; }
+  for (const k of ['rifle', 'rocket', 'sniper', 'engineer']) for (const h of ['', 'h', 'd']) { const m = new THREE.InstancedMesh(h === 'h' ? headlessGeo(t, k) : soldierGeo(t, k, h !== 'd'), VOXM, h ? MAXI / 2 : MAXI); m.count = 0; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); bodyIM[t + k + h] = m; }
   const l = new THREE.InstancedMesh(legGeo(t), VOXM, MAXI * 2); l.count = 0; l.castShadow = true; l.frustumCulled = false; scene.add(l); legIM.push(l);
 }
 // rings under every unit, so the sides read at a glance from high up; health bars over the hurt
@@ -332,8 +332,12 @@ function stepShots(dt) {
 
 function impact(s, x, y, z, u) {
   const w = s.w;
+  if (u && u.kind === 'inf') { const l = Math.hypot(s.vx, s.vz) || 1; u.hitY = y - u.y; u.hitD = [s.vx / l, s.vz / l]; }   // where on him, and which way the round was going
   if (s.kind === 'bullet' || s.kind === 'mg') {
-    if (u) { hurt(u, w.dmg * (w.vs[u.kind] ?? 1) * (.75 + Math.random() * .5), s.vx * .05, 1.2, s.vz * .05, s.src, 'shot'); if (u.kind !== 'inf') fx(x, y, z, 0, 1, 0, .25, .12, .9, 0); }
+    if (u) {   // a round in the head kills; one in the legs does least
+      const zn = u.kind === 'inf' && hitZone(u, y - u.y), dmg = w.dmg * (w.vs[u.kind] ?? 1) * (.75 + Math.random() * .5) * (zn === 'legs' ? .6 : zn === 'chest' ? 1.25 : 1);
+      hurt(u, zn === 'head' ? Math.max(dmg, u.hp) : dmg, s.vx * .05, 1.2, s.vz * .05, s.src, 'shot'); if (u.kind !== 'inf') fx(x, y, z, 0, 1, 0, .25, .12, .9, 0);
+    }
     else {
       damageSphere(x, y, z, w.r, w.pw, 0, 0, 0, .5, true);
       puff(x, y, z, 1, .15, .35); stats.dust++;   // where it struck
@@ -384,7 +388,10 @@ function hurt(u, dmg, kx, ky, kz, src, why = 'fire', sev = 0) {
   u.hp -= dmg; u.dmgT = 3; if (src) u.hitBy = src; unseenFire(u, src);
   if (src && src.alive && !u.tgt) { u.tgt = src; u.think = .4; }
   if (u.hp <= 0) { if (src) { stats.kills[src.team]++; creditKill(src, u); } kill(u, kx, ky, kz, why, sev); }
+  else if (u.kind === 'inf') { u.flinch = .3; u.flinchS = Math.random() < .5 ? -1 : 1; }   // hit and still up: a jolt, and he fights on
 }
+// where on a man a round at height y (above his feet) struck him
+export const hitZone = (u, y) => y >= 1.36 ? 'head' : y >= .8 ? 'chest' : 'legs';
 
 const FNAME = { rifle: 'rifleman', rocket: 'rocket trooper', tank: 'tank', arty: 'howitzer', sniper: 'sniper', engineer: 'engineer' };
 function kill(u, kx, ky, kz, why, sev = 0) {
@@ -410,10 +417,22 @@ function kill(u, kx, ky, kz, why, sev = 0) {
       u.fy = ky * 1.1 + 2.5; u.fx *= .8; u.fz *= .8; u.wx = u.fdir * (8 + Math.random() * 9);
       bleed(u.x, u.y + (u.piv ? 0 : .7), u.z, 14, kx, ky, kz, .8);
       sample('gore', .5, pos, .03, 1 + Math.random() * .2, 30);
-    } else if (why === 'shot' && Math.random() < .35) {   // a head shot: off comes the helmet, and what is in it
-      u.head = false; spawnGibs(u, kx * .35, 2.5, kz * .35, 1, ['head']);
-      bleed(u.x, u.y + 1.35, u.z, 8, kx, 2, kz, .5);
-      sample('flesh', .45, pos, .04, 1.1, 40);
+    } else if (why === 'shot') {   // a round: where it struck decides how he goes down
+      const zone = hitZone(u, u.hitY ?? 1.1), [dx, dz] = u.hitD || [Math.sin(u.h + Math.PI), Math.cos(u.h + Math.PI)];
+      const behind = dx * Math.sin(u.h) + dz * Math.cos(u.h) > 0;   // shot from behind: the round's way is the way he faces
+      u.fx = u.fz = u.fy = 0; u.spin = 0; u.zone = zone;
+      if (zone === 'head') {   // down where he stood: his knees go, then he folds either way
+        u.kneel = .12; u.dkR = 9;
+        if (Math.random() < .35) { u.head = false; spawnGibs(u, kx * .35, 2.5, kz * .35, 1, ['head']); bleed(u.x, u.y + 1.35, u.z, 8, kx, 2, kz, .5); sample('flesh', .45, pos, .04, 1.1, 40); }
+        else bleed(u.x, u.y + 1.45, u.z, 4, kx, 1, kz, .4);
+      } else if (zone === 'chest') {   // knocked a step back along the round's line, onto his back (onto his face if shot from behind)
+        u.fx = dx * 2.8; u.fz = dz * 2.8; u.fy = 1.6; u.fdir = behind ? 1 : -1;
+        bleed(u.x, u.y + 1.1, u.z, 5, kx, ky, kz, .45);
+      } else {   // the legs: down onto his knees, a moment there, then forward onto his face
+        u.kneel = .55; u.dkR = 4.5; u.fdir = 1;
+        bleed(u.x, u.y + .5, u.z, 4, kx, .5, kz, .35);
+      }
+      if (u.head !== false) { u.armed = false; spawnGibs(u, dx * 2, 1.5, dz * 2, .7, ['gun']); }   // his rifle falls from his hands
     } else {
       if (why === 'blast') u.wx = u.fdir * (2.5 + sev * 9);   // a near miss still sends him head over heels
       bleed(u.x, u.y + 1.1, u.z, why === 'shot' ? 3 : 6, kx, ky, kz, .4);
@@ -526,7 +545,7 @@ function thinkCover(u) {
   const c = findCover(u, e.x, e.z); if (!c) return;
   claimCell(u, c.x, c.z); u.cv = { ...c, ...poseFor() }; u.cvFoe = e;
 }
-export const __test = { clock: () => clock, suppress: (u, a, src) => suppress(u, a, src), move: (u, dt, e) => moveUnit(u, dt, e), los: (a, b) => los(a, b), sees: (a, b, y) => sees(a, b, y), fire: (...a) => fire(...a), stepShots: dt => stepShots(dt), midH: u => midH(u), kill: u => kill(u, 0, 1, 0) };
+export const __test = { clock: () => clock, suppress: (u, a, src) => suppress(u, a, src), move: (u, dt, e) => moveUnit(u, dt, e), los: (a, b) => los(a, b), sees: (a, b, y) => sees(a, b, y), fire: (...a) => fire(...a), stepShots: dt => stepShots(dt), midH: u => midH(u), kill: u => kill(u, 0, 1, 0), gibs: () => gibs };
 
 // a friend in the way: hold fire (the turn comes back next frame)
 const blocked = (u, ox, oy, oz, e) => friendInLine(units, u, ox, oy, oz, e.x, e.y + aimY(u, e), e.z);
@@ -573,6 +592,7 @@ function rocketShot(u, e) {
 
 function stepUnit(u, dt) {
   const T = u.T;
+  if (u.flinch > 0) u.flinch = Math.max(0, u.flinch - dt);
   u.cd -= (u.pinned ? dt * .5 : dt) * reloadRate(u); u.recoil = Math.max(0, u.recoil - dt * 3); if (u.dmgT > 0) u.dmgT -= dt;   // a pinned man reloads slowly
   if (u.kind === 'inf') {   // the meter drains once the fire has stopped for 1.5 s
     if ((u.supT += dt) > 1.5 && u.sup > 0) u.sup = Math.max(0, u.sup - .25 * dt);
@@ -866,7 +886,8 @@ export function stepDead(dt) {
           u.y = g; u.fy = 0; u.fx *= .3; u.fz *= .3; u.spin = 0; u.wx = 0; if (Math.abs(u.fx) + Math.abs(u.fz) < .2) { u.fx = u.fz = 0; }
         }
       }
-      if (!u.wx) {   // tip over, or finish the somersault, flat on his front or back
+      if (u.kneel > 0) { u.kneel -= dt; u.dk = Math.min(1, (u.dk || 0) + dt * u.dkR); }   // on his knees first
+      else if (!u.wx) {   // tip over, or finish the somersault, flat on his front or back
         if (u.rxT == null) u.rxT = u.rx === 0 ? u.fdir * Math.PI / 2 * .98 : Math.round((u.rx - Math.PI / 2) / Math.PI) * Math.PI + Math.PI / 2;
         const d = u.rxT - u.rx; u.rx += Math.abs(d) < dt * 5 ? d : Math.sign(d) * dt * 5;
       }
@@ -887,16 +908,18 @@ export function draw() {
   for (const u of units) {
     if (u.kind === 'inf') {
       if (u.gibbed) continue;
-      const key = u.team + u.type + (u.head === false ? 'h' : ''), im = bodyIM[key], k = cnt[key]++;
+      const key = u.team + u.type + (u.head === false ? 'h' : u.armed === false ? 'd' : ''), im = bodyIM[key], k = cnt[key]++;
       if (k >= im.instanceMatrix.count) continue;
       const bob = u.alive ? Math.abs(Math.sin(u.walkT * 2.6)) * .045 * u.moving : 0;
       const kneel = u.alive && u.planting ? .5 : 0;   // on one knee only to set a charge: under fire men stay on their feet and find cover
       u.kn = (u.kn || 0) + ((kneel ? 1 : 0) - (u.kn || 0)) * .25;
-      M1.makeRotationY(u.h).setPosition(u.x, u.y + bob - kneel * u.kn, u.z);
+      const dk = u.alive ? 0 : (u.dk || 0) * Math.max(0, Math.cos(u.rx));   // dropped to his knees (gone as he goes flat)
+      M1.makeRotationY(u.h + (u.flinch > 0 ? u.flinchS * u.flinch * 1.2 : 0)).setPosition(u.x, u.y + bob - kneel * u.kn - dk * .42, u.z);
       if (!u.alive) { M2.makeRotationX(u.rx); M1.multiply(M2); if (u.piv) { M2.makeTranslation(0, -u.piv, 0); M1.multiply(M2); } }
+      else if (u.flinch > 0) { M2.makeRotationX(-u.flinch * .7); M1.multiply(M2); }   // the jolt of a round: rocked back and turned away
       else if (u.type === 'rocket' && u.recoil > 0) { M2.makeRotationX(-u.recoil * .12); M1.multiply(M2); }
       im.setMatrixAt(k, M1);
-      const sw = u.alive ? Math.sin(u.walkT * 2.6) * .7 * u.moving * (1 - u.kn) + 1.1 * u.kn : (u.fall * .3);
+      const sw = u.alive ? Math.sin(u.walkT * 2.6) * .7 * u.moving * (1 - u.kn) + 1.1 * u.kn : (u.fall * .3) + dk * 1.3;
       for (let s = 0; s < 2; s++) {
         if (!u.alive && !(u.legs & (1 << s))) continue;
         M2.makeRotationX(s ? sw : -sw).setPosition(s ? .105 : -.105, 10 * SS, 0); M3.multiplyMatrices(M1, M2);
