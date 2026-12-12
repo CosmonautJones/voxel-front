@@ -233,7 +233,7 @@ function acquire(u) {
   if (u.kind === 'gun') { u.tgt = best || (attack == null ? siegePost(u) : null); u.los = !!best; return; }
   cand.sort((a, b) => a[0] - b[0]);
   const cur = u.tgt;
-  if (cur && (attack == null || cur.grp === attack) && cur.alive && cur.kind === 'inf' && cur.team !== u.team && u.kind === 'inf' && u.type !== 'sniper' && u.los) {
+  if (cur && !(cur.slot && cur.pinned) && (attack == null || cur.grp === attack) && cur.alive && cur.kind === 'inf' && cur.team !== u.team && u.kind === 'inf' && u.type !== 'sniper' && u.los) {
     const dc = Math.hypot(cur.x - u.x, cur.z - u.z), b = cand[0];
     if (dc <= sightOf(u, cur) && dc <= T.range + 4 && (!b || b[1] === cur || b[2] >= dc * .6 && !(b[1] === u.hitBy && u.dmgT > 0 && b[2] < dc * .85)) && los(u, cur)) { cur.spotT = clock; stats.seenT = clock; sawEnemy(u, cur); return; }
   }

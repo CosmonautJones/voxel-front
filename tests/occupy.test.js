@@ -14,12 +14,14 @@ module.exports = async (page, t) => {
     A.fight(); return { site, grps: RTS.G.placements.map(p => p.grp) };
   }, squads);
 
+  // Include spawn offsets and initial cooldowns in the replay seed.
+  await page.evaluate(seed => { window.originalRandom = Math.random; eval(seed); }, SEED);
   // squadTakesHouse, then firesOutOfWindows: red holds far off until blue is in, then a red squad is put 20 m in front
   let { site, grps } = await setup([['rifle', 0, 12, 30, null, true], ['rifle', 1, 85, 82, [[85, 83]]], ['rifle', 1, 85, 20, [[85, 21]]]]);
   t.ok(site >= 0, `the house is site ${site}`);
   const a = await page.evaluate(async ([site, grps, SEED]) => {
     const S = await import('./js/rts/sites.js'), N = await import('./js/rts/nav.js'), U = await import('./js/rts/units.js'), { W, idx } = await import('./js/world.js'), { GLASS } = await import('./js/constants.js');
-    const rnd = Math.random; eval(SEED);   // the same fight every run
+    const rnd = window.originalRandom; eval(SEED);   // the same fight every run
     const s = S.sites[site], men = RTS.units.filter(u => u.grp === grps[0]);
     let inT = -1;
     for (let k = 0; k < 45 && inT < 0; k++) { RTS.tick(1 / 30, 30); if (men.filter(u => u.slot).length >= 4) inT = k + 1; }
@@ -49,7 +51,7 @@ module.exports = async (page, t) => {
   ({ site, grps } = await setup([['rifle', 0, 8, 12, [[20, 14]], true], ['rifle', 1, 85, 82, [[85, 83]]]]));
   const g = await page.evaluate(async ([site, grps, SEED]) => {
     const S = await import('./js/rts/sites.js'), R = await import('./js/rts/routes.js'), U = await import('./js/rts/units.js'), { WPN } = await import('./js/rts/config.js');
-    const rnd = Math.random; eval(SEED);
+    const rnd = window.originalRandom; eval(SEED);
     const s = S.sites[site], cx = (s.x0 + s.x1) / 2, cz = (s.z0 + s.z1) / 2, plan = R.plans.get(grps[0]);
     for (let k = 0; k < 54; k++) U.blast(cx + (k % 3 - 1) * 2.2, [.5, 2.5, 4, 5.5, 7, 8.5][k / 9 | 0], cz + ((k / 3 | 0) % 3 - 1) * 2.2, WPN.arty, 1, null, null);
     let dead = -1, hunt = -1, dist = 0;

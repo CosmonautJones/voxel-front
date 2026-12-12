@@ -15,7 +15,12 @@ module.exports = async (page, t) => {
     const rally = [(hq.x0 + hq.x1) / 2 + 12, (hq.z0 + hq.z1) / 2 + 6]; A.setRally(hq, rally[0], rally[1]);
     const out = [];
     const mine = () => RTS.G.placements.slice(n0).filter(p => p.team === 0);   // red's commander buys too
-    for (let s = 0; s < 40; s++) { RTS.tick(1 / 30, 30); const n = mine().length; if (n > out.length) out.push(s + 1); }
+    // Isolate rally navigation from the commander reaching the rally and displacing the arrivals.
+    for (let s = 0; s < 40; s++) {
+      for (const u of RTS.units) if (u.team === 1) { u.x = 88 + u.id % 4; u.z = 76 + u.id % 12; }
+      RTS.tick(1 / 30, 30);
+      const n = mine().length; if (n > out.length) out.push(s + 1);
+    }
     const fresh = mine(), door = S.sites[hq.site].doors.length;
     const at = fresh.map(p => { const L = RTS.units.find(u => u.grp === p.grp && u.alive); return L ? +Math.hypot(L.x - rally[0], L.z - rally[1]).toFixed(1) : -1; });
     return { r, paid, out, types: fresh.map(p => p.type), at, door, left: hq.q.length };
