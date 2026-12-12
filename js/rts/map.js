@@ -241,7 +241,101 @@ const zonesClear = () => { claim(0, 0, ZONES[0][1] * 5 + 2, GRID); claim(ZONES[1
 
 // ───────────────────────── the battlefields. Coordinates are voxels (5 to the metre) unless they say otherwise.
 const FROAD = [[[0, 32], [30, 33], [48, 46], [66, 40], [96, 38]], [[44, 0], [47, 30], [48, 46], [52, 96]]];
-export const MAPS = [
+// Large boards have a dedicated map set. All artwork uses the same destructible
+// blocks and terrain paint as the original boards, including the beached boats.
+let ocean;
+function shore() {
+  if (!ocean) {
+    const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#1d697c'; ctx.fillRect(0,0,512,512);
+    for (let i = 0; i < 2000; i++) {
+      ctx.fillStyle = i % 3 ? '#164c622e' : '#89d4d342';
+      ctx.fillRect(512 * hash3(i, 1, 2), 512 * hash3(i, 3, 4), 1.6, 3 + 9 * hash3(i, 5, 6));
+    }
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = SRGB; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(16, 32);
+    ocean = new THREE.Mesh(new THREE.PlaneGeometry(400, 800).rotateX(-Math.PI/2), new THREE.MeshStandardMaterial({ map, roughness: .65 }));
+    ocean.position.set(-200, 0, 80); ocean.receiveShadow = true; scene.add(ocean);
+  }
+  ocean.visible = true;
+  const { g, k } = paint;
+  g.save(); g.scale(k, k);
+  for (let j = 0; j < 800; j++) {
+    const z = j / 5, edge = 6 + Math.sin(z * .17) + .5 * Math.sin(z * .55);
+    const dune = 48 + 3 * Math.sin(z * .23) + 2 * hash3(j, 0, 3);
+    const grad = g.createLinearGradient(0, 0, dune, 0);
+    for (const [x, color] of [[0,'#1d697c'],[edge-1,'#63b5b0'],[edge,'#f0f5d9'],[edge+.6,'#b6a680'],[edge+4,'#e4ce9a'],[34,'#d9ba83'],[dune-3,'#b7aa67'],[dune,'#809148']]) grad.addColorStop(x/dune, color);
+    g.fillStyle = grad; g.fillRect(0, z, dune, .29);
+    for (let a = 0; a < 22; a++) {
+      const x = hash3(j, a, 20) * dune;
+      g.fillStyle = x < edge ? '#e4ffff88' : a % 2 ? '#79593333' : '#fff4be66';
+      g.fillRect(x, z, .1 + hash3(j, a, 7) * .55, .15);
+    }
+  }
+  g.restore();
+}
+function landingCraft(z) {
+  for (let x = 2; x <= 35; x++) for (let a = -7; a <= 7; a++) {
+    const rim = Math.abs(a) === 7 || x === 2;
+    for (let y = 0; y < (rim ? 7 : 1); y++)
+      pv(x, y, z+a, STEEL, y === 6 ? 0xb7b9a7 : rim ? 0x46565a : 0x80877c);
+  }
+}
+function inland(coast) {
+  used = []; zonesClear();
+  if (coast) {
+    for (let z = 70; z < 780; z += 60) landingCraft(z);
+    for (const z of [58,155,250,330,456,550,657,740]) {
+      wall(262,z,262,z+28,5,0x988976,CONC);
+      wall(262,z,279,z,5,0x988976,CONC);
+    }
+  }
+  for (const z of [40,80,120]) {
+    claimRoad([[0,z],[160,z]], 4);
+    for (const x of coast ? [325,465] : [245,465]) {
+      H2(x,z*5-51,(x+z)%6); H2(x+44,z*5+16,(x+z+1)%6);
+    }
+  }
+  claimRoad([[80,0],[80,160]], 5);
+  for (const z of [105,305,505,705]) {
+    if (!coast) barn(273,z-16,44,32,10);
+    barn(520,z-16,44,32,10);
+  }
+  for (const x of coast ? [580] : [205,580]) {
+    for (let z = 20; z < 780; z += 200) hedge(x,z,x,z+150,[[48,82],[115,135]]);
+  }
+  if (!coast) {
+    // Market squares on the inland route break up the long farm roads.
+    for (const z of [129,529]) {
+      B.brick = BRICKS[3]; block(337,z,36,30,3); claim(334,z-3,376,z+33);
+      H2(425,z,2); H2(350,z+108,0);
+    }
+    scatterTrees(45,310,380,285,500,84,.7);
+  }
+  scatterTrees(70,coast ? 293 : 190,625,14,785,38,.45);
+}
+function bigBoard(coast) {
+  return {
+    name: coast ? 'Beachhead' : 'Heartland',
+    blurb: coast ? 'An alternate-history landing. Lead either army from the shore to the villages.' : 'Open country, farmsteads and three villages along the highway.',
+    paint() {
+      P.base();
+      for (let z = 0; z < 160; z += 40) {
+        if (!coast) P.field(6,z+4,39,z+36,(z/40)%3,true);
+        P.field(119,z+4,154,z+36,(z/40+1)%3,false);
+        P.field(61,z+13,76,z+27,(z/40+2)%3,false);
+        P.field(84,z+13,99,z+27,(z/40)%3,true);
+      }
+      if (!coast) for (const z of [26,106]) P.plaza(65,z,94,z+30);
+      P.road([[80,0],[80,160]],5,true);
+      for (const z of [40,80,120]) P.road([[coast ? 44 : 0,z],[160,z]],4,z===80);
+      if (coast) shore();
+    },
+    build() { inland(coast); },
+  };
+}
+export const MAPS = MAP_M > 96 ? [bigBoard(true), bigBoard(false)] : [
   {
     name: 'Village', blurb: 'Crossroads, a chapel and its tower, hedged fields either side.',
     paint() {
@@ -333,6 +427,7 @@ export const MAPS = [
 
 export function buildMap(i) {
   const M = MAPS[i];
+  if (ocean) ocean.visible = false;
   paint.g.setTransform(1, 0, 0, 1, 0, 0); roadLines.length = 0; M.paint(); paint.tex.needsUpdate = true;
   clearScorch(); clearTerrain(); clearSites(); M.build();
 }
@@ -343,6 +438,7 @@ export function buildMap(i) {
   const lists = [[], [], []];
   for (let i = 0; i < 2600; i++) {
     const a = hash3(i, 1, 77) * 6.2832, d = MAP_M * .72 + Math.pow(hash3(i, 2, 77), 1.6) * 150, x = ctr + Math.cos(a) * d * 1.08, z = ctr + Math.sin(a) * d;
+    if (MAP_M > 96 && x < 0) continue;
     if (x > -3 && x < MAP_M + 3 && z > -3 && z < MAP_M + 3) continue;
     if (hash3(i, 5, 77) < .25 && d > MAP_M * .8) continue;   // clearings
     lists[(hash3(i, 3, 77) * 3) | 0].push(x, z, .8 + hash3(i, 4, 77) * .7, a);

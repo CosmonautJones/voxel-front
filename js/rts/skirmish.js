@@ -2,7 +2,7 @@
 import { sites, siteAt, siteAlive } from './sites.js';
 import { VS } from '../constants.js';
 import { canWalk } from './nav.js';
-import { TYPES } from './config.js';
+import { MAP_M, TYPES } from './config.js';
 
 export const START = 600, HQ_INCOME = 4, POINT_INCOME = 3, POINT_R = 6, TAKE = 10, HOLD_HQ = 20, BROKE = 30;
 // supply and earned: per side; hq: each side's HQ site index; hqBox: its box in voxels (to find it again after a rescan)
@@ -20,7 +20,7 @@ export const income = t => ((hqAlive(t) ? HQ_INCOME : 0) + POINT_INCOME * SK.poi
 
 // five supply points: one in front of each zone, three down the middle; each on the open cell nearest its mark that
 // is outside every building, with open ground round it
-const MARKS = [[31, 48], [65, 48], [48, 18], [48, 48], [48, 78]];
+const MARKS = MAP_M > 96 ? [[48,80], [112,80], [80,29], [80,80], [80,131]] : [[31, 48], [65, 48], [48, 18], [48, 48], [48, 78]];
 export function placePoints() {
   SK.points = [];
   for (const [mx, mz] of MARKS) {

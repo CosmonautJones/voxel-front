@@ -292,7 +292,7 @@ function nearMiss(s, x0, y0, z0, x1, y1, z1, tmax, struck) {
     const ex = u.x - x0, ez = u.z - z0; if (ex * ex + ez * ez > (Math.sqrt(L2) + 1.5) ** 2) continue;   // past the round's reach
     let t = (ex * sx + (u.y + .8 - y0) * sy + ez * sz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
     const px = x0 + sx * t - u.x, py = y0 + sy * t - u.y - .8, pz = z0 + sz * t - u.z;
-    if (px * px + py * py + pz * pz < 2.25 && !(s.near ||= new Set()).has(u.id)) { s.near.add(u.id); suppress(u, s.kind === 'snipe' ? .3 : .12, s.src); unseenFire(u, s.src); }
+    if (px * px + py * py + pz * pz < 2.25 && !(s.near ||= new Set()).has(u.id)) { s.near.add(u.id); suppress(u, s.kind === 'snipe' ? .3 : u.slot ? .08 : .12, s.src); unseenFire(u, s.src); }
   }
 }
 export function suppress(u, a, src = null) { if (u.kind !== 'inf' || !u.alive) return; if (src) u.supFrom = { x: src.x, z: src.z }; u.sup = Math.min(1, u.sup + a * u.vet.sup); u.supT = 0; if (u.sup > .6 && !planOf(u)?.dash) u.pinned = true; }   // a squad dashing under its smoke keeps going

@@ -8,12 +8,12 @@ export const cam = {
   gx: MAP_M / 2, gz: MAP_M / 2, gyaw: -.62, gpitch: .86, gdist: 92,   // where we are easing to
   keys: {}, drag: null, director: false, dirT: 0, shake: 0, hot: [],
 };
-const MIN_D = 16, MAX_D = 150;
+const MIN_D = 16, MAX_D = MAP_M > 96 ? 320 : 150;
 export const zoomK = () => (cam.dist - MIN_D) / (MAX_D - MIN_D);
 
 camera.fov = 30; camera.near = .3; camera.far = 2400; camera.updateProjectionMatrix();
 
-export function frameMap() { cam.gx = MAP_M / 2; cam.gz = MAP_M / 2; cam.gdist = 92; cam.gpitch = .86; }
+export function frameMap() { cam.gx = MAP_M / 2; cam.gz = MAP_M / 2; cam.gdist = MAP_M > 96 ? 220 : 92; cam.gpitch = .86; }
 export function lookAt(x, z, d) { cam.gx = x; cam.gz = z; if (d) cam.gdist = d; }
 export function shake(s) { cam.shake = Math.min(1.2, cam.shake + s); }
 export function hotspot(x, z, w) { cam.hot.push([x, z, w, 4]); if (cam.hot.length > 40) cam.hot.shift(); }

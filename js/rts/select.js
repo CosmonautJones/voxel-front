@@ -21,13 +21,29 @@ export function boxSelect(x0, y0, x1, y1, ok) {   // ok(grp): which squads may b
 // column: the same point for all, the nearest first. Returns [{ i, x, z, rank }] with i the index into from.
 export function formation(from, x, z, form) {
   const n = from.length, cx = from.reduce((s, p) => s + p[0], 0) / n, cz = from.reduce((s, p) => s + p[1], 0) / n;
-  let dx = x - cx, dz = z - cz; const L = Math.hypot(dx, dz) || 1; dx /= L; dz /= L;
+  let dx = x - cx, dz = z - cz; if (!dx && !dz) dx = 1; const L = Math.hypot(dx, dz); dx /= L; dz /= L;
   const px = -dz, pz = dx;   // across the march
   if (form === 'column') {
     return from.map((p, i) => ({ i, d: Math.hypot(p[0] - x, p[1] - z) })).sort((a, b) => a.d - b.d).map((o, rank) => ({ i: o.i, x, z, rank }));
   }
+  // File destinations are spaced out. Intermediate column turns stay shared.
+  if (form === 'file') return formation(from, x, z, 'column').map(({ i, rank }) => {
+    const d = ((n - 1) / 2 - rank) * 5;
+    return { i, x: x + dx * d, z: z + dz * d, rank: 0 };
+  });
+  const width = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / width);
   return from.map((p, i) => ({ i, s: (p[0] - cx) * px + (p[1] - cz) * pz })).sort((a, b) => a.s - b.s)
-    .map((o, k) => { const off = (k - (n - 1) / 2) * 4; return { i: o.i, x: x + px * off, z: z + pz * off, rank: 0 }; });
+    .map((o, k) => {
+      let side = (k - (n - 1) / 2) * 4, ahead = 0;
+      if (form === 'wedge') {
+        ahead = n === 2 ? (k ? -2 : 2) : Math.floor(n * n / 4) * 4 / n - Math.abs(side);
+      } else if (form === 'box') {
+        const row = Math.floor(k / width), count = Math.min(width, n - row * width);
+        side = (k % width - (count - 1) / 2) * 5;
+        ahead = ((rows - 1) / 2 - row) * 5;
+      }
+      return { i: o.i, x: x + px * side + dx * ahead, z: z + pz * side + dz * ahead, rank: 0 };
+    });
 }
 
 // a drawn line (ground points from where the drag began) made into waypoints: Ramer–Douglas–Peucker at 1.5 m, then no

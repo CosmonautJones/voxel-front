@@ -1,6 +1,6 @@
 // ───────────────────────── Voxel Front: a tilt-shift battle simulator on the demolition engine
 import * as THREE from 'three';
-import { STEP, TOD } from '../constants.js';
+import { LARGE, STEP, TOD } from '../constants.js';
 import { S, hooks, fuelQ, timers, runTimers } from '../state.js';
 import { renderer, scene, camera, sun, setTod, placeSun, R } from '../render.js';
 import { audioInit } from '../audio.js';
@@ -72,7 +72,7 @@ function resetWorld() {
   solveAll(); navAll(); scanSites(); findHQs(); resetBuildings(); if (G.mode === 'skirmish') { placePoints(); for (let t = 0; t < 2; t++) registerHQ(t, SK.hqBox[t], SK.hq[t]); } else if (needsPoints(G.mission)) placePoints(); else SK.points = [];
   dressMission();
   G.blocks0 = LS.m.count + LG.m.count;
-  const sc = sun.shadow.camera, ext = 52; placeSun(); sc.left = sc.bottom = -ext; sc.right = sc.top = ext; sc.far = 260; sc.updateProjectionMatrix();
+  const sc = sun.shadow.camera, ext = LARGE ? 108 : 52; placeSun(); sc.left = sc.bottom = -ext; sc.right = sc.top = ext; sc.far = 260; sc.updateProjectionMatrix();
   S.shadowDirty = true;
 }
 
@@ -227,7 +227,7 @@ const actions = {
   // all the same point, the nearest first). On a
   // building, the nearest infantry squad goes in and the rest stop outside it, on the side they come from. The
   // squads share a group id (gid): they keep pace on the way (routes.js).
-  addGroupPoint(gs, x, z, form = 'line') {
+  addGroupPoint(gs, x, z, form = ui.form) {
     let ps = gs.map(actions.placementOf).filter(p => p && (p.occ ?? -1) < 0);
     if (ps.length < 2) return ps.length ? actions.addPoint(ps[0].grp, x, z) : 'refused';
     let ranked = ps.some(p => p.rank);   // the order of march is set once, when the group forms (or while it has none)
@@ -252,15 +252,19 @@ const actions = {
       const k = Math.min(Math.abs(dx) > 1e-6 ? ((s.x1 - s.x0) / 2 + 3) / Math.abs(dx) : 1e9, Math.abs(dz) > 1e-6 ? ((s.z1 - s.z0) / 2 + 3) / Math.abs(dz) : 1e9);
       x = mx + dx * k; z = mz + dz * k;
     }
-    for (const f of formation(ps.map(from), x, z, form)) {
-      const p = ps[f.i], q = snap(f.x, f.z, true); if (!q) continue;
+    // Slide the whole shape inside the board, so an edge click still orders every squad.
+    const shape = formation(ps.map(from), x, z, form);
+    const shift = a => Math.max(0, 1 - Math.min(...a)) + Math.min(0, MAP_M - 1 - Math.max(...a));
+    const sx = shift(shape.map(f => f.x)), sz = shift(shape.map(f => f.z));
+    for (const f of shape) {
+      const p = ps[f.i], q = snap(f.x + sx, f.z + sz, true) || snap(x, z); if (!q) continue;
       (p.route ||= []).push(q); if (!ranked) p.rank = f.rank; ok = true;
     }
     return blow ? (occ ? 'assault' : 'breach') : occ ? 'occupy' : ok ? 'ok' : 'refused';
   },
   // a drawn path (already simplified): one squad takes each point as a click; a group shares the points before the last
   // in file (the nearest first) and fans out at the last. Points inside buildings are passed over except the last.
-  addPath(gs, pts) {
+  addPath(gs, pts, form = ui.form) {
     pts = pts.filter((q, i) => i === pts.length - 1 || siteAt(q[0], q[1]) < 0); if (!pts.length) return 'refused';
     const ps = gs.map(actions.placementOf).filter(p => p && (p.occ ?? -1) < 0);
     let r = 'refused';
@@ -270,7 +274,7 @@ const actions = {
       const k = actions.addPoint(p.grp, last[0], last[1]); return k !== 'refused' ? k : r;
     }
     for (const [x, z] of pts.slice(0, -1)) if (actions.addGroupPoint(gs, x, z, 'column') !== 'refused') r = 'ok';   // the first sets the order of march
-    const k = actions.addGroupPoint(gs, last[0], last[1]);
+    const k = actions.addGroupPoint(gs, last[0], last[1], form);
     return k !== 'refused' ? k : r;
   },
   // A single hover ring, even for a box selection. Never build or mutate a route on pointer movement.
@@ -314,7 +318,7 @@ const actions = {
     }
     return sent ? 'ok' : incompatible ? 'incompatible' : 'refused';
   },
-  order(gs, x, z, pts) { return G.phase === 'battle' ? command(gs.filter(actions.commandable), x, z, pts) : 'refused'; },
+  order(gs, x, z, pts) { return G.phase === 'battle' ? command(gs.filter(actions.commandable), x, z, pts, ui.form) : 'refused'; },
   // a skirmish building by an engineer squad of the player's: paid now, put up as the engineers work at it. The engineers
   // are sent to its nearer side. 'ok', or why not ('supply', 'zone', 'road', 'building', 'blocked', 'refused')
   build(g, kind, x, z) { return actions.commandable(g) ? buildFor(g, kind, x, z) : 'refused'; },
@@ -420,14 +424,14 @@ const actions = {
 };
 // an order (the player's, or the red commander's): the squads drop what they were doing and go, from where they are, by click
 // (x, z) or a drawn path (pts); what addPoint/addGroupPoint/addPath give, or 'busy' (engineers setting a charge) or 'refused'
-function command(gs, x, z, pts) {
+function command(gs, x, z, pts, form = 'line') {
   gs = gs.filter(g => units.some(u => u.grp === g && u.alive)); if (!gs.length) return 'refused';
   for (const g of gs) { const p = actions.placementOf(g); if (p) { if (busy(g)) p.pending = { x, z, pts }; else delete p.pending; } }   // busy: given once the charge has blown
   const free = gs.filter(g => !busy(g)); if (!free.length) return 'busy';
   const ps = free.map(actions.placementOf), K = ['route', 'occ', 'breach', 'gid', 'g0', 'rank', 'smoke', 'x', 'z'];
   const kept = ps.map(p => { const o = {}; for (const k of K) if (k in p) o[k] = structuredClone(p[k]); return o; });
   ps.forEach(fresh);
-  const r = pts ? actions.addPath(free, pts) : free.length > 1 ? actions.addGroupPoint(free, x, z) : actions.addPoint(free[0], x, z);
+  const r = pts ? actions.addPath(free, pts, form) : free.length > 1 ? actions.addGroupPoint(free, x, z, form) : actions.addPoint(free[0], x, z);
   if (r === 'refused' || r === 'taken') { ps.forEach((p, i) => { for (const k of K) delete p[k]; Object.assign(p, kept[i]); }); return r; }
   for (const p of ps) reorder(p, units);
   return r;
@@ -460,7 +464,7 @@ function setSpeed(s) { G.speed = s; }
 
 // an army that spends the budget: a backbone of riflemen, rockets to answer armour, some tanks and a gun or two
 function autofill(t, budget) {
-  const B = budget ?? Math.min(BUDGETS[ui.budget].v, 5200), [a, b] = ZONES[t], f = t ? -1 : 1;
+  const B = budget ?? Math.min(BUDGETS[ui.budget].v, LARGE ? 8000 : 5200), [a, b] = ZONES[t], f = t ? -1 : 1;
   let left = B - armyCost(t); const from = G.placements.length;
   const keep = left >= 2000 && !G.placements.some(p => p.team === t && p.type === 'engineer') ? TYPES.engineer.cost : 0;   // money kept back for engineers, if a building is to be taken
   const want = left > 3000 ? ['tank', 'rifle', 'rocket', 'rifle', 'arty', 'tank', 'sniper', 'rocket', 'rifle', 'rifle', 'rocket', 'tank', 'rifle'] : ['rifle', 'rocket', 'tank', 'rifle', 'sniper', 'rocket', 'arty', 'rifle'];
@@ -510,7 +514,7 @@ function autoPlans(t, from) {
       });
       if (best >= 0 && actions.addPoint(p.grp, (sites[best].x0 + sites[best].x1) / 2, (sites[best].z0 + sites[best].z1) / 2) === 'occupy') { held++; continue; }
     }
-    const fz = (Math.random() < .5 ? 18 : 78) + Math.random() * 8 - 4;
+    const fz = (Math.random() < .5 ? 18 : MAP_M - 18) + Math.random() * 8 - 4;
     for (const [x, z] of [[front, fz], [mid, fz], [efront, p.z]]) actions.addPoint(p.grp, x, offSite(x, z));
   }
 }
@@ -562,7 +566,7 @@ function tick(rdt) {
     if (G.mission) { if (G.mode !== 'skirmish' && SK.points.length) stepPoints(dt, units); const res = stepObjectives(dt); if (res && !G.endT) { G.endT = .01; G.slowT = 1.6; G.win = res.win ? 0 : 1; } }   // a mission: its objectives decide it
     else if (G.mode === 'skirmish') { if (w != null) { G.endT = .01; G.slowT = 1.6; G.win = w; } }   // a skirmish: until a side is out (skirmishWinner), no time limit
     else if (stalemate(), (!a0 || !a1) && !G.endT) { G.endT = .01; G.slowT = 1.6; G.win = a0 ? 0 : a1 ? 1 : -1; }
-    else if (G.time > 300 && !G.endT) { const s0 = strength(0), s1 = strength(1); G.endT = .01; G.win = s0 > s1 * 1.05 ? 0 : s1 > s0 * 1.05 ? 1 : -2; }   // five minutes in, the stronger side has it
+    else if (G.time > (LARGE ? 600 : 300) && !G.endT) { const s0 = strength(0), s1 = strength(1); G.endT = .01; G.win = s0 > s1 * 1.05 ? 0 : s1 > s0 * 1.05 ? 1 : -2; }   // five minutes in, the stronger side has it
     if (G.endT && (G.endT += rdt) > 3.2) { G.phase = 'over'; refresh(); if (G.cp) debrief(); else showEnd(G.win, G.time, G.blocks0 - LS.m.count - LG.m.count); }
   }
 }
@@ -669,6 +673,24 @@ makeThumbs();
 initUI(actions);
 bindCam(renderer.domElement); bindBoard(renderer.domElement); bindKeys();
 resetWorld(); setPhase('setup'); frameMap();
+if (LARGE) {
+  ui.budget = 2;
+  // An editable opening. The first wave starts on the sand, the second behind it.
+  for (let i = 0; i < 12; i++) {
+    const z = 14 + i * 12;
+    for (const [team, x, type] of [[0, 22, 'rifle'], [0, 12, i % 4 === 1 ? 'tank' : 'rifle'], [1, 136, 'rifle'], [1, 149, i % 4 === 1 ? 'tank' : 'rifle']]) {
+      if (!canPlace(type, team, x, z)) continue;
+      actions.place(type, team, x, z);
+      const p = G.placements.at(-1);
+      if (team && x === 136) {
+        if (i % 4 === 2) actions.addPoint(p.grp, 96, 33 + Math.floor(i / 4) * 40);
+        else actions.addPoint(p.grp, 98, z);
+      }
+      if (!team && x === 22) actions.addPoint(p.grp, 70, z);
+    }
+  }
+  refresh(); say('Beachhead · 160 × 160 · Command either side or press Space to simulate', 6);
+}
 cam.tx = cam.gx; cam.tz = cam.gz; cam.dist = 160; cam.pitch = 1.2; cam.yaw = -1.4;   // the opening shot sweeps down onto the board
 await initTilt();
 requestAnimationFrame(frame);

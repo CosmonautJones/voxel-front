@@ -8,7 +8,7 @@ import { VS } from '../constants.js';
 import { W, idx } from '../world.js';
 import { MAP_M } from './config.js';
 
-export const TN = 241, TS = MAP_M / (TN - 1);   // points a side, metres between them
+export const TN = MAP_M / .4 + 1, TS = MAP_M / (TN - 1);   // points a side, metres between them
 export const depth = new Float32Array(TN * TN);
 export const dug = { n: 0 };   // craters dug since the board was last cleared
 const keep = [];   // [x0, z0, x1, z1] in metres: footprints never dug (buildings)

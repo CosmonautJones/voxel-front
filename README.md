@@ -4,6 +4,8 @@ A tilt-shift real-time strategy game on a destructible voxel engine: a battle si
 
 **Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.8.2 adds bigger grenade effects, more damage to scenery and a single destination ring for group moves. Fields, windows and fire have a new look, and more of the board stays in focus.
 
+**[Play Beachhead](https://travisjohnjones.com/voxel-front/index.html?front=large)** opens a fictional D-Day-inspired landing with 129 units per side. Press Space to simulate it, or change the setup and command either army. Heartland offers an inland alternative with farm villages and market squares. Both large boards support Battle and Skirmish. Changing size loads a fresh board. Classic maps retain the campaign.
+
 In free battles and skirmishes, one red rifle squad at a time can stop at a nearby building on the way forward. It leaves after six quiet seconds at a window or 18 seconds total. Campaign scripts and explicit player routes take priority. Window positions soften ordinary body hits by 20%. Blasts and building collapse still apply in full. Soldiers only sidestep to nearby fighting cover when they can reach it directly.
 
 ![Voxel Front on the Farmland map](shots/voxel-front.jpg)
@@ -73,7 +75,8 @@ keys) open from the ⚙ in the bottom right corner.
 | Click the board | Set the unit down. The zone decides the side: the west zone is blue's, the east red's |
 | Click a squad | Select it to plan its route: click the map for waypoints, a building to hold it (for engineers, a wall to blow). Click one of its own waypoints to mark smoke there. Right click undoes a point; Esc lets go |
 | Drag from a selected squad | Draw its path: the line becomes waypoints when you let go (for a group, a shared path that fans out at the end) |
-| Drag a box | Select every squad of one side inside it, then click the map to send them together, fanned out across the march |
+| Drag a box | Select every squad of one side inside it, then click the map to send them together, using the current formation |
+| F or the formation button | Cycle Line, Wedge, Box and File for the next group destination |
 | V | Cutaway: cut open the buildings men are in, to see them inside |
 | Right click a squad | Take it back (a long press on a touch screen) |
 | Tab | The side Auto-fill and Clear act on |
@@ -137,7 +140,7 @@ keys) open from the ⚙ in the bottom right corner.
   riflemen use craters as cover. Churned ground slows everyone down, vehicles most. Blocks that fall into a hole fill
   it, and nothing digs under a building.
 - **Formations:** drag a box round squads to select them together (of the side with more squads in the box), and a
-  click on the map fans them out 4 m apart across the line of march. The group keeps pace on the way: a squad that
+  click on the map uses the selected formation. The default line spaces squads 4 m apart. The group keeps pace on the way: a squad that
   gets more than 6 m ahead waits for the rest. Clicking a building fills available floors with nearby infantry. Extra squads
   stop outside it. At its last point each man has his own spot (riflemen three across and two deep), and one ring marks
   the shared destination. Longer routes keep their numbered waypoints.
@@ -151,7 +154,7 @@ keys) open from the ⚙ in the bottom right corner.
 - **Stand-offs:** when no one has seen an enemy for 90 s from the start, or for a minute since the last contact, the
   stronger side gives up its buildings and perches and goes looking (both sides, if they are within 5 % of each
   other). The message bar says who goes on the attack.
-- **The end:** a side wins when the other has no one left. Five minutes in, the stronger side wins, or it is a
+- **The end:** a side wins when the other has no one left. After five minutes on classic maps or ten on large maps, the stronger side wins, or it is a
   stalemate. A skirmish has no time limit: it ends when an HQ falls, and the end card adds the units each side built
   and the supply it earned.
 - **Supply flags:** five flags stand across the map. Infantry within 6 m take one in 10 s (a full squad in 5 s); a
@@ -173,7 +176,7 @@ keys) open from the ⚙ in the bottom right corner.
 - **Difficulty:** Recruit gives red 75 % income, a thought every 2 s, an attack only at twice your seen strength with
   six squads, and 250 kept back; Veteran 125 %, 0.7 s, 1.25× and four squads, 100 kept back. Regular is the commander
   above. Battle missions scale red's set-out the same way (×0.8, ×1, ×1.2); the last mission plays a notch harder.
-- **How it is drawn:** the board is 96 m across, a 480² voxel grid. The tilt-shift is a two-pass blur whose radius grows
+- **How it is drawn:** classic boards measure 96 m across (480² voxels), large boards 160 m (800²). The tilt-shift is a two-pass blur whose radius grows
   with distance from a focus band; the further out the camera, the stronger the blur and the narrower the band, so
   the wide view reads as the smallest model. Bloom and a colour grade go on top. Units route on a
   1 m flow field that is rebuilt as walls fall.

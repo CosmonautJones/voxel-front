@@ -108,10 +108,10 @@ export const LAYERS = [LS, LG, LW];
 export const layerOf = m => m === GLASS ? LG : m === WATER ? LW : LS;   // which layer draws a material: solids, glass, or water
 
 // Grid changes are tracked per 16 m tile, as the footprint of what changed inside it.
-export const tX0 = new Int16Array(64).fill(NX0);
-export const tX1 = new Int16Array(64).fill(-1);
-export const tZ0 = new Int16Array(64).fill(NZ0);
-export const tZ1 = new Int16Array(64).fill(-1);
+export const tX0 = new Int16Array(100).fill(NX0);
+export const tX1 = new Int16Array(100).fill(-1);
+export const tZ0 = new Int16Array(100).fill(NZ0);
+export const tZ1 = new Int16Array(100).fill(-1);
 
 export const AO_OFF = [
   1, -1, NX0, -NX0, initNXZ, -initNXZ,
