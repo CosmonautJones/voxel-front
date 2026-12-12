@@ -23,8 +23,8 @@ const srv = http.createServer((q, r) => {
     page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); if (process.env.VERBOSE) console.log('  [page]', m.text()); });
     if (THREE_DIR) await page.route(/cdn\.jsdelivr\.net\/npm\/three@0\.160\.0\/(.*)/, rt => rt.fulfill({ path: path.join(THREE_DIR, rt.request().url().split('three@0.160.0/')[1]), contentType: 'text/javascript' }));
     await page.route(/fonts\.(googleapis|gstatic)\.com/, rt => rt.abort());
-    // These two replays advance their own clock via RTS.tick. Keep initialization and frame timing repeatable.
-    if (name === 'occupy' || name === 'firefight') {
+    // These replays advance their own clock via RTS.tick. Keep initialization and frame timing repeatable.
+    if (['occupy', 'firefight', 'windows', 'push'].includes(name)) {
       await page.addInitScript(() => {
         let q = 99;
         Math.random = () => ((q = Math.imul(1664525, q) + 1013904223 >>> 0) / 4294967296);

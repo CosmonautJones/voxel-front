@@ -99,7 +99,7 @@ keys) open from the ⚙ in the bottom right corner.
   can take the head. A tank simply flattens them. The pieces bleed as they tumble and leave blocky splats where they
   land, and they clear away after about 40 seconds.
 - **Plans:** before the fight, click a squad and then the map to give it waypoints to march through. Squads on a route push
-  on, firing as they go, and stop to fight only when an enemy they can see is within 12 m or they have lost half
+  on, firing as they go, and stop to fight when they see an enemy within 12 m, are targeted within 8 m, or lose half
   their men. At the last point they hold, and after 20 quiet seconds go hunting. Squads without a route hunt the
   nearest enemy as before. Routes fade as the battle starts; P shows them again.
 - **Line of sight and cover:** everyone fires only on what they can see; walls, hedges and buildings block the view
