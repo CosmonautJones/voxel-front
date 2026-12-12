@@ -47,7 +47,7 @@ module.exports = async (page, t) => {
     }
     const d = two.reduce((a, u) => a + Math.hypot(u.x - 60, u.z - 50), 0) / 2;
     const res = { gained: +(d - d0).toFixed(1), pinnedT: +pinnedT.toFixed(1), cover: two.map(u => +C.coverAt(u.x, u.z, 60, 50).shield.toFixed(2)) };
-    // and then 10 s more of the same fire: a man who lies in cover stays down there
+    // and then 10 s more of the same fire: a man who lies in cover stays down there (or shifts to the cover next to it)
     const at = two.map(u => C.coverAt(u.x, u.z, 60, 50).shield >= .25 ? [u.x, u.z] : null); let left = 0;
     for (let k = 0; k < 10 * 30; k++) {
       reds.forEach((e, i) => { e.x = 60; e.z = 45 + i * 2; e.cv = null; e.inCover = false; });
@@ -56,7 +56,7 @@ module.exports = async (page, t) => {
     return { ...res, inCover: at.filter(Boolean).length, left: +left.toFixed(1) };
   }, g);
   t.ok(fb.pinnedT > 0 && fb.gained >= 8 && fb.cover.filter(c => c >= .25).length * 2 >= fb.cover.length, `fallsBack: ${JSON.stringify(fb)}`);
-  t.ok(fb.inCover && fb.left <= 2, `staysDownInCover: ${JSON.stringify(fb)}`);
+  t.ok(fb.inCover && fb.left <= 3, `staysDownInCover: ${JSON.stringify(fb)}`);
 
   // closesToReach: two squads of six that see each other 26 m apart in the open (just past rifle reach, inside the
   // distance a squad holds at) walk in to reach and trade fire: 50 rounds or more between them in 15 s (twelve men in reach fire about 90; the

@@ -29,13 +29,13 @@ module.exports = async (page, t) => {
   t.ok(nm.hit === 0 && nm.pinned && nm.mid >= 1.1 && !nm.after && nm.sup2 < .3,
     `nearMissesPin: ${nm.hit} hits; pinned ${nm.pinned} (meter ${nm.sup?.toFixed(2)}, aim point ${nm.mid?.toFixed(2)} m); 8 s later pinned ${nm.after} (meter ${nm.sup2?.toFixed(2)})`);
 
-  // pinnedNoSmaller: 120 rounds from 15 m at chest height, at him standing and pinned: the same mark either way
+  // pinnedNoSmaller: 240 rounds from 15 m at chest height, at him standing and pinned: the same mark either way
   const hits = [];
   for (const pin of [false, true]) {
     g = await fresh([['rifle', 0, 12, 50], ['rifle', 1, 88, 86, [[88, 86]]]]);
     hits.push(await page.evaluate(async ([g, LONE, pin]) => {
       const U = await import('./js/rts/units.js'), u = eval(LONE)(g[0], 40, 50); let n = 0;
-      for (let k = 0; k < 120; k++) {
+      for (let k = 0; k < 240; k++) {
         if (pin) U.__test.suppress(u, 1); else { u.sup = 0; u.pinned = false; }
         U.shots.length = 0; const h = u.hp;
         U.__test.fire('bullet', 1, 55, 1.45, 50, 40, 1.0, 50, .045, null);
@@ -45,7 +45,7 @@ module.exports = async (page, t) => {
       return n;
     }, [g, LONE, pin]));
   }
-  t.ok(hits[0] >= 30 && hits[1] >= hits[0] * .7, `pinnedNoSmaller: in the open a pinned man is as easy a mark (cover, not lying flat, saves him): standing ${hits[0]} hits, pinned ${hits[1]}`);
+  t.ok(hits[0] >= 60 && hits[1] >= hits[0] * .7, `pinnedNoSmaller: in the open a pinned man is as easy a mark (cover, not lying flat, saves him): standing ${hits[0]} hits, pinned ${hits[1]}`);
 
   // pinnedSquadHolds: pin the leader of a squad on the march for 5 s: it waits (not stuck); let go: it goes on
   g = await fresh([['rifle', 0, 12, 50, [[60, 50]]], ['rifle', 1, 88, 86, [[88, 86]]]]);
