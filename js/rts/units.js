@@ -18,6 +18,7 @@ import { shake, hotspot, cam } from './camera.js';
 import { clouds, smokeBlocks } from './smoke.js';
 import { sightOf, night, shotUnseen } from './conditions.js';
 import { vetOf, creditKill } from './veteran.js';
+import { BODY_R, AIM_YS, hitsBody, friendInLine } from './body.js';
 
 export const units = [];
 export const stats = { lost: [0, 0], value: [0, 0], shots: 0, kills: [0, 0], feed: [], seenT: -1 };   // seenT: battle time anyone last had an enemy in sight
@@ -137,18 +138,24 @@ export const strength = t => units.reduce((n, u) => n + (u.alive && u.team === t
 export function armyCost(t) { const g = new Set(); let c = 0; for (const u of units) if (u.team === t && !g.has(u.grp)) { g.add(u.grp); c += u.T.cost; } return c; }
 
 // ───────────────────────── sight
-const eyeH = u => u.kind === 'inf' ? (u.pinned ? (u.slot ? .7 : .35) : u.inCover ? u.cv.eye : 1.45) : u.kind === 'tank' ? 1.6 : 1.1;
-const pit = u => u.inCover && u.y < -.3;   // down in a crater
-const low = u => pit(u) && !u.rise;   // down in a crater and not up to fire
-// where a man shows: pinned, flat on the ground (at a window, crouched below the sill); in a crater, low unless he is up to fire
-const midH = u => u.kind === 'inf' ? (u.alive ? (u.pinned ? (u.slot ? .5 : .3) : u.inCover ? (low(u) ? .3 : u.cv.aim) : u.slot ? 1 : .95) : .2) : u.kind === 'tank' ? 1.0 : .7;
+// men are always on their feet: they see from 1.5 m and are sighted on at the chest (the body's capsule is in body.js)
+const eyeH = u => u.kind === 'inf' ? 1.5 : u.kind === 'tank' ? 1.6 : 1.1;
+const midH = u => u.kind === 'inf' ? (u.alive ? 1.2 : .2) : u.kind === 'tank' ? 1.0 : .7;
+// can a see b? For a man, any of chest, head, belly or legs will do: a.aimY is the height on him a can see (and aims at)
 function los(a, b) {
-  const ox = a.x, oy = a.y + eyeH(a), oz = a.z, dx = b.x - ox, dy = b.y + midH(b) - oy, dz = b.z - oz, d = Math.hypot(dx, dy, dz);
-  if (d < .5) return true;
-  if (clouds.length && smokeBlocks(ox, oy, oz, b.x, b.y + midH(b), b.z)) return false;   // a thick cloud between
-  const t = raycast(ox + dx / d * .45, oy + dy / d * .45, oz + dz / d * .45, dx / d, dy / d, dz / d, d - .45, 1600, GLASS);   // you can see through a window
-  return t < 0 || t > d - .45 - (b.T.r + .2);
+  const ys = b.kind === 'inf' && b.alive ? AIM_YS : [midH(b)];
+  for (const y of ys) if (sees(a, b, y)) { a.aimY = y; return true; }
+  return false;
 }
+function sees(a, b, y) {
+  const ox = a.x, oy = a.y + eyeH(a), oz = a.z, dx = b.x - ox, dy = b.y + y - oy, dz = b.z - oz, d = Math.hypot(dx, dy, dz);
+  if (d < .5) return true;
+  if (clouds.length && smokeBlocks(ox, oy, oz, b.x, b.y + y, b.z)) return false;   // a thick cloud between
+  const t = raycast(ox + dx / d * .45, oy + dy / d * .45, oz + dz / d * .45, dx / d, dy / d, dz / d, d - .45, 1600, GLASS);   // you can see through a window
+  return t < 0 || t > d - .45 - (b.kind === 'inf' ? BODY_R : b.T.r + .2);
+}
+// the height a shooter aims at on e: the part of him he last saw, else the chest
+const aimY = (u, e) => e.kind === 'inf' && u.tgt === e && u.los && u.aimY != null ? u.aimY : midH(e);
 
 const PRIO = { rocket: -20, engineer: -18, sniper: -15, rifle: -10 };   // a sniper's marks: the men who can hurt most first
 // could a man standing at (x, z) see e? (a window he might move to)
@@ -239,9 +246,9 @@ function unitHit(s, x0, y0, z0, x1, y1, z1) {   // the first unit the segment pa
   let bt = 2, bu = null;
   for (const u of units) {
     if (!u.alive || u.team === s.team) continue;   // nothing hits its own side directly: the blast still can
-    const ih = u.kind !== 'inf' ? .9 : u.pinned ? (u.slot ? .5 : .3) : low(u) ? .3 : u.inCover && u.cv.crouch ? (u.cv.eye + .2) / 2 : .9;   // a kneeling man is a smaller mark, a man flat on the ground smaller still
-    const r = u.kind === 'inf' ? .36 : u.T.r * .85, cy = u.y + ih, hy = u.kind === 'inf' ? ih : 1;
     const ex = u.x - x0, ez = u.z - z0; if (ex * ex + ez * ez > L2 + 16) continue;
+    if (u.kind === 'inf') { const h = hitsBody(u.x, u.y, u.z, x0, y0, z0, x1, y1, z1); if (h && h[0] < bt) { bt = h[0]; bu = u; } continue; }   // where he is drawn
+    const r = u.T.r * .85, ih = .9, cy = u.y + ih, hy = 1;
     let t = (ex * sx + (cy - y0) * sy + ez * sz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
     const px = x0 + sx * t - u.x, py = y0 + sy * t - cy, pz = z0 + sz * t - u.z;
     if (px * px + pz * pz < r * r && Math.abs(py) < hy && t < bt) { bt = t; bu = u; }
@@ -464,20 +471,24 @@ function thinkCover(u) {
   const c = findCover(u, e.x, e.z); if (!c) return;
   claimCell(u, c.x, c.z); u.cv = { ...c, ...poseFor(c.top) }; u.cvFoe = e;
 }
-export const __test = { clock: () => clock, suppress: (u, a) => suppress(u, a), move: (u, dt, e) => moveUnit(u, dt, e), los: (a, b) => los(a, b), fire: (...a) => fire(...a), stepShots: dt => stepShots(dt), midH: u => midH(u), kill: u => kill(u, 0, 1, 0) };
+export const __test = { clock: () => clock, suppress: (u, a) => suppress(u, a), move: (u, dt, e) => moveUnit(u, dt, e), los: (a, b) => los(a, b), sees: (a, b, y) => sees(a, b, y), fire: (...a) => fire(...a), stepShots: dt => stepShots(dt), midH: u => midH(u), kill: u => kill(u, 0, 1, 0) };
 
+// a friend in the way: hold fire (the turn comes back next frame)
+const blocked = (u, ox, oy, oz, e) => friendInLine(units, u, ox, oy, oz, e.x, e.y + aimY(u, e), e.z);
 function rifleShot(u, e, d, spread) {
   const T = u.T;
+  const ox = u.x + Math.sin(u.h) * .55, oz = u.z + Math.cos(u.h) * .55, oy = u.y + 1.32;
+  if (blocked(u, ox, oy, oz, e)) return;
   u.cd = T.rof * (.75 + Math.random() * .5);
-  const ox = u.x + Math.sin(u.h) * .55, oz = u.z + Math.cos(u.h) * .55, oy = u.y + 1.02;
-  fire('bullet', u.team, ox, oy, oz, e.x, e.y + midH(e), e.z, aimSpread(u, (.028 + d * .0006) * spread), u);
+  fire('bullet', u.team, ox, oy, oz, e.x, e.y + aimY(u, e), e.z, aimSpread(u, (.028 + d * .0006) * spread), u);
   fx(ox, oy, oz, 0, .2, 0, .35, .05, 1, 0);
   sample('rifle', .3, { x: ox, y: oy, z: oz }, .02, 1.05 + Math.random() * .2, 30);
 }
 function sniperShot(u, e, d) {
+  const ox = u.x + Math.sin(u.h) * .75, oz = u.z + Math.cos(u.h) * .75, oy = u.y + 1.32;
+  if (blocked(u, ox, oy, oz, e)) return;
   u.cd = u.T.rof * (.85 + Math.random() * .3);
-  const ox = u.x + Math.sin(u.h) * .75, oz = u.z + Math.cos(u.h) * .75, oy = u.y + 1.02;
-  fire('snipe', u.team, ox, oy, oz, e.x, e.y + midH(e), e.z, aimSpread(u, .004 + d * .00005) * (u.blindF ? 3 : 1), u);
+  fire('snipe', u.team, ox, oy, oz, e.x, e.y + aimY(u, e), e.z, aimSpread(u, .004 + d * .00005) * (u.blindF ? 3 : 1), u);
   fx(ox, oy, oz, 0, .2, 0, .5, .08, 1, 0);
   sample('rifle', .55, { x: ox, y: oy, z: oz }, .012, .72 + Math.random() * .08, 60);   // a heavier crack, heard further off
 }
@@ -488,8 +499,9 @@ const aimX = (u, e) => e.box ? Math.min(e.box[2] - 1.2, Math.max(e.box[0] + 1.2,
 const aimZ = (u, e) => e.box ? Math.min(e.box[3] - 1.2, Math.max(e.box[1] + 1.2, u.z)) : e.z;   // a gap bursts inside
 function rocketShot(u, e) {
   const T = u.T;
-  u.cd = T.rof * (.85 + Math.random() * .3); u.recoil = 1;
   const ox = u.x + Math.sin(u.h) * .4 + Math.cos(u.h) * .2, oz = u.z + Math.cos(u.h) * .4 - Math.sin(u.h) * .2, oy = u.y + 1.55;
+  if (blocked(u, ox, oy, oz, e)) return;
+  u.cd = T.rof * (.85 + Math.random() * .3); u.recoil = 1;
   fire('rocket', u.team, ox, oy, oz, aimX(u, e), e.y + midH(e) * .7, aimZ(u, e), .02 * u.vet.spread, u); if (e.box) shots.at(-1).site = e;
   fx(u.x - Math.sin(u.h) * .7, oy, u.z - Math.cos(u.h) * .7, -Math.sin(u.h) * 3, .3, -Math.cos(u.h) * 3, .9, .5, .5, .3);   // back-blast
   if (!sample('rocket', .45, { x: ox, y: oy, z: oz }, .02)) tone('sawtooth', 300, 90, .4, .2, { x: ox, y: oy, z: oz }, .02);
@@ -517,7 +529,6 @@ function stepUnit(u, dt) {
       if (u.halt > 0) { u.halt -= dt; move = false; turnTo(u, bear, 9, dt); if (shoot && u.cd <= 0 && Math.abs(wrap(bear - u.h)) < .25) shotAt(u, e, d, spr); }
       else if (shoot && (u.los || u.blindF) && u.cd <= 0) { u.halt = .4; move = false; }
     }
-    u.rise = pit(u) && shoot && u.cd < .6;   // lying in a crater, he comes up to fire
     if (push) {} else if (u.slot && !shoot) { move = false; turnTo(u, Math.atan2(u.slot.dx, u.slot.dz), 4, dt); }   // at his window, watching out of it
     else if (shoot) {
       move = false; turnTo(u, bear, 9, dt);
@@ -769,11 +780,9 @@ export function draw() {
       const key = u.team + u.type + (u.head === false ? 'h' : ''), im = bodyIM[key], k = cnt[key]++;
       if (k >= im.instanceMatrix.count) continue;
       const bob = u.alive ? Math.abs(Math.sin(u.walkT * 2.6)) * .045 * u.moving : 0;
-      const kneel = !u.alive ? 0 : u.inCover && u.cv.crouch ? Math.max(0, 1.45 - u.cv.eye) : u.slot && u.pinned || u.planting ? .5 : 0;   // down on one knee behind low cover, or below a sill
+      const kneel = u.alive && u.planting ? .5 : 0;   // on one knee only to set a charge: under fire men stay on their feet and find cover
       u.kn = (u.kn || 0) + ((kneel ? 1 : 0) - (u.kn || 0)) * .25;
-      u.pr = (u.pr || 0) + ((u.alive && u.pinned && !u.slot ? 1 : 0) - (u.pr || 0)) * .2;   // pinned in the open: flat on his front
-      M1.makeRotationY(u.h).setPosition(u.x, u.y + bob - kneel * u.kn + u.pr * .14, u.z);
-      if (u.pr > .01) { M2.makeRotationX(u.pr * 1.45); M1.multiply(M2); }
+      M1.makeRotationY(u.h).setPosition(u.x, u.y + bob - kneel * u.kn, u.z);
       if (!u.alive) { M2.makeRotationX(u.rx); M1.multiply(M2); if (u.piv) { M2.makeTranslation(0, -u.piv, 0); M1.multiply(M2); } }
       else if (u.type === 'rocket' && u.recoil > 0) { M2.makeRotationX(-u.recoil * .12); M1.multiply(M2); }
       im.setMatrixAt(k, M1);

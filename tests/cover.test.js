@@ -1,8 +1,7 @@
-// Cover: the pose for a height, men taking cover behind a hedge, and cover that stops bullets without making men immune
+// Cover: men on their feet behind it, men taking cover behind a hedge, and cover that stops bullets without making men immune
 module.exports = async (page, t) => {
   const pose = await page.evaluate(async () => { const C = await import('./js/rts/cover.js'); return [C.poseFor(.8), C.poseFor(1.3)]; });
-  t.ok(pose[0].crouch && Math.abs(pose[0].eye - 1.02) < .01, `poseNumbers: low cover crouches, eye ${pose[0].eye}`);
-  t.ok(!pose[1].crouch && Math.abs(pose[1].aim - 1.45) < .01, `poseNumbers: tall cover stands, aim ${pose[1].aim}`);
+  t.ok(pose.every(p => !p.crouch && p.eye === 1.5 && p.aim === 1.2), `poseNumbers: on his feet behind any cover: ${JSON.stringify(pose)}`);
 
   // honest cover: one blue man, 20 m from a red rifle, in the open and then behind the 1 m garden wall at z 45.2 m
   const hits = await page.evaluate(async () => {
@@ -13,7 +12,7 @@ module.exports = async (page, t) => {
       let hit = 0;
       for (let k = 0; k < n; k++) {
         const hp = u.hp = 1e9; u.sup = pinned ? 1 : 0; u.pinned = pinned;   // up and fighting (near misses would pin him), or pinned flat
-        U.__test.fire('bullet', 1, u.x, 1.02, u.z + 20, u.x, u.y + U.__test.midH(u), u.z, .028 + 20 * .0006, null);
+        U.__test.fire('bullet', 1, u.x, 1.32, u.z + 20, u.x, u.y + U.__test.midH(u), u.z, .028 + 20 * .0006, null);
         for (let s = 0; s < 40 && U.shots.length; s++) U.__test.stepShots(1 / 60);
         U.shots.length = 0; if (u.hp < hp) hit++;
       }
@@ -29,9 +28,9 @@ module.exports = async (page, t) => {
     const cover = shoot(man, 200), flat = shoot(man, 200, true);
     Math.random = rnd; A.clearSide(0); return { open, cover, flat, top };
   });
-  t.ok(hits.cover <= hits.open * .6, `coverIsHonest: behind the wall ${hits.cover}/200 hits, in the open ${hits.open}/200`);
+  t.ok(hits.cover <= hits.open * .75, `coverIsHonest: behind the waist-high wall ${hits.cover}/200 hits, in the open ${hits.open}/200`);
   t.ok(hits.cover > 0, 'coverIsHonest: but he is not immune while he is up and fighting');
-  t.ok(hits.flat < hits.cover, `coverIsHonest: pinned flat behind it, ${hits.flat}/200 hits`);
+  t.ok(hits.flat >= hits.cover * .7, `coverIsHonest: pinned, he is no smaller a mark (no lying flat): ${hits.flat}/200 hits`);
 
   // a blue squad by the west hedgerow, a red one 12 m beyond it: blue goes to ground behind the hedge
   await page.evaluate(() => { const A = RTS.actions; A.place('rifle', 0, 23.5, 31); A.place('rifle', 1, 38, 31); A.fight(); });

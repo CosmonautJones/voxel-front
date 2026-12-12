@@ -4,12 +4,8 @@ import { coverToward, canWalk, cellOf } from './nav.js';
 
 const claims = new Int32Array(NC * NC);   // the id of the man holding each cell, so two never share one
 
-// how a man stands behind cover of a given top (m): low cover he kneels behind with his head just over it,
-// a hedge he stands behind; aim is where an enemy sights on him, eye is where he sees from
-export function poseFor(top) {
-  if (top <= 1.1) { const eye = Math.min(1.45, Math.max(.95, top + .22)); return { eye, aim: eye - .08, crouch: true }; }
-  return { eye: 1.45, aim: Math.min(1.55, top + .15), crouch: false };
-}
+// how a man stands behind cover: on his feet, always (the wall in front of him stops what it stops)
+export function poseFor() { return { eye: 1.5, aim: 1.2, crouch: false }; }
 
 // the nearest free cell within 4 m with cover toward (tx, tz); ties go to the lower cover, which is easier to fire over
 export function findCover(u, tx, tz) {

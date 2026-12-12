@@ -22,14 +22,14 @@ module.exports = async (page, t) => {
   t.ok(cd.c >= -.85 && cd.c <= -.5 && cd.r >= 1.4 && cd.r <= 2.2 && cd.out >= 0 && cd.out2 >= 0,
     `craterDigs: ${cd.c.toFixed(2)} m deep at the centre, ${cd.r.toFixed(2)} m to its edge, ${cd.out.toFixed(3)} / ${cd.out2.toFixed(3)} m 2 m out`);
 
-  // craterHides: a man lying low in the crater can't be seen by a man on the open ground 20 m off; on flat ground he can
+  // craterHides: a man standing in the crater shows his chest but not his legs to a man on the open ground 20 m off
   const ch = await page.evaluate(async () => {
     const U = await import('./js/rts/units.js'), T = await import('./js/rts/terrain.js'), C = await import('./js/rts/cover.js');
     const blue = RTS.units.filter(u => u.team === 0), red = RTS.units.find(u => u.team === 1);
     const lie = (u, x, z) => { u.x = x; u.z = z; u.y = T.heightAt(x, z); u.cv = { x, z, top: .8, ...C.poseFor(.8) }; u.inCover = true; u.duck = true; };
     red.x = 32; red.z = 46; red.y = 0;
-    lie(blue[0], 12, 46); const hid = !U.__test.los(red, blue[0]);
-    lie(blue[1], 12, 50); red.z = 50; const seen = U.__test.los(red, blue[1]);
+    lie(blue[0], 12, 46); const hid = !U.__test.sees(red, blue[0], .45) && U.__test.sees(red, blue[0], 1.2);
+    lie(blue[1], 12, 50); red.z = 50; const seen = U.__test.sees(red, blue[1], .45);
     return { hid, seen };
   });
   t.ok(ch.hid && ch.seen, `craterHides: hidden in the crater ${ch.hid}, seen on flat ground ${ch.seen}`);

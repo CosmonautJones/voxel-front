@@ -1,5 +1,5 @@
-// Suppression in place of ducking: near misses and close blasts fill a man's meter; above 0.6 he is pinned (prone, a
-// small mark, not advancing) until it drains below 0.3. A pinned squad holds without counting as stuck. Men at windows
+// Suppression: near misses and close blasts fill a man's meter; above 0.6 he is pinned (on his feet, not advancing:
+// he goes for cover) until it drains below 0.3. A pinned squad holds without counting as stuck. Men at windows
 // no longer bob below the sill between shots.
 module.exports = async (page, t) => {
   const fresh = (squads) => page.evaluate(async squads => {
@@ -25,10 +25,10 @@ module.exports = async (page, t) => {
     for (let k = 0; k < 8 * 30; k++) { u.x = 40; u.z = 50.5; RTS.tick(1 / 30, 1); }
     return { hit, pinned, sup, mid, after: u.pinned, sup2: u.sup };
   }, [g, LONE]);
-  t.ok(nm.hit === 0 && nm.pinned && nm.mid <= .35 && !nm.after && nm.sup2 < .3,
+  t.ok(nm.hit === 0 && nm.pinned && nm.mid >= 1.1 && !nm.after && nm.sup2 < .3,
     `nearMissesPin: ${nm.hit} hits; pinned ${nm.pinned} (meter ${nm.sup?.toFixed(2)}, aim point ${nm.mid?.toFixed(2)} m); 8 s later pinned ${nm.after} (meter ${nm.sup2?.toFixed(2)})`);
 
-  // pinnedHarderToHit: 120 rounds from 15 m at chest height, at him standing and pinned
+  // pinnedNoSmaller: 120 rounds from 15 m at chest height, at him standing and pinned: the same mark either way
   const hits = [];
   for (const pin of [false, true]) {
     g = await fresh([['rifle', 0, 12, 50], ['rifle', 1, 88, 86, [[88, 86]]]]);
@@ -44,7 +44,7 @@ module.exports = async (page, t) => {
       return n;
     }, [g, LONE, pin]));
   }
-  t.ok(hits[0] >= 30 && hits[1] <= hits[0] * .3, `pinnedHarderToHit: standing ${hits[0]} hits, pinned ${hits[1]}`);
+  t.ok(hits[0] >= 30 && hits[1] >= hits[0] * .7, `pinnedNoSmaller: in the open a pinned man is as easy a mark (cover, not lying flat, saves him): standing ${hits[0]} hits, pinned ${hits[1]}`);
 
   // pinnedSquadHolds: pin the leader of a squad on the march for 5 s: it waits (not stuck); let go: it goes on
   g = await fresh([['rifle', 0, 12, 50, [[60, 50]]], ['rifle', 1, 88, 86, [[88, 86]]]]);
