@@ -708,7 +708,7 @@ function separate(dt) {   // keep men from standing in each other, and out of th
       const mates = a.grp === b.grp && a.kind === 'inf' && b.kind === 'inf' && (a.moving > .3 || b.moving > .3) && !a.slot && !b.slot && !a.inCover && !b.inCover && open(a) && open(b);
       const R = mates ? 2 : a.T.r + b.T.r + .25;   // on the move a squad keeps two metres between its men: one grenade, one man
       if (d2 >= R * R || d2 < 1e-6) continue;
-      const d = Math.sqrt(d2), push = (R - d) * Math.min(1, dt * (mates && d > .95 ? 3 : 8)), wa = a.kind === 'inf' ? (b.kind === 'inf' ? .5 : .95) : (b.kind === 'inf' ? .05 : .5), wb = 1 - wa;
+      const d = Math.sqrt(d2), push = (R - d) * Math.min(1, dt * (mates && d > .95 ? (a.moving > .5 && b.moving > .5 ? 3 : 1.5) : 8)), wa = a.kind === 'inf' ? (b.kind === 'inf' ? .5 : .95) : (b.kind === 'inf' ? .05 : .5), wb = 1 - wa;
       const nx = dx / d * push, nz = dz / d * push;
       if (a.slot || a.kind === 'inf' && !walkable(a, a.x - nx * wa, a.z - nz * wa)) {} else { a.x -= nx * wa; a.z -= nz * wa; }   // a man at his window stays put
       if (b.slot || b.kind === 'inf' && !walkable(b, b.x + nx * wb, b.z + nz * wb)) {} else { b.x += nx * wb; b.z += nz * wb; }
