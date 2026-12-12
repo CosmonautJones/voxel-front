@@ -328,6 +328,7 @@ function occupyDir(u, plan, out) {
   const m = siteMid(s); steer(u, m[0], m[1], out); return true;
 }
 // to (x, z) by the ground's field, stopping within r of it
+export const goTo = (u, x, z, out) => toward(u, [x, z], .5, out);
 function toward(u, p, r, out) {
   if (Math.hypot(p[0] - u.x, p[1] - u.z) < r) { out.x = out.z = 0; return true; }
   const F = fieldTo(p[0], p[1], false), k = cellOf(u.x, u.z);

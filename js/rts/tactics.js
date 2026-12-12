@@ -2,6 +2,8 @@
 // Contacts: every enemy any of the squad's men has seen in the last 8 s, where he was last seen. Hit chances come from
 // the weapons' own spread (units.js fires with the same numbers), so "in range" means a range a man can hit at.
 import { TYPES } from './config.js';
+import { canWalk, cellOf } from './nav.js';
+import { coverAt } from './cover.js';
 
 export const MEM = 8;              // seconds a squad remembers an enemy it has lost sight of
 export const BODY_W = .54, BODY_H = 1.68;
@@ -25,6 +27,8 @@ export const holdRange = type => +(effRange(type) * .85).toFixed(2);
 
 // grp -> { contacts: Map(enemy -> { x, z, t }), lineT: seconds since any man had a line on an enemy, n: men alive }
 export const squads = new Map();
+const fresh = u => ({ contacts: new Map(), lineT: 99, n: 0, line: false, cx: 0, cz: 0, on: new Map(), men: [], pinnedN: 0, dT: 0, act: null, goal: null, half: 0,
+  team: u.team, hold: holdRange(u.type), last: null });
 let clock = 0;
 export function clearTactics() { squads.clear(); clock = 0; }
 // where a man walks beside his leader on the march: two files, two metres either side of the leader's line
@@ -33,10 +37,11 @@ export const squadOf = g => squads.get(g) || null;
 
 export function stepTactics(dt, units) {
   clock += dt;
-  for (const s of squads.values()) { s.n = 0; s.line = false; s.cx = s.cz = 0; s.on = new Map(); }
+  for (const s of squads.values()) { s.n = 0; s.line = false; s.cx = s.cz = 0; s.on = new Map(); s.men = []; s.pinnedN = 0; }
   for (const u of units) {
     if (!u.alive || u.kind !== 'inf') continue;
-    let s = squads.get(u.grp); if (!s) squads.set(u.grp, s = { contacts: new Map(), lineT: 99, n: 0, line: false, cx: 0, cz: 0, on: new Map() });
+    let s = squads.get(u.grp); if (!s) squads.set(u.grp, s = fresh(u));
+    if (!s.men) { s.men = []; s.pinnedN = 0; } s.men.push(u); if (u.pinned) s.pinnedN++;
     u.fi = s.n; s.n++; s.cx += u.x; s.cz += u.z;   // his place in the order of march
     if (u.tgt) s.on.set(u.tgt, (s.on.get(u.tgt) || 0) + 1);   // how many of them are on each mark
     if (u.tgt && u.tgt.alive && u.los && u.tgt.team !== u.team) s.line = true;
@@ -46,13 +51,14 @@ export function stepTactics(dt, units) {
     if (!s.n) { squads.delete(g); continue; }
     s.lineT = s.line ? 0 : s.lineT + dt; s.cx /= s.n; s.cz /= s.n;
     for (const [e, c] of s.contacts) if (!e.alive || clock - c.t > MEM) s.contacts.delete(e);
+    if ((s.dT -= dt) <= 0) { s.dT = 1; decide(s, units); }
   }
 }
 // a man has just checked his line to e and has it: his squad knows where e is (only then: between looks, a man who
 // has moved out of sight is where he was last seen)
 export function sawEnemy(u, e) {
-  let s = squads.get(u.grp); if (!s) squads.set(u.grp, s = { contacts: new Map(), lineT: 99, n: 0, line: false, cx: u.x, cz: u.z, on: new Map() });
-  s.contacts.set(e, { x: e.x, z: e.z, t: clock });
+  let s = squads.get(u.grp); if (!s) { squads.set(u.grp, s = fresh(u)); s.cx = u.x; s.cz = u.z; }
+  s.contacts.set(e, { x: e.x, z: e.z, t: clock }); s.last = { x: e.x, z: e.z, t: clock };
 }
 // the squad's nearest fresh contact to (x, z) (seen within `age` s): { x, z, t, e, d } or null
 export function nearestContact(g, x, z, age = MEM) {
@@ -61,3 +67,77 @@ export function nearestContact(g, x, z, age = MEM) {
   return best;
 }
 export const tacticsClock = () => clock;
+
+// ───────────────────────── fire and movement: what a squad in contact does next, judged about once a second
+// hold     a line on them, or nothing better to do: each man fights from where he is (or the cover near him)
+// bound    no line for 5 s on an enemy seen in the last 30, or still out of reach: half the squad moves to a point that
+//          sees where he was while the other half watches; when the movers are there (or 8 s on) the halves change
+//          over. Never all on the move at once.
+// fallBack outgunned 1:3 or worse and half its men pinned: back 8-17 m, into the best cover there
+// Each man goes to his own point, the squad's point plus his place in a line across the way to the enemy, 2.5 m apart.
+let sight = () => true, paths = () => null;
+export function setSight(fn) { sight = fn; }
+// paths(x, z): walking distances from (x, z) to every cell (routes.js fieldTo), or null when none can be had this frame
+export function setPaths(fn) { paths = fn; }
+const BOUND_MEM = 30;
+
+function choose(s, d) {
+  const mePinned = s.pinnedN / s.n;
+  if (s.n * 3 <= Math.max(1, s.foes.length) && mePinned >= .5) return 'fallBack';
+  if (mePinned >= .5) return 'hold';
+  if (s.lineT >= 5 || d > s.hold + 6) return 'bound';   // lost them, or still out of reach: forward by halves
+  return 'hold';
+}
+// the squad's point: on rings round the contact c, from the side the squad is on; a bound's must see c
+function pointFor(s, act, c) {
+  const d = Math.hypot(s.cx - c.x, s.cz - c.z) || 1, b0 = Math.atan2(s.cx - c.x, s.cz - c.z), back = act === 'fallBack';
+  const rs = back ? [d + 8, d + 11, d + 14, d + 17] : [Math.max(s.hold, d - 8), s.hold];
+  const as = back ? [0, .25, -.25, .5, -.5, .8, -.8] : [0, .45, -.45, .9, -.9, 1.3, -1.3];
+  let m = null; for (const u of s.men) if (canWalk(u.x, u.z) && (!m || Math.hypot(u.x - s.cx, u.z - s.cz) < Math.hypot(m.x - s.cx, m.z - s.cz))) m = u;   // the walks are judged from the man nearest the middle
+  const F = m && paths(m.x, m.z); if (!F) return s.goal;   // no way to judge the walk this second: keep what we had
+  let best = null, bs = -1e9;
+  for (const r of rs) for (const a of as) {
+    const x = c.x + Math.sin(b0 + a) * r, z = c.z + Math.cos(b0 + a) * r;
+    if (!canWalk(x, z) || !(F[cellOf(x, z)] < 1e8)) continue;   // a point they can walk to
+    const k = coverAt(x, z, c.x, c.z);
+    if (!back && !sight(x, z, c.x, c.z)) continue;
+    const sc = back ? k.shield * 6 - Math.abs(a) * 2 : -F[cellOf(x, z)] * .15 + k.shield * 2;
+    if (sc > bs) { bs = sc; best = { x, z }; }
+  }
+  if (!best && !back) {   // nothing sees him from here: get 8 m nearer where he was
+    const x = s.cx + (c.x - s.cx) / d * 8, z = s.cz + (c.z - s.cz) / d * 8;
+    if (canWalk(x, z) && F[cellOf(x, z)] < 1e8) best = { x, z };
+  }
+  return best;
+}
+function decide(s, units) {
+  s.foes = [];   // the enemy he knows of: every man within 8 m of a contact (one seen, the rest of his squad with him)
+  for (const e of units) if (e.alive && e.team !== s.team && e.kind === 'inf') for (const [, c] of s.contacts) if (clock - c.t <= MEM && Math.hypot(e.x - c.x, e.z - c.z) < 8) { s.foes.push(e); break; }
+  const L = s.last; if (!L || clock - L.t > BOUND_MEM) { s.act = null; s.goal = null; return; }
+  const c = nearestContactS(s, s.cx, s.cz, MEM) || L, d = Math.hypot(c.x - s.cx, c.z - s.cz);
+  let act = choose(s, d);
+  if (s.act === 'fallBack' && s.goal && clock - s.goalT < 12) act = 'fallBack';   // a fall back once begun is seen through
+  if (act !== s.act) { s.act = act; s.goal = act === 'hold' ? null : pointFor(s, act, c); s.goalT = clock; s.half = 0; s.c = { x: c.x, z: c.z }; return; }
+  if (act === 'hold') return;
+  // on the way: re-aim if the enemy has moved, and in a bound change over when the movers are there (or 8 s on)
+  const there = s.goal && s.men.every(u => (act === 'bound' && u.fi % 2 !== s.half) || Math.hypot(u.gx - u.x, u.gz - u.z) < 1.5);
+  if (act === 'bound' && (there || clock - s.goalT > 8)) { s.half ^= 1; s.goal = pointFor(s, act, c); s.goalT = clock; s.c = { x: c.x, z: c.z }; }
+  else if (!s.goal || Math.hypot(c.x - s.c.x, c.z - s.c.z) > 4) { s.goal = pointFor(s, act, c); s.c = { x: c.x, z: c.z }; }
+}
+function nearestContactS(s, x, z, age) { let best = null, bd = 1e9; for (const [e, c] of s.contacts) { if (clock - c.t > age) continue; const d = Math.hypot(c.x - x, c.z - z); if (d < bd) { bd = d; best = c; } } return best; }
+// where u is to go for his squad's act, or null (he fights from where he is). Sets u.gx, u.gz.
+export function manGoal(u) {
+  const s = squads.get(u.grp); if (!s || !s.act || s.act === 'hold' || !s.goal || u.gOff > clock) return null;
+  if (s.act === 'bound' && u.fi % 2 !== s.half) return null;
+  const c = s.c, dx = c.x - s.goal.x, dz = c.z - s.goal.z, l = Math.hypot(dx, dz) || 1, px = -dz / l, pz = dx / l;
+  const k = (u.fi - (s.n - 1) / 2) * 2.5;
+  let x = s.goal.x + px * k, z = s.goal.z + pz * k;
+  if (!canWalk(x, z)) { x = s.goal.x + px * k * .5; z = s.goal.z + pz * k * .5; if (!canWalk(x, z)) { x = s.goal.x; z = s.goal.z; } }
+  u.gx = x; u.gz = z; return { x, z, sx: s.goal.x, sz: s.goal.z };
+}
+export const actOf = g => squads.get(g)?.act || null;
+// a man on his way who has not got on for 2.5 s gives his point up for 6 s and fights from where he is
+export function goStuck(u, dt) {
+  const v = u.gpx == null ? 9 : Math.hypot(u.x - u.gpx, u.z - u.gpz) / Math.max(dt, 1e-3); u.gpx = u.x; u.gpz = u.z;
+  u.gSt = v < .4 ? (u.gSt || 0) + dt : 0; if (u.gSt > 2.5) { u.gOff = clock + 6; u.gSt = 0; u.gpx = null; }
+}
