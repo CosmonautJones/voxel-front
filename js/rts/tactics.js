@@ -75,7 +75,10 @@ export const tacticsClock = () => clock;
 //          sees where he was while the other half watches; when the movers are there (or 8 s on) the halves change
 //          over. Never all on the move at once.
 // press    twice the number of the enemy it knows of (and three men or more): a bound, but in to 10 m, to finish it
-// fallBack outgunned 1:3 or worse and half its men pinned: back 8-17 m, into the best cover there
+// fallBack outgunned 1:3 or worse and half its men pinned, and not half of them in cover: back 8-17 m, into the best
+//          cover there (a point kept to the end)
+// stay     outgunned so (within the last 30 s) and not falling back: each man stays where he is, or goes on to his
+//          cover; none walks in
 // Each man goes to his own point, the squad's point plus his place in a line across the way to the enemy, 2.5 m apart.
 let sight = () => true, paths = () => null, toss = null;
 // switches for tests that check something else: nades false, and no squad throws
@@ -89,7 +92,11 @@ const BOUND_MEM = 30;
 
 function choose(s, d) {
   const mePinned = s.pinnedN / s.n;
-  if (s.n * 3 <= Math.max(1, s.foes.length) && mePinned >= .5) return 'fallBack';
+  const covered = s.men.filter(u => u.inCover).length / s.n;
+  if (s.n * 3 <= s.foes.length) s.outT = clock;   // three to one against: remembered as long as a contact is
+  const outgunned = clock - (s.outT ?? -1e9) < BOUND_MEM;
+  if (outgunned && mePinned >= .5 && covered < .5) return 'fallBack';   // a pinned man in cover stays down: out of it he is cut down
+  if (outgunned) return 'stay';   // and three to one against, no squad goes forward: each man stays where he is
   if (mePinned >= .5) return 'hold';
   if (s.foes.length && s.n >= 3 && s.n >= 2 * s.foes.length) return 'press';   // twice their number: close in by halves and finish it
   if (s.lineT >= 5 || d > s.hold + 6) return 'bound';   // lost them, or still out of reach: forward by halves
@@ -125,13 +132,15 @@ function decide(s, units) {
   const c = nearestContactS(s, s.cx, s.cz, MEM) || L, d = Math.hypot(c.x - s.cx, c.z - s.cz);
   let act = choose(s, d);
   if (s.act === 'fallBack' && s.goal && clock - s.goalT < 12) act = 'fallBack';   // a fall back once begun is seen through
-  if (act !== s.act) { s.act = act; s.goal = act === 'hold' ? null : pointFor(s, act, c); s.goalT = clock; s.half = 0; s.c = { x: c.x, z: c.z }; return; }
-  if (act === 'hold') return;
+  const still = act === 'hold' || act === 'stay';
+  if (act !== s.act) { s.act = act; s.goal = still ? null : pointFor(s, act, c); s.goalT = clock; s.half = 0; s.c = { x: c.x, z: c.z }; return; }
+  if (still) return;
   // on the way: re-aim if the enemy has moved, and in a bound change over when the movers are there (or 8 s on)
   const byHalves = act === 'bound' || act === 'press';
   const there = s.goal && s.men.every(u => (byHalves && u.fi % 2 !== s.half) || Math.hypot(u.gx - u.x, u.gz - u.z) < 1.5);
   if (byHalves && (there || clock - s.goalT > 8)) { s.half ^= 1; s.goal = pointFor(s, act, c); s.goalT = clock; s.c = { x: c.x, z: c.z }; }
-  else if (!s.goal || Math.hypot(c.x - s.c.x, c.z - s.c.z) > 4) { s.goal = pointFor(s, act, c); s.c = { x: c.x, z: c.z }; }
+  else if (!s.goal || act !== 'fallBack' && Math.hypot(c.x - s.c.x, c.z - s.c.z) > 4) { s.goal = pointFor(s, act, c);   // a fall back keeps its point
+    s.c = { x: c.x, z: c.z }; }
 }
 // a grenade: at an enemy seen in the last 2 s who is behind cover that hides half of him or more, or in a house, 8-22 m
 // from a man of ours not pinned; never with one of our own within 8 m of the enemy; one every 6 s at most
@@ -150,7 +159,7 @@ function tryToss(s, units) {
 function nearestContactS(s, x, z, age) { let best = null, bd = 1e9; for (const [e, c] of s.contacts) { if (clock - c.t > age) continue; const d = Math.hypot(c.x - x, c.z - z); if (d < bd) { bd = d; best = c; } } return best; }
 // where u is to go for his squad's act, or null (he fights from where he is). Sets u.gx, u.gz.
 export function manGoal(u) {
-  const s = squads.get(u.grp); if (!s || !s.act || s.act === 'hold' || !s.goal || u.gOff > clock) return null;
+  const s = squads.get(u.grp); if (!s || !s.act || s.act === 'hold' || s.act === 'stay' || !s.goal || u.gOff > clock) return null;
   if ((s.act === 'bound' || s.act === 'press') && u.fi % 2 !== s.half) return null;
   const c = s.c, dx = c.x - s.goal.x, dz = c.z - s.goal.z, l = Math.hypot(dx, dz) || 1, px = -dz / l, pz = dx / l;
   const k = (u.fi - (s.n - 1) / 2) * 2.5;

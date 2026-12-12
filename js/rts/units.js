@@ -601,7 +601,7 @@ function stepUnit(u, dt) {
     const act = actOf(u.grp);   // his squad is moving by halves, or round them: the rest wait where they are
     if (free && !go && !u.slot && act && act !== 'hold' && !(u.cv && !u.inCover)) { move = false; if (!shoot && u.tgt) turnTo(u, bear, 4, dt); }
     const sq = !push && !go && !u.slot && !shoot && !(u.cv && !u.inCover) ? squadOf(u.grp) : null, c = sq && sq.lineT < 6 && nearestContact(u.grp, u.x, u.z, 6);
-    if (c && c.d < holdRange(u.type) + 6) { move = false; turnTo(u, Math.atan2(c.x - u.x, c.z - u.z), 4, dt); }   // the man he was shooting dropped out of sight: hold, don't walk in
+    if (c && !(e && u.los) && c.d < holdRange(u.type) + 6) { move = false; turnTo(u, Math.atan2(c.x - u.x, c.z - u.z), 4, dt); }   // the man he was shooting dropped out of sight: hold, don't walk in (one he sees past his reach, he walks in on)
     if (c && !u.los && c.d <= T.range && (u.type === 'rifle' || u.type === 'engineer') && !u.pinned && u.cd <= 0 && Math.abs(wrap(Math.atan2(c.x - u.x, c.z - u.z) - u.h)) < .25) spotShot(u, c);   // and keep his head down
     if (u.slot) {   // pinned at his window he steps back and aside into the room, out of its line; then back to it
       const q = u.slot, sp = backSpot(u, q), tx = u.pinned ? sp[0] : q.x, tz = u.pinned ? sp[1] : q.z, l = Math.hypot(tx - u.x, tz - u.z);

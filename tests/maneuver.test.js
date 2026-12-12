@@ -46,9 +46,35 @@ module.exports = async (page, t) => {
       RTS.tick(1 / 30, 1); if (two.some(u => u.pinned)) pinnedT += 1 / 30;
     }
     const d = two.reduce((a, u) => a + Math.hypot(u.x - 60, u.z - 50), 0) / 2;
-    return { gained: +(d - d0).toFixed(1), pinnedT: +pinnedT.toFixed(1), cover: two.map(u => +C.coverAt(u.x, u.z, 60, 50).shield.toFixed(2)) };
+    const res = { gained: +(d - d0).toFixed(1), pinnedT: +pinnedT.toFixed(1), cover: two.map(u => +C.coverAt(u.x, u.z, 60, 50).shield.toFixed(2)) };
+    // and then 10 s more of the same fire: a man who lies in cover stays down there
+    const at = two.map(u => C.coverAt(u.x, u.z, 60, 50).shield >= .25 ? [u.x, u.z] : null); let left = 0;
+    for (let k = 0; k < 10 * 30; k++) {
+      reds.forEach((e, i) => { e.x = 60; e.z = 45 + i * 2; e.cv = null; e.inCover = false; });
+      RTS.tick(1 / 30, 1); two.forEach((u, i) => { if (at[i]) left = Math.max(left, Math.hypot(u.x - at[i][0], u.z - at[i][1])); });
+    }
+    return { ...res, inCover: at.filter(Boolean).length, left: +left.toFixed(1) };
   }, g);
   t.ok(fb.pinnedT > 0 && fb.gained >= 8 && fb.cover.filter(c => c >= .25).length * 2 >= fb.cover.length, `fallsBack: ${JSON.stringify(fb)}`);
+  t.ok(fb.inCover && fb.left <= 2, `staysDownInCover: ${JSON.stringify(fb)}`);
+
+  // closesToReach: two squads of six that see each other 26 m apart in the open (just past rifle reach, inside the
+  // distance a squad holds at) walk in to reach and trade fire: 50 rounds or more between them in 15 s (twelve men in reach fire about 90; the
+  // side fired on first is pinned and fires less), not a stare-down
+  g = await fresh([['rifle', 0, 14, 50], ['rifle', 1, 88, 86]], 2);   // both under no order
+  const cr = await page.evaluate(async g => {
+    const U = await import('./js/rts/units.js'), Tc = await import('./js/rts/tactics.js'); Tc.tacticsOpts.nades = false;
+    const blue = RTS.units.filter(u => u.grp === g[0]), reds = RTS.units.filter(u => u.grp === g[1]);
+    blue.forEach((u, i) => { u.x = 37; u.z = 45 + i * 2; u.hp = 1e9; }); reds.forEach((e, i) => { e.x = 63; e.z = 45 + i * 2; e.hp = 1e9; });
+    const seen = new Set(), rounds = [0, 0];
+    for (let k = 0; k < 15 * 30; k++) {
+      RTS.tick(1 / 30, 1); [...blue, ...reds].forEach(u => { u.hp = 1e9; });
+      for (const s of U.shots) if (s.kind === 'bullet' && !seen.has(s)) { seen.add(s); rounds[s.team]++; }
+    }
+    Tc.tacticsOpts.nades = true;
+    return { rounds, gap: +(reds.reduce((a, u) => a + u.x, 0) / 6 - blue.reduce((a, u) => a + u.x, 0) / 6).toFixed(1) };
+  }, g);
+  t.ok(cr.rounds[0] + cr.rounds[1] >= 50, `closesToReach: ${JSON.stringify(cr)}`);
 
   // pressesWhenStronger: six men against two at 20 m in the open (none of them pinned, the two not firing): in 20 s the
   // six have closed to 13 m or less, by halves, finishing it instead of trading rounds at their usual 18 m
