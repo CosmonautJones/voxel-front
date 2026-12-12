@@ -24,7 +24,7 @@ const srv = http.createServer((q, r) => {
     if (THREE_DIR) await page.route(/cdn\.jsdelivr\.net\/npm\/three@0\.160\.0\/(.*)/, rt => rt.fulfill({ path: path.join(THREE_DIR, rt.request().url().split('three@0.160.0/')[1]), contentType: 'text/javascript' }));
     await page.route(/fonts\.(googleapis|gstatic)\.com/, rt => rt.abort());
     // These replays advance their own clock via RTS.tick. Keep initialization and frame timing repeatable.
-    if (['occupy', 'firefight', 'windows', 'push'].includes(name)) {
+    if (['occupy', 'firefight', 'windows', 'push', 'squads'].includes(name)) {
       await page.addInitScript(() => {
         let q = 99;
         Math.random = () => ((q = Math.imul(1664525, q) + 1013904223 >>> 0) / 4294967296);

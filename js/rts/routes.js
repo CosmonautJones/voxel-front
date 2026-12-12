@@ -2,7 +2,7 @@
 // A plan belongs to a squad (its group). The squad's leader is its first living man; the waypoint advances when he
 // is within 2 m of it, or when he has been stuck (6 s without getting on). After the last waypoint the squad
 // holds, or occupies the building the route ends in. Squads without a route have no plan and hunt as before.
-import { fillField, flowDirF, cellOf, canWalk, doorOpen, nav } from './nav.js';
+import { fillField, flowDirF, cellOf, canWalk, groundAt, doorOpen, nav } from './nav.js';
 import { NC, ZONES, ZZ } from './config.js';
 import { sites, siteAt, siteAlive, claimSlot, freeSlots, retireDoors, capacity, releaseFloor } from './sites.js';
 import { coverAt } from './cover.js';
@@ -67,9 +67,25 @@ export function reorder(p, units) {
     const s = sites[old.occ]; releaseFloor(s, old.team, old.grp);
     plans.delete(p.grp);
   }
+  const building = sites[old?.occ], exits = [];
+  if (building?.upstairs.length >= 6 && p.occ !== old.occ) {
+    for (const k of building.doors) if (doorOpen[k]) {
+      for (const n of [k-1,k+1,k-NC,k+NC]) {
+        const x = n % NC + .5, z = (n / NC | 0) + .5;
+        if (canWalk(x,z) && siteAt(x,z) < 0 && !exits.includes(n)) exits.push(n);
+      }
+    }
+  }
   for (const u of units) if (u.grp === p.grp && u.alive) {
     if (old && old.occ >= 0) freeSlots(old.occ, u);
-    if (u.slot?.y && !u.falling) u.y = 0;
+    if (exits.length && u.slot && !u.falling) {
+      // Reverse the indoor transfer onto walkable ground immediately outside an open door.
+      const k = exits[u.fi % exits.length], a = u.fi * 2.4;
+      u.x = k % NC + .5 + .32 * Math.cos(a);
+      u.z = (k / NC | 0) + .5 + .32 * Math.sin(a);
+      u.y = groundAt(u.x,u.z);
+      u.leaving = false;
+    } else if (u.slot?.y && !u.falling) u.y = groundAt(u.x,u.z);
     u.slot = u.slotQ = null; u.plan = null;
     const i = siteAt(u.x, u.z); if (i >= 0 && (p.occ ?? -1) !== i) u.leaving = true;   // out by a door first
   }

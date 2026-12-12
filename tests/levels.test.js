@@ -10,7 +10,10 @@ module.exports = async (page,t) => {
     const i = S.sites.findIndex(s=>s.x0===25.6 && Math.abs(s.z0-29.8)<.01);
     const order = A.addGroupPoint([a.grp,b.grp],28,33), full = A.addPoint(c.grp,28,33);
     c.route = [[12,46]];
-    A.fight(); RTS.cam.director=false; RTS.tick(1/30,30*28); A.setSpeed(0);
+    A.fight(); RTS.cam.director=false;
+    // Keep the observers in their starting corners throughout the recall and collapse.
+    for (const u of RTS.units) if (u.grp === r.grp || u.grp === c.grp) u.plan.keep = true;
+    RTS.tick(1/30,30*28); A.setSpeed(0);
     const s = S.sites[i], low = RTS.units.filter(u=>u.grp===s.holder[0] && u.slot);
     const high = RTS.units.filter(u=>u.grp===s.upperHolder[0] && u.slot?.y && u.y>3);
     const out = {order,full,low:low.length,high:high.length, group:s.upperHolder[0], i};
@@ -30,7 +33,7 @@ module.exports = async (page,t) => {
     const S = await import('./js/rts/sites.js'), A = RTS.actions, g = RTS.ui.sel;
     const order = A.order([g],12,35);
     A.setSpeed(1); RTS.tick(1/30,30*22); A.setSpeed(0);
-    return {g,order, left: RTS.units.filter(u=>u.alive && u.grp===g && (u.y>1 || S.siteAt(u.x,u.z)>=0)).length};
+    return {g,order, phase:RTS.G.phase, left: RTS.units.filter(u=>u.alive && u.grp===g && (u.y>1 || S.siteAt(u.x,u.z)>=0)).length};
   });
   t.ok(exit.g===result.group && exit.order==='ok' && !exit.left, 'recall from floor badge ' + JSON.stringify(exit));
   const collapse = await page.evaluate(async ({i, group}) => {
@@ -40,7 +43,7 @@ module.exports = async (page,t) => {
     const up = RTS.units.filter(u=>u.alive && u.slot?.y);
     for (const q of s.upstairs) W.mat[q.slab] = 0;
     RTS.tick(1/30,36);
-    return {n:up.length, down:up.filter(u=>!u.slot?.y && u.y<1).length, capacity:S.capacity(s)};
+    return {phase:RTS.G.phase,n:up.length, down:up.filter(u=>!u.slot?.y && u.y<1).length, capacity:S.capacity(s)};
   }, result);
   t.ok(collapse.n>0 && collapse.down===collapse.n && collapse.capacity===1,'floor loss removes upstairs capacity ' + JSON.stringify(collapse));
   t.ok(result.fall && result.others,'only occupants above missing floor drop and take damage');
