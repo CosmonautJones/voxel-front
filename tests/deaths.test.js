@@ -1,0 +1,45 @@
+// Deaths that read: where the round strikes decides how a man goes down. A head shot drops him where he stood; one in
+// the chest carries him a step or so along the round's line and lays him on his back; one in the legs takes him to his
+// knees first, then forward onto his face. A shot man's rifle falls apart from him, and a man hit but not killed
+// flinches and fights on.
+module.exports = async (page, t) => {
+  const fresh = () => page.evaluate(async () => {
+    const A = RTS.actions; if (RTS.G.phase !== 'setup') A.edit(); A.setMode(0); A.setMap(2); A.setCond(0); A.clearSide(0); A.clearSide(1);
+    RTS.place('rifle', 0, 14, 50); RTS.place('rifle', 1, 88, 86); RTS.G.placements.at(-1).route = [[88, 86]]; RTS.G.placements[0].route = [[14, 50]];
+    A.fight(); RTS.cam.director = false; return RTS.G.placements.map(p => p.grp);
+  });
+  // one round from a blue man 12 m west at height y into a red man facing him; ticks 3 s and reports how he lay down
+  const SHOT = `async (g, y, hp) => {
+    const U = await import('./js/rts/units.js');
+    const blue = RTS.units.filter(u => u.grp === g[0]), red = RTS.units.filter(u => u.grp === g[1]);
+    blue.forEach((u, i) => { u.x = 10; u.z = 20 + i * 3; u.cd = 99; }); red.forEach((u, i) => { u.x = 80; u.z = 20 + i * 3; u.cd = 99; });
+    const s = blue[0], v = red[0]; s.x = 28; s.z = 50; s.cd = 99; v.x = 40; v.z = 50; v.h = -Math.PI / 2; v.hp = hp; v.cd = 99; v.tgt = s;
+    const x0 = v.x, z0 = v.z;
+    U.__test.fire('bullet', 0, s.x + .7, s.y + 1.32, s.z, v.x, v.y + y, v.z, 0, s);
+    let kneelFirst = false, flinch = 0, rx = [];
+    for (let k = 0; k < 3 * 30; k++) {
+      for (const u of RTS.units) if (u.alive) u.cd = Math.max(u.cd, 5);
+      RTS.tick(1 / 30, 1);
+      if (!v.alive && (v.dk || 0) > .8 && Math.abs(v.rx) < .3) kneelFirst = true;
+      flinch = Math.max(flinch, v.flinch || 0); rx.push(+v.rx?.toFixed(2));
+    }
+    const gun = U.__test.gibs().find(b => b.key.endsWith('gun') && Math.hypot(b.x - v.x, b.z - v.z) < 4);
+    return { alive: v.alive, moved: +Math.hypot(v.x - x0, v.z - z0).toFixed(2), along: +(x0 - v.x < 0 ? v.x - x0 : -(x0 - v.x)).toFixed(2), rx: +(v.rx ?? 0).toFixed(2), kneelFirst, flinch: +flinch.toFixed(2),
+      gun: gun ? +Math.hypot(gun.x - v.x, gun.z - v.z).toFixed(2) : -1, armed: v.armed !== false };
+  }`;
+  const shot = async (y, hp) => { const g = await fresh(); return page.evaluate(async ([g, S, y, hp]) => eval(S)(g, y, hp), [g, SHOT, y, hp]); };
+
+  // deathByZone: head: down where he stood (≤ 0.5 m); chest: 0.5-1.5 m on along the round's line (east), on his back
+  // (rx near -90°); legs: to his knees before he tips, then onto his front (rx near +90°)
+  const h = await shot(1.58, 1), c = await shot(1.15, 1), l = await shot(.5, 1);
+  t.ok(!h.alive && h.moved <= .5, `deathByZone head: ${JSON.stringify(h)}`);
+  t.ok(!c.alive && c.along >= .5 && c.along <= 1.5 && c.rx < -1.2, `deathByZone chest: ${JSON.stringify(c)}`);
+  t.ok(!l.alive && l.kneelFirst && l.rx > 1.2, `deathByZone legs: ${JSON.stringify(l)}`);
+
+  // gunFalls: the chest-shot man's rifle lies apart from him (0.4-4 m), and his body no longer carries it
+  t.ok(c.gun >= .4 && !c.armed, `gunFalls: ${JSON.stringify(c)}`);
+
+  // flinch: a man with 1000 hp hit in the chest flinches (flinch > 0) and is alive and still on his mark after
+  const f = await shot(1.15, 1000);
+  t.ok(f.alive && f.flinch > 0, `flinch: ${JSON.stringify(f)}`);
+};
