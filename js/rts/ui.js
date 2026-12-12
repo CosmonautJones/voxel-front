@@ -15,6 +15,7 @@ import { SK, income, START, HOLD_HQ } from './skirmish.js';
 import { MISSIONS, camp, RANKS, TOP_UP, unlockedTypes, missionOpen } from './campaign.js';
 import { briefLines } from './objectives.js';
 import { makesOf } from './bases.js';
+import { sites } from './sites.js';
 import { plans as activePlans } from './routes.js';
 import { pin, unpin } from './worldui.js';
 
@@ -344,8 +345,8 @@ function routeClick(cx, cy) {
 const BUILD_NO = { busy: 'They are setting a charge: build once it has blown', supply: 'Not enough supply', zone: 'Build in your zone, or within 10 m of a flag you hold', road: 'Not on a road', building: 'Too close to another building: keep 2 m clear', blocked: 'Not there: it needs open, level ground', refused: 'Only your engineers can build' };
 // what a click or a drawn path did, said to the player; a squad sent into a building is let go of
 function sayRoute(r, drawn, at = null) {   // at: where they were sent, for the message to float over
-  if (r === 'occupy') { say(ui.group.length > 1 ? 'One squad takes that building; the rest wait outside' : 'They will take that building and hold it', 1.8, at); ui.group = []; }
-  else if (r === 'assault') { say('Engineers blow a way in; one squad goes through it, the rest wait outside', 2.2, at); ui.group = []; }
+  if (r === 'occupy') { say(ui.group.filter(g => A.placementOf(g)?.occ >= 0).length > 1 ? 'Occupy both floors' : 'Occupy building', 1.8, at); ui.group = []; }
+  else if (r === 'assault') { say('Engineers open a way in for the infantry', 2.2, at); ui.group = []; }
   else if (r === 'breach') say(ui.group.length > 1 ? 'Engineers will blow a doorway there; the rest wait outside' : 'They will blow a doorway there', 1.8, at);
   else if (r === 'taken') say('One breach per engineer squad', 1.6, at);
   else if (r === 'refused') say("Can't send them there", 1.6, at);
@@ -426,8 +427,41 @@ export function showObjs(lines) {
   const h = lines.map(l => `<div class="${l.bonus ? 'bonus' : ''}${l.done ? ' done' : ''}${l.failed && !l.done ? ' failed' : ''}">${l.bonus ? '★ ' : ''}${l.text}</div>`).join('');
   if (h !== objHtml) { el.innerHTML = h; objHtml = h; } el.hidden = false;
 }
-const marks = new Map();
+const marks = new Map(), garrisons = new Map();
+function updateGarrisons() {
+  const live = new Set();
+  for (const p of activePlans.values()) {
+    if (p.mode !== 'occupy' || p.occ < 0) continue;
+    const s = sites[p.occ];
+    if (!s || s.dead || s.upstairs.length < 6) continue;
+    let count = 0;
+    for (const u of units) if (u.alive && u.grp === p.grp && u.slot && !!u.slot.y === p.upper) count++;
+    if (!count) continue;
+    live.add(p.grp);
+    let el = garrisons.get(p.grp);
+    if (!el) {
+      el = document.createElement('button');
+      el.className = 'garrison' + (p.team ? ' red' : '');
+      el.disabled = !A.commandable(p.grp);
+      el.onclick = () => {
+        if (!A.commandable(p.grp)) return;
+        ui.bsel = null; ui.team = p.team; ui.sel = p.grp; refresh();
+      };
+      document.body.append(el); garrisons.set(p.grp,el);
+      el.site = null;
+    }
+    const floor = p.upper ? '2F' : '1F', label = floor + '  ·  ' + count;
+    if (el.textContent !== label) el.textContent = label;
+    el.title = (p.upper ? 'Upstairs' : 'Ground floor') + ' · ' + p.leader.T.name;
+    el.classList.toggle('upper',p.upper);
+    el.classList.toggle('selected',ui.group.includes(p.grp));
+    if (el.site !== s) { el.site = s; pin(el, [(s.x0+s.x1)/2, 4, (s.z0+s.z1)/2]); }
+  }
+  for (const [g,el] of garrisons) if (!live.has(g)) { unpin(el); el.remove(); garrisons.delete(g); }
+}
 function clearMarks() {
+  for (const el of garrisons.values()) { unpin(el); el.remove(); }
+  garrisons.clear();
   for (const el of marks.values()) { unpin(el); el.remove(); }
   marks.clear();
 }
@@ -449,7 +483,7 @@ function updateMarks() {
   for (const [g, el] of marks) if (!targets.has(g)) { unpin(el); el.remove(); marks.delete(g); }
 }
 export function drawBattle(time, speed, sk) {
-  if (A.phase() === 'battle') updateMarks();
+  if (A.phase() === 'battle') { updateMarks(); updateGarrisons(); }
   if (ui.bsel?.dead) refresh();
   if (!sk) $('cap0').hidden = $('cap1').hidden = true;
   if (sk && ui.bsel) {   // the queue on the cards

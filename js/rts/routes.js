@@ -4,7 +4,7 @@
 // holds, or occupies the building the route ends in. Squads without a route have no plan and hunt as before.
 import { fillField, flowDirF, cellOf, canWalk, doorOpen, nav } from './nav.js';
 import { NC, ZONES, ZZ } from './config.js';
-import { sites, siteAt, siteAlive, claimSlot, freeSlots, retireDoors } from './sites.js';
+import { sites, siteAt, siteAlive, claimSlot, freeSlots, retireDoors, capacity, releaseFloor } from './sites.js';
 import { coverAt } from './cover.js';
 import { seesFrom } from './units.js';
 import { nearestContact, fileLat } from './tactics.js';
@@ -12,7 +12,7 @@ import { addCloud } from './smoke.js';
 import { breaches, breachOf, stepBreach, stepBreaches, clearBreaches } from './breach.js';
 import { sightOf } from './conditions.js';
 import { puff } from '../fx.js';
-import { lastSpots } from './spots.js';
+import { lastSpots, clear } from './spots.js';
 
 export const plans = new Map();
 const cache = new Map();   // key cell*2 + doors -> { F, t, v }: flow fields toward waypoints, shared by every squad going there
@@ -21,7 +21,7 @@ const AGE = 3;   // a field is rebuilt at most every 3 s, and only when the grou
 
 export function clearPlans() {
   plans.clear(); cache.clear(); clearBreaches();
-  for (const s of sites) { s.holder[0] = s.holder[1] = null; for (const q of s.slots) q.by = null; }
+  for (const s of sites) { s.holder[0] = s.holder[1] = s.upperHolder[0] = s.upperHolder[1] = null; for (const q of [...s.slots,...s.upstairs]) q.by = null; }
 }
 const siteMid = s => [(s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2];
 
@@ -41,10 +41,11 @@ export function startPlan(p, units) {
   const plan = { grp: p.grp, team: p.team, pts, occ, gid: p.gid ?? null, g0: p.g0 || 0, rank: p.rank || 0, wait: false, i: 0, mode: 'move', quiet: 0, stuck: 0, n0: men.length, leader: L, lx: L.x, lz: L.z, chk: 0,
     smoke: new Set(L.kind === 'inf' ? p.smoke || [] : []), nades: L.kind === 'inf' ? 2 : 0, nadeT: -1e9, alive: men.length };
   const s = sites[occ];
-  if (occ >= 0 && (!s || L.kind !== 'inf' || s.holder[p.team] !== null)) {   // only infantry go in, and one squad of a side per building
+  plan.upper = !!s && s.holder[p.team] !== null;
+  if (occ >= 0 && (!s || s.dead || L.kind !== 'inf' || plan.upper && (capacity(s) < 2 || s.upperHolder[p.team] !== null))) {
     plan.occ = -1; if (s && !pts.length) pts.push(siteMid(s));
   }
-  if (plan.occ >= 0) s.holder[p.team] = p.grp;
+  if (plan.occ >= 0) (plan.upper ? s.upperHolder : s.holder)[p.team] = p.grp;
   if (p.breach && L.type === 'engineer' && pts[p.breach.i]) {   // engineers with a wall to blow
     plan.breach = { ...p.breach, team: p.team, grp: p.grp, state: 'go', t: 0 }; plan.home = [L.x, L.z]; breaches.push(plan.breach);
   }
@@ -52,7 +53,7 @@ export function startPlan(p, units) {
   plan.last = plan.occ >= 0 && pts.length && siteAt(pts.at(-1)[0], pts.at(-1)[1]) === plan.occ ? pts.length - 1 : pts.length;
   if (plan.i >= plan.last) plan.mode = plan.occ >= 0 ? 'occupy' : 'hold';
   plan.spots = plan.occ < 0 ? lastSpots({ ...p, occ: plan.occ }) : null;   // where each man stands at the end
-  plans.set(p.grp, plan); men.forEach((u, k) => { u.plan = plan; u.spotK = k; });
+  plans.set(p.grp, plan); men.forEach((u, k) => { u.plan = plan; u.displaced = false; u.spotK = k; });
   return plan;
 }
 // a new order in battle: the squad's old plan is dropped (its building and window slots let go, a charge not yet being
@@ -63,11 +64,12 @@ export function reorder(p, units) {
   if (b && (b.state === 'plant' || b.state === 'back' || b.state === 'fuse')) return 'busy';
   if (old) {
     if (b && b.state === 'go') b.state = 'off';
-    const s = sites[old.occ]; if (s && s.holder[old.team] === old.grp) s.holder[old.team] = null;
+    const s = sites[old.occ]; releaseFloor(s, old.team, old.grp);
     plans.delete(p.grp);
   }
   for (const u of units) if (u.grp === p.grp && u.alive) {
     if (old && old.occ >= 0) freeSlots(old.occ, u);
+    if (u.slot?.y && !u.falling) u.y = 0;
     u.slot = u.slotQ = null; u.plan = null;
     const i = siteAt(u.x, u.z); if (i >= 0 && (p.occ ?? -1) !== i) u.leaving = true;   // out by a door first
   }
@@ -102,8 +104,8 @@ function advance(plan) {
 }
 function giveUp(plan, units, hunt = planOpts.hunt) {   // the building is gone (or the squad is): back to hunting, or (a skirmish) holding by it
   const s = sites[plan.occ];
-  if (s && s.holder[plan.team] === plan.grp) s.holder[plan.team] = null;
-  for (const u of units) if (u.grp === plan.grp) { if (s) freeSlots(plan.occ, u); u.slot = u.slotQ = null; u.leaving = true; }   // out by a door
+  releaseFloor(s, plan.team, plan.grp);
+  for (const u of units) if (u.grp === plan.grp) { if (s) freeSlots(plan.occ, u); if (u.slot?.y && u.alive) u.falling = .01; u.slot = u.slotQ = null; u.leaving = true; }   // out by a door
   if (hunt || !plan.leader?.alive) plan.mode = 'hunt'; else holdHere(plan);
 }
 // Reconsider the approach on a short interval, while the marker follows the target every frame.
@@ -145,7 +147,7 @@ export function threatPoint(team) {
 // a man whose window has shown nothing for 5 s moves to a free one from which he would see an enemy
 function shiftWindows(plan, s, dt) {
   for (const u of all) {
-    if (u.grp !== plan.grp || !u.alive || !u.slot) continue;
+    if (u.grp !== plan.grp || !u.alive || !u.slot || plan.upper) continue;
     u.slotIdle = u.tgt && u.los ? 0 : (u.slotIdle || 0) + dt;
     if (u.slotIdle < 5) continue;
     u.slotIdle = 4;   // look again in a second
@@ -249,8 +251,8 @@ export function stepPlans(dt, units, t = 0) {
       const s = sites[plan.occ], k = cellOf(L.x, L.z);
       if (s.cells.includes(k) || s.doors.includes(k)) { shiftWindows(plan, s, dt); continue; }   // in: the windows are each man's business now
       // still on the way in. An enemy squad already inside keeps them out: they hold where they are and fight it from outside
-      const foe = s.holder[1 - plan.team];
-      if (foe !== null && units.some(u => u.grp === foe && u.alive && s.cells.includes(cellOf(u.x, u.z)))) { s.holder[plan.team] = null; plan.occ = -1; plan.mode = 'hold'; plan.quiet = 0; continue; }
+      const foes = [s.holder[1 - plan.team], s.upperHolder[1 - plan.team]];
+      if (units.some(u => foes.includes(u.grp) && u.alive && s.cells.includes(cellOf(u.x, u.z)))) { releaseFloor(s, plan.team, plan.grp); plan.occ = -1; plan.mode = 'hold'; plan.quiet = 0; continue; }
       // a breach of their own on this building: wait off to one side of it until it blows (25 s at most there)
       const b = !plan.noBreach && breachOf(plan.team, plan.occ);
       plan.bw = !!b && b.state !== 'blown';
@@ -344,6 +346,11 @@ export function reserveOf(s) {
   }
   return s.reserve;
 }
+export function entering(u) {
+  const p = planOf(u);
+  return p?.mode === 'occupy' && !p.bw && !u.slot && sites[p.occ].doors.some(k =>
+    Math.hypot(k % NC + .5 - u.x, (k / NC | 0) + .5 - u.z) < 8);
+}
 function occupyDir(u, plan, out) {
   const s = sites[plan.occ], k = cellOf(u.x, u.z);
   if (u.slot) { out.x = out.z = 0; return true; }
@@ -353,6 +360,15 @@ function occupyDir(u, plan, out) {
     const F = fieldTo(q.x, q.z, true);
     if (F && F[k] < 1e8) { flowDirF(F, u.x, u.z, out, true); if (out.x || out.z) return true; }
     steer(u, q.x, q.z, out); return true;
+  }
+  if (s.cells.includes(k) && (plan.upper || s.upstairs.length >= 6) && !u.displaced) {
+    // Crossing the threshold transfers this man into the building. No stair micromanagement.
+    const [fx, fz] = threatPoint(plan.team), q = claimSlot(plan.occ, u, fx, fz, plan.upper);
+    if (q) {
+      u.slot = u.slotQ = q; u.x = q.x; u.z = q.z; u.y = q.y ?? 0;
+      u.h = Math.atan2(q.dx,q.dz); u.moving = out.x = out.z = 0;
+      return true;
+    }
   }
   if (s.cells.includes(k)) {   // inside: take the nearest free window, or wait away from the openings for one
     if (clock >= (u.slotTry || 0)) { u.slotTry = clock + 1; const [fx, fz] = threatPoint(plan.team), q = claimSlot(plan.occ, u, fx, fz); if (q) { u.slotQ = q; return occupyDir(u, plan, out); } }
@@ -422,12 +438,14 @@ export function routeDir(u, out) {
   if (plan.mode === 'hold') {   // holding the last point: each man to his own spot (not out of cover), and fight from there
     const s = plan.spots && !u.cv && plan.spots[u.spotK]; out.x = out.z = 0; if (!s) return true;
     const d = Math.hypot(s[0] - u.x, s[1] - u.z); if (d < .4) return true;
-    if (d > 6) return toward(u, plan.pts.at(-1), 1, out);
+    if (d > 6) return toward(u, s, .4, out);
+    // The leader can arrive while the rear rank is still across a hedge.
+    if (!clear(u.x, u.z, s[0], s[1])) return toward(u, s, .4, out);
     steer(u, s[0], s[1], out); return true;
   }
   if (plan.mode === 'breach') return breachDir(u, plan, out);
   if (plan.mode === 'occupy' && plan.bw) return toward(u, plan.bspot, 1.5, out);
-  if (plan.mode === 'occupy') { if (plan.pinned && !sites[plan.occ].cells.includes(cellOf(u.x, u.z))) { out.x = out.z = 0; return true; } return occupyDir(u, plan, out); }
+  if (plan.mode === 'occupy') { if (plan.pinned && !sites[plan.occ].cells.includes(cellOf(u.x, u.z)) && !entering(u)) { out.x = out.z = 0; return true; } return occupyDir(u, plan, out); }
   if (plan.mode !== 'move') return false;
   if (plan.wait || plan.pinned) { out.x = out.z = 0; return true; }   // ahead of the group, or pinned down: wait
   const p = plan.pts[plan.i], F = fieldTo(p[0], p[1], false), L = plan.leader;
@@ -445,5 +463,8 @@ function inFile(u, L, p, out) {
   if (u.kind !== 'inf' || !L || L === u || !L.alive || Math.hypot(L.x - u.x, L.z - u.z) > 12) return true;
   const dx = p[0] - L.x, dz = p[1] - L.z, dl = Math.hypot(dx, dz); if (dl < 3) return true;   // the leader's line, from him to the point
   const px = -dz / dl, pz = dx / dl, lat = (u.x - L.x) * px + (u.z - L.z) * pz, c = Math.max(-1, Math.min(1, fileLat(u) - lat));
-  out.x += px * c; out.z += pz * c; const l = Math.hypot(out.x, out.z); out.x /= l; out.z /= l; return true;
+  const x = out.x + px * c, z = out.z + pz * c, l = Math.hypot(x, z);
+  // Through gaps the route takes priority over staying in formation.
+  if (l > .25 && clear(u.x, u.z, u.x + x / l, u.z + z / l)) { out.x = x / l; out.z = z / l; }
+  return true;
 }

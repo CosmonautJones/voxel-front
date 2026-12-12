@@ -2,7 +2,7 @@
 // Each building records its footprint as it is built. scanSites() then finds, from the voxels, its ground-floor
 // cells, its doorways (marked on the nav grid's door[] so only squads sent in path through them) and its window
 // slots: a place by a ground-floor window or doorway for one man to fire out of, with the direction he faces.
-import { VS, AIR, GLASS } from '../constants.js';
+import { H, VS, AIR, GLASS } from '../constants.js';
 import { W, idx } from '../world.js';
 import { walk, hgt, door, doorOpen, navAround, nav } from './nav.js';
 import { NC } from './config.js';
@@ -75,7 +75,27 @@ function scanBox([vx0, vz0, vx1, vz1, kind]) {
     }
     if (best) { delete best.n; s.slots.push(best); }
   }
+  // Large masonry buildings have a real second slab. Keep separate reservations for each floor.
+  s.upstairs = [];
+  s.upperHolder = [null, null];
+  if (['office','block','tower'].includes(kind) && s.doors.length) {
+    for (const q of s.slots) {
+      const x = Math.floor(q.x / VS), z = Math.floor(q.z / VS);
+      const wx = q.dx < 0 ? vx0 : q.dx > 0 ? vx1 - 1 : x;
+      const wz = q.dz < 0 ? vz0 : q.dz > 0 ? vz1 - 1 : z;
+      if (!W.mat[idx(x, H, z)] || !W.mat[idx(x, 2 * H, z)]) continue;
+      if ([1,4,8].some(h => !open(x,H+h,z)) || [6,7,8,9].some(h => !open(wx,H+h,wz))) continue;
+      s.upstairs.push({ ...q, y: (H + 1) * VS, slab: idx(x,H,z) });
+    }
+  }
   return s;
+}
+
+export const supports = q => q.slab == null || !!W.mat[q.slab];
+export const capacity = s => s.dead ? 0 : s.upstairs.filter(supports).length >= 6 ? 2 : 1;
+export function releaseFloor(s, team, grp) {
+  if (!s) return;
+  for (const holders of [s.holder,s.upperHolder]) if (holders[team] === grp) holders[team] = null;
 }
 
 export function siteAt(x, z) { return sites.findIndex(s => x >= s.x0 && x < s.x1 && z >= s.z0 && z < s.z1); }
@@ -97,9 +117,10 @@ export function retireDoors(i) {
   for (const k of s.doors) { door[k] = 0; doorOpen[k] = 0; navAround(k % NC + .5, (k / NC | 0) + .5, .4); }
 }
 // the free slot that faces (fx, fz) best (the nearest of those that face it equally); with no point, the nearest
-export function claimSlot(i, u, fx, fz) {
+export function claimSlot(i, u, fx, fz, upper = false) {
   const s = sites[i]; if (!s) return null; let best = null, bd = 1e9;
-  for (const q of s.slots) {
+  for (const q of upper ? s.upstairs : s.slots) {
+    if (!supports(q)) continue;
     if (q.by !== null && q.by !== u.id) continue;
     const d = Math.hypot(q.x - u.x, q.z - u.z);
     let c = d; if (fx !== undefined) { const ex = fx - q.x, ez = fz - q.z, l = Math.hypot(ex, ez) || 1; c = -(q.dx * ex + q.dz * ez) / l * 100 + d * .2; }
@@ -108,7 +129,7 @@ export function claimSlot(i, u, fx, fz) {
   if (best) { freeSlots(i, u); best.by = u.id; }
   return best;
 }
-export function freeSlots(i, u) { const s = sites[i]; if (s) for (const q of s.slots) if (q.by === u.id) q.by = null; }
+export function freeSlots(i, u) { const s = sites[i]; if (s) for (const q of [...s.slots, ...s.upstairs]) if (q.by === u.id) q.by = null; }
 
 // a doorway blown through the wall of site i at (x, z), outward (nx, nz): every nav cell of the wall line within a
 // metre of the mark becomes one of its doors, as scanSites marks them; free window slots there go, and the cells are

@@ -2,7 +2,7 @@
 
 A tilt-shift real-time strategy game on a destructible voxel engine: a battle simulator, a skirmish against a red commander with supply, bases and production, and a campaign, The Long Week, fought by one company that carries its veterans from mission to mission.
 
-**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.8.0 adds squad attacks, new skirmish victories and a redesigned interface.
+**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.8.1 adds two-floor garrisons, smoother squad movement and a quicker firing rhythm.
 
 ![Voxel Front on the Farmland map](shots/voxel-front.jpg)
 
@@ -124,8 +124,10 @@ keys) open from the ⚙ in the bottom right corner.
   riflemen wait off to one side, then go in through the hole as it blows. The charge is called off if the engineers are
   all killed first or the wall is already open. Auto-fill buys one squad when it sends a squad into a building.
 - **Buildings:** a route that ends on a house, office, tower or barn sends infantry in through the door. They take
-  the windows facing the enemy and fire out of them, one squad of a side to a building, and the squad moves to windows
-  that can see the enemy when he comes round the side.
+  the windows facing the enemy. Large offices, apartment blocks and towers with six usable upstairs windows
+  can hold a second squad. Click a **1F** or **2F** badge to select that squad and send it elsewhere.
+  Soldiers move upstairs automatically. If their floor breaks, they fall and lose 45 health on landing.
+  Losing upstairs space can reduce a building to one squad again.
   Doorways are kept clear: a squad within 8 m of the door goes straight in rather than stopping to fight, and a man
   whose door is busy waits beside it, not in it. Bring the building down and they come out hunting.
 - **Craters:** shells and rockets dig the ground. A heavy shell leaves a bowl about 3.5 m across and 0.75 m deep, and
@@ -134,7 +136,7 @@ keys) open from the ⚙ in the bottom right corner.
   it, and nothing digs under a building.
 - **Formations:** drag a box round squads to select them together (of the side with more squads in the box), and a
   click on the map fans them out 4 m apart across the line of march. The group keeps pace on the way: a squad that
-  gets more than 6 m ahead waits for the rest. Clicking a building sends the nearest infantry squad in and the rest
+  gets more than 6 m ahead waits for the rest. Clicking a building fills available floors with nearby infantry. Extra squads
   stop outside it. At its last point each man has his own spot (riflemen three across and two deep), and small dots on
   the ground show the spots: under the pointer before you click, and on the plan after.
 - **Drawn paths:** press on a selected squad (or its last waypoint) and drag to draw its route down an alley in one

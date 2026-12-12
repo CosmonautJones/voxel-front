@@ -2,9 +2,9 @@
 
 In-browser tests that drive the real game in headless Chromium through Playwright.
 
-    node tests/run.js attack autofill bases battle bodies buildings campaign commander conditions cover craters cutaway deaths difficulty dots engineers firefight fixes formation glass grenades gunfire hud longweek maneuver missions nav objectives occupy orders pathfix paths perf points production push review6 review7 routes sites skirmish skirmishwin smoke sniper spots squads stalemate suppress takecover tankwall ui veterancy waves windows
+    node tests/run.js attack autofill bases battle bodies buildings campaign commander conditions cover craters cutaway deaths difficulty dots engineers firefight fixes formation glass grenades gunfire hud levels longweek maneuver missions nav objectives occupy orders pathfix paths perf points production push review6 review7 routes sites skirmish skirmishwin smoke sniper spots squads stalemate suppress takecover tankwall traffic ui veterancy waves windows
 
-The HUD checks cover world labels, production, campaign layout and the controls sheet. The attack checks use real pointer clicks. Skirmish victory checks cover interruption, elimination, HQ destruction and the capture bar.
+The traffic checks follow every soldier through hedge gaps and a doorway. The levels checks cover both floors, recall and partial collapse. The HUD checks cover world labels, production, campaign layout and the controls sheet. The attack checks use real pointer clicks. Skirmish victory checks cover interruption, elimination, HQ destruction and the capture bar.
 
 Each `tests/<name>.test.js` exports `async (page, t)`. `page` is a Playwright page with `index.html` loaded and
 `window.RTS` ready. `t.ok(cond, msg)` and `t.eq(a, b, msg)` record results. The run exits non-zero on any failure or

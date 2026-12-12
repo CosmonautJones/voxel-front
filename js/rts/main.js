@@ -10,7 +10,7 @@ import { solve, solveAll, chunks, stepChunks } from '../physics.js';
 import { GRID, MAP_M, TYPES, ORDER, ZONES, ZZ, BUDGETS, WPN } from './config.js';
 import { groundSetup, buildMap, zoneMeshes, MAPS } from './map.js';
 import { navAll, navRows } from './nav.js';
-import { scanSites } from './sites.js';
+import { scanSites, capacity } from './sites.js';
 import { startPlans, startPlan, releasePlans, reorder, plans, planOpts } from './routes.js';
 import { stepSmoke, clearSmoke, setWind } from './smoke.js';
 import { COND, cond, setCond, armFlares, clearFlares, stepFlares } from './conditions.js';
@@ -207,7 +207,9 @@ const actions = {
     if (p.type === 'engineer') { const r = actions.addBreach(g, x, z); if (r !== 'refused') return r; }   // engineers on a wall: a breach, never an occupy
     const si = siteAt(x, z), s = sites[si];
     if (s && TYPES[p.type].kind === 'inf' && p.type !== 'engineer') {
-      if (G.placements.some(q => q !== p && q.team === p.team && q.occ === si && units.some(u => u.grp === q.grp && u.alive) && (G.phase !== 'battle' || s.holder[p.team] === q.grp))) return 'refused';   // one squad of a side per building (in battle: one alive and holding it)
+      const booked = G.placements.filter(q => q !== p && q.team === p.team && q.occ === si &&
+        units.some(u => u.grp === q.grp && u.alive) && (G.phase !== 'battle' || plans.get(q.grp)?.mode !== 'hunt'));
+      if (booked.length >= capacity(s)) return 'refused';
       (p.route ||= []).push([(s.x0 + s.x1) / 2, (s.z0 + s.z1) / 2]); p.occ = si; return 'occupy';
     }
     const best = snap(x, z); if (!best) return 'refused';
@@ -243,7 +245,7 @@ const actions = {
         if (b && actions.addBreach(eng.grp, 0, 0, b) === 'breach') { blow = true; ps = ps.filter(q => q !== eng); }
       }
       const inf = ps.filter(p => TYPES[p.type].kind === 'inf' && p.type !== 'engineer').sort((a, b) => Math.hypot(from(a)[0] - x, from(a)[1] - z) - Math.hypot(from(b)[0] - x, from(b)[1] - z));
-      for (const p of inf) if (actions.addPoint(p.grp, x, z) === 'occupy') { occ = true; ps = ps.filter(q => q !== p); break; }
+      for (const p of inf) if (actions.addPoint(p.grp, x, z) === 'occupy') { occ = true; ps = ps.filter(q => q !== p); if (capacity(s) === 1) break; }
       if (!ps.length) return blow ? (occ ? 'assault' : 'breach') : 'occupy';
       // outside: 3 m beyond the building's edge, toward the rest of the group's centre
       const mx = (s.x0 + s.x1) / 2, mz = (s.z0 + s.z1) / 2, cx = ps.reduce((a, p) => a + from(p)[0], 0) / ps.length, cz = ps.reduce((a, p) => a + from(p)[1], 0) / ps.length;
