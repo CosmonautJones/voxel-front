@@ -1,12 +1,12 @@
 // ───────────────────────── routes: a squad's planned waypoints, and the flow fields that lead it from one to the next
 // A plan belongs to a squad (its group). The squad's leader is its first living man; the waypoint advances when he
-// is within 2 m of it, or when he has been stuck (moved less than a metre in 6 s). After the last waypoint the squad
+// is within 2 m of it, or when he has been stuck (no metre nearer it in 6 s). After the last waypoint the squad
 // holds, or occupies the building the route ends in. Squads without a route have no plan and hunt as before.
 import { fillField, flowDirF, cellOf, canWalk, doorOpen, nav } from './nav.js';
 import { NC, ZONES, ZZ } from './config.js';
 import { sites, siteAt, siteAlive, claimSlot, freeSlots, retireDoors } from './sites.js';
 import { seesFrom } from './units.js';
-import { holdRange, nearestContact, squadOf, fileLat } from './tactics.js';
+import { nearestContact, fileLat } from './tactics.js';
 import { addCloud } from './smoke.js';
 import { breaches, breachOf, stepBreach, stepBreaches, clearBreaches } from './breach.js';
 import { sightOf } from './conditions.js';
@@ -181,14 +181,14 @@ export function stepPlans(dt, units, t = 0) {
       if (!L) { if (plan.occ >= 0 && plan.mode !== 'hunt') giveUp(plan, units); plans.delete(plan.grp); continue; }
       plan.lx = L.x; plan.lz = L.z; plan.stuck = 0;
     }
-    // pushing on: a squad on the move fires as it goes, and stops to fight when an enemy it can see is within its hold
-    // range (about 18 m for rifles: tactics.js) or it has lost half its men (once). It goes on after 6 s with nothing in
-    // sight and no contact near; a held point is given up
+    // pushing on: a squad on the move fires as it goes, and stops to fight only when an enemy it can see is within
+    // 12 m or it has lost half its men (once): the player's route is an order to get on. It goes on after 3 s with
+    // nothing in sight and no contact near; a held point is given up
     // for hunting after 20 s with nothing in sight.
     let sight = false, close = false, alive = 0, pinned = 0;
     for (const u of units) if (u.grp === plan.grp && u.alive) {
       alive++; if (u.pinned) pinned++; const e = u.tgt;
-      if (e && e.alive && u.los) { sight = true; if (Math.hypot(e.x - u.x, e.z - u.z) < holdRange(u.type)) close = true; }   // in reach: stop and fight it
+      if (e && e.alive && u.los) { sight = true; if (Math.hypot(e.x - u.x, e.z - u.z) < 12) close = true; }
     }
     plan.quiet = sight ? 0 : plan.quiet + dt;
     // smoke when in trouble: a squad on its way with no smoke of its own planned, a man hit (or down) or pinned, and
@@ -201,7 +201,7 @@ export function stepPlans(dt, units, t = 0) {
       if (stepBreach(plan, dt, units)) continue;
       if (plan.mode === 'breach') { plan.i = plan.breach.i; advance(plan); plan.quiet = 0; plan.stuck = 0; continue; }
     }
-    if (plan.mode === 'fight') { if (plan.quiet >= 6 && !nearestContact(plan.grp, L.x, L.z, 4)) { plan.mode = plan.i < plan.last ? 'move' : plan.occ >= 0 ? 'occupy' : 'hold'; plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; } continue; }
+    if (plan.mode === 'fight') { if (plan.quiet >= 3 && !nearestContact(plan.grp, L.x, L.z, 3)) { plan.mode = plan.i < plan.last ? 'move' : plan.occ >= 0 ? 'occupy' : 'hold'; plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; } continue; }
     if (plan.mode === 'hold') { if (plan.quiet >= 20 && planOpts.hunt) plan.mode = 'hunt'; continue; }
     if (plan.occ >= 0 && plan.mode !== 'hunt' && (plan.chk -= dt) <= 0) { plan.chk = .5; if (!siteAlive(plan.occ)) { retireDoors(plan.occ); giveUp(plan, units); continue; } }
     if (plan.mode === 'occupy') {
@@ -231,7 +231,10 @@ export function stepPlans(dt, units, t = 0) {
       plan.wait = lead > (plan.wait ? 3 : 6) || behind < (plan.wait ? 1 : 0);
       if (plan.wait) { plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; continue; }
     }
-    if (Math.hypot(L.x - plan.lx, L.z - plan.lz) >= 1) { plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; }   // stuck: 6 s without getting a metre on
+    // stuck: 6 s without getting on: a metre nearer the point by the way there, or (no way there) two metres from where
+    // he was; a leader jostled along a wall by his own men is not getting on
+    const F = plan.mode === 'move' && fieldTo(plan.pts[plan.i][0], plan.pts[plan.i][1], false), k0 = cellOf(plan.lx, plan.lz), k1 = cellOf(L.x, L.z);
+    if (F && F[k0] < 1e8 && F[k1] < 1e8 ? F[k0] - F[k1] >= 1 : Math.hypot(L.x - plan.lx, L.z - plan.lz) >= 2) { plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; }
     else if ((plan.stuck += dt) >= 6) {
       if (plan.breach?.state === 'go' && plan.i === plan.breach.i) { if (plan.stuck >= 10) { plan.breach.state = 'off'; advance(plan); } }   // the wall can't be reached
       else if (plan.mode === 'occupy') giveUp(plan, units); else advance(plan);
