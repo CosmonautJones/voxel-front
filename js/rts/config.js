@@ -34,6 +34,7 @@ export const WPN = {
   rocket: { speed: 36, grav: 1.2, r: 1.25, pw: 190, dmg: 120, splash: 3.2, vs: { inf: 1, tank: 3.2, gun: 2 }, crater: [.9, .35] },
   shell:  { speed: 120, grav: 2.5, r: 1.6, pw: 280, dmg: 170, splash: 3.8, vs: { inf: 1, tank: 1.9, gun: 1.6 }, crater: [1.1, .45] },
   charge: { speed: 0, grav: 0, r: .6, pw: 60, dmg: 160, splash: 2.5, vs: { inf: 1, tank: .6, gun: .8 } },   // an engineer's demolition charge: the wall itself is cut by blowCharge
+  frag:   { speed: 0, grav: 9.81, r: .8, pw: 55, dmg: 150, splash: 4.5, vs: { inf: 1, tank: .05, gun: .5 }, crater: [.45, .18] },   // a hand grenade: grenades.js
   arty:   { speed: 0, grav: 9.81, r: 2.3, pw: 340, dmg: 190, splash: 5.2, vs: { inf: 1, tank: 1.3, gun: 1.4 }, crater: [1.75, .75] },   // crater: [radius, depth] dug when it bursts on the ground
 };
 

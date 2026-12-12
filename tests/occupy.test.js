@@ -28,8 +28,9 @@ module.exports = async (page, t) => {
     const g0 = glass(), red = RTS.units.filter(u => u.grp === grps[2]);
     red.forEach((u, i) => { u.x = 31 + i * 1.1; u.z = 8; u.y = 0; });
     const rp = (await import('./js/rts/routes.js')).plans.get(grps[2]); if (rp) { rp.mode = 'hold'; rp.pts = [[33, 8]]; rp.spots = null; }   // they stay there, in the open
+    const Tc = await import('./js/rts/tactics.js'), noNades = () => { const q = Tc.squadOf(grps[2]); if (q) q.nades = 0; };   // and throw nothing in (that's grenades.test)
     const seen = new WeakSet(); let rounds = 0;
-    for (let k = 0; k < 20 * 30; k++) { RTS.tick(1 / 30, 1); for (const sh of U.shots) if (!seen.has(sh)) { seen.add(sh); if (sh.team === 0) rounds++; } }
+    for (let k = 0; k < 20 * 30; k++) { noNades(); RTS.tick(1 / 30, 1); for (const sh of U.shots) if (!seen.has(sh)) { seen.add(sh); if (sh.team === 0) rounds++; } }
     Math.random = rnd;
     return { inT, slotted: slotted.length, inCells, holder: s.holder[0] === grps[0], g0, g1: glass(), rounds };
   }, [site, grps, SEED]);

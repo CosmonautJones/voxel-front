@@ -23,6 +23,7 @@ export function findCover(u, tx, tz, R = 4, safe = false) {
     if (d > R + .5 || x < 0 || z < 0 || x >= NC || z >= NC || !canWalk(x, z)) continue;
     const c = claims[cellOf(x, z)]; if (c && c !== u.id) continue;
     if (spaced(u, x, z)) continue;   // a squadmate's cover next door: a man to each two metres
+    const fd = Math.hypot(x - tx, z - tz); if (fd < 9 && fd < Math.hypot(u.x - tx, u.z - tz) + .5) continue;   // not in at him: never to 9 m of him, nearer than he is
     const k = coverAt(x, z, tx, tz); if (k.shield < .25 || !safe && !k.over) continue;
     const s = safe ? k.shield * 10 - d : -d + k.shield * .5;
     if (s > bs) { bs = s; best = { x, z, ...k }; }

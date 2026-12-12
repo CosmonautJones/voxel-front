@@ -11,7 +11,7 @@ import { sites, siteAt } from './sites.js';
 import { soldierGeo, legGeo, headlessGeo, gibParts, makeTank, makeGun, SS } from './models.js';
 import { flowDir, groundAt, canWalk, navAround, buildField, coverToward, rough, cellOf, door } from './nav.js';
 import { coverAt } from './cover.js';
-import { stepTactics, clearTactics, squadOf, nearestContact, holdRange, sawEnemy, manGoal, actOf, setSight, setPaths, goStuck } from './tactics.js';
+import { stepTactics, clearTactics, squadOf, nearestContact, holdRange, sawEnemy, manGoal, actOf, setSight, setPaths, goStuck, setToss } from './tactics.js';
 import { dig } from './terrain.js';
 import { scorch, blood } from './map.js';
 import { findCover, claimCell, releaseCell, clearClaims, poseFor } from './cover.js';
@@ -21,6 +21,7 @@ import { clouds, smokeBlocks } from './smoke.js';
 import { sightOf, night, shotUnseen } from './conditions.js';
 import { vetOf, creditKill } from './veteran.js';
 import { BODY_R, AIM_YS, hitsBody, friendInLine } from './body.js';
+import { nades, lob, windowAim, onNade, stepNades, clearNades } from './grenades.js';
 
 export const units = [];
 export const stats = { lost: [0, 0], value: [0, 0], shots: 0, kills: [0, 0], feed: [], seenT: -1 };   // seenT: battle time anyone last had an enemy in sight
@@ -133,7 +134,7 @@ function dropUnit(i) {
   if (u.V) { const k = vehicles.indexOf(u.V); if (k >= 0) vehicles.splice(k, 1); }
   units.splice(i, 1);
 }
-export function clearUnits(team) { clearPlans(); if (team == null) clearTactics(); for (let i = units.length - 1; i >= 0; i--) if (team == null || units[i].team === team) { releaseCell(units[i]); dropUnit(i); } if (team == null) clearClaims(); for (let i = gibs.length - 1; i >= 0; i--) if (team == null || gibs[i].team === team) gibs.splice(i, 1); if (team == null) { shots.length = 0; stats.feed.length = 0; } }
+export function clearUnits(team) { clearPlans(); if (team == null) { clearTactics(); clearNades(); } for (let i = units.length - 1; i >= 0; i--) if (team == null || units[i].team === team) { releaseCell(units[i]); dropUnit(i); } if (team == null) clearClaims(); for (let i = gibs.length - 1; i >= 0; i--) if (team == null || gibs[i].team === team) gibs.splice(i, 1); if (team == null) { shots.length = 0; stats.feed.length = 0; } }
 export function resetStats() { stats.lost = [0, 0]; stats.value = [0, 0]; stats.shots = 0; stats.kills = [0, 0]; stats.feed.length = 0; stats.seenT = -1; clock = 0; }
 export const alive = t => units.reduce((n, u) => n + (u.alive && u.team === t ? 1 : 0), 0);
 export const strength = t => units.reduce((n, u) => n + (u.alive && u.team === t ? u.T.cost / u.T.squad * (u.hp / u.T.hp) : 0), 0);
@@ -144,6 +145,17 @@ export function armyCost(t) { const g = new Set(); let c = 0; for (const u of un
 const eyeH = u => u.kind === 'inf' ? 1.5 : u.kind === 'tank' ? 1.6 : 1.1;
 // the squad brain asks whether a man standing at (x, z) would see a man at (tx, tz)
 setPaths((x, z) => fieldTo(x, z, false));
+// a grenade thrown: lobbed onto a man in the open or behind a wall; in through the window at one in a house
+// (at a man at a window, or indoors by one: in through the middle of it, a flat throw that comes down a metre and a
+// half inside)
+setToss((u, x, z, e) => {
+  const st = sites[siteAt(x, z)], q = e && e.slot || st && st.slots.reduce((b, w) => { const d = Math.hypot(w.x - x, w.z - z); return d < 2.5 && (!b || d < b.d) ? { w, d } : b; }, null)?.w;
+  const w = q && windowAim(q);
+  if (!(w ? lob(u, w.x, w.y, w.z, true) : lob(u, x, groundAt(x, z) + .1, z))) return false;
+  u.flashT = clock; return true;
+});
+// one comes down near men: those who see it (any side) run, after a moment
+onNade.land = g => { for (const u of units) if (u.alive && u.kind === 'inf' && Math.hypot(u.x - g.x, u.z - g.z) < 6 && !u.flee) { u.flee = g; u.fleeT = .2 + Math.random() * .25; u.fleeA = null; } };
 setSight((x, z, tx, tz) => sees({ x, z, y: groundAt(x, z), kind: 'inf' }, { x: tx, z: tz, y: groundAt(tx, tz), kind: 'inf' }, 1.2));
 const midH = u => u.kind === 'inf' ? (u.alive ? 1.2 : .2) : u.kind === 'tank' ? 1.0 : .7;
 // can a see b? For a man, any of chest, head, belly or legs will do: a.aimY is the height on him a can see (and aims at)
@@ -335,6 +347,7 @@ function impact(s, x, y, z, u) {
 // main listens: a mission's building to bring down counts what hits it: f, a burst near it; into, a rocket or shell
 // fired at it that reaches it (one that flies on through a gap counts as well)
 export const onBlast = { f: null, into: null };
+onNade.blast = (x, y, z, w, team, src) => blast(x, y, z, w, team, src);
 export function blast(x, y, z, w, team, src, direct) {
   if (onBlast.f) onBlast.f(x, y, z, w, team);
   const broken = damageSphere(x, y + .1, z, w.r, w.pw, 0, 0, 0, 1, true);
@@ -463,7 +476,7 @@ export function stepBattle(dt) {
   screen[0] = screen[1] = 0; for (const u of units) if (u.alive && u.kind !== 'gun') screen[u.team]++;
   for (const u of units) if (u.alive) stepUnit(u, dt);
   separate(dt);
-  stepShots(dt);
+  stepShots(dt); stepNades(dt);
   for (let i = fuelQ.length - 1; i >= 0; i--) { const f = fuelQ[i]; if ((f.t -= dt) <= 0) { fuelQ.splice(i, 1); blast(f.x, f.y, f.z, WPN.shell, -1, null); burst(f.x, f.y + .5, f.z, 2.4); } }
 }
 
@@ -555,6 +568,7 @@ function stepUnit(u, dt) {
     if ((u.supT += dt) > 1.5 && u.sup > 0) u.sup = Math.max(0, u.sup - .25 * dt);
     if (u.pinned && u.sup < .3) u.pinned = false;
   }
+  if (u.flee && runFrom(u, dt)) return;
   if ((u.think -= dt) <= 0 || (u.tgt && !u.tgt.alive)) { u.think = .3 + Math.random() * .25; acquire(u); if (u.kind === 'inf') thinkCover(u); }
   const e = u.tgt;
   const dx = e ? e.x - u.x : 0, dz = e ? e.z - u.z : 0, d = Math.hypot(dx, dz);
@@ -655,6 +669,27 @@ function pickPerch(u) {
     if (s > bs || s === bs && d < bd) { bs = s; bd = d; best = { x, z }; }
   }
   return best;
+}
+
+// a grenade near him: away from it at a sprint, round what is in the way, until 7 m off or it has gone off. Not into
+// the enemy: with one in front and the grenade behind him he breaks off to the side
+function runFrom(u, dt) {
+  const g = u.flee; if (!nades.includes(g)) { u.flee = null; return false; }
+  let dx = u.x - g.x, dz = u.z - g.z, l = Math.hypot(dx, dz); if (l > 7) { u.flee = null; return false; }
+  if ((u.fleeT -= dt) > 0) return false;   // he hasn't seen it yet
+  if (u.cv) dropCover(u); u.goal = null;
+  if (l < .1) { dx = Math.sin(u.h); dz = Math.cos(u.h); l = 1; }
+  dx /= l; dz /= l;
+  const f = u.tgt && u.tgt.alive ? u.tgt : nearestContact(u.grp, u.x, u.z, 8), fl = f ? Math.hypot(f.x - u.x, f.z - u.z) : 99;
+  const qx = fl < 25 ? (f.x - u.x) / fl : 0, qz = fl < 25 ? (f.z - u.z) / fl : 0, st = 3.6 * dt;
+  let best = null, bs = -9;
+  for (const a of [0, .5, -.5, 1, -1, 1.5, -1.5, 2, -2]) {   // away, or as near away as the ground lets him, and not at the enemy
+    const c = Math.cos(a), s = Math.sin(a), vx = dx * c - dz * s, vz = dx * s + dz * c;
+    const sc = c - 1.2 * Math.max(0, vx * qx + vz * qz) + (a === u.fleeA ? .15 : 0);   // (a little stickiness: no dithering)
+    if (sc > bs && walkable(u, u.x + vx * st, u.z + vz * st)) { bs = sc; best = [a, vx, vz]; }
+  }
+  if (best) { const [a, vx, vz] = best; u.fleeA = a; turnTo(u, Math.atan2(vx, vz), 14, dt); u.x += vx * st; u.z += vz * st; u.moving = 1; u.walkT += dt * 1.4; }
+  return true;
 }
 
 function moveUnit(u, dt, e) {

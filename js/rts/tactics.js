@@ -28,7 +28,7 @@ export const holdRange = type => +(effRange(type) * .85).toFixed(2);
 // grp -> { contacts: Map(enemy -> { x, z, t }), lineT: seconds since any man had a line on an enemy, n: men alive }
 export const squads = new Map();
 const fresh = u => ({ contacts: new Map(), lineT: 99, n: 0, line: false, cx: 0, cz: 0, on: new Map(), men: [], pinnedN: 0, dT: 0, act: null, goal: null, half: 0,
-  team: u.team, hold: holdRange(u.type), last: null });
+  team: u.team, hold: holdRange(u.type), nades: u.type === 'rifle' ? 3 : u.type === 'engineer' ? 2 : 0, nadeT: -99, last: null });
 let clock = 0;
 export function clearTactics() { squads.clear(); clock = 0; }
 // where a man walks beside his leader on the march: two files, two metres either side of the leader's line
@@ -75,7 +75,9 @@ export const tacticsClock = () => clock;
 //          over. Never all on the move at once.
 // fallBack outgunned 1:3 or worse and half its men pinned: back 8-17 m, into the best cover there
 // Each man goes to his own point, the squad's point plus his place in a line across the way to the enemy, 2.5 m apart.
-let sight = () => true, paths = () => null;
+let sight = () => true, paths = () => null, toss = null;
+// toss(u, x, z, e): u throws a grenade at e, last seen at (x, z), if he has a clear throw: true if he threw (units.js)
+export function setToss(fn) { toss = fn; }
 export function setSight(fn) { sight = fn; }
 // paths(x, z): walking distances from (x, z) to every cell (routes.js fieldTo), or null when none can be had this frame
 export function setPaths(fn) { paths = fn; }
@@ -113,6 +115,7 @@ function pointFor(s, act, c) {
 function decide(s, units) {
   s.foes = [];   // the enemy he knows of: every man within 8 m of a contact (one seen, the rest of his squad with him)
   for (const e of units) if (e.alive && e.team !== s.team && e.kind === 'inf') for (const [, c] of s.contacts) if (clock - c.t <= MEM && Math.hypot(e.x - c.x, e.z - c.z) < 8) { s.foes.push(e); break; }
+  tryToss(s, units);
   const L = s.last; if (!L || clock - L.t > BOUND_MEM) { s.act = null; s.goal = null; return; }
   const c = nearestContactS(s, s.cx, s.cz, MEM) || L, d = Math.hypot(c.x - s.cx, c.z - s.cz);
   let act = choose(s, d);
@@ -123,6 +126,19 @@ function decide(s, units) {
   const there = s.goal && s.men.every(u => (act === 'bound' && u.fi % 2 !== s.half) || Math.hypot(u.gx - u.x, u.gz - u.z) < 1.5);
   if (act === 'bound' && (there || clock - s.goalT > 8)) { s.half ^= 1; s.goal = pointFor(s, act, c); s.goalT = clock; s.c = { x: c.x, z: c.z }; }
   else if (!s.goal || Math.hypot(c.x - s.c.x, c.z - s.c.z) > 4) { s.goal = pointFor(s, act, c); s.c = { x: c.x, z: c.z }; }
+}
+// a grenade: at an enemy seen in the last 2 s who is behind cover that hides half of him or more, or in a house, 8-22 m
+// from a man of ours not pinned; never with one of our own within 8 m of the enemy; one every 6 s at most
+function tryToss(s, units) {
+  if (!s.nades || !toss || clock - s.nadeT < 6) return;
+  for (const [e, c] of s.contacts) {
+    if (clock - c.t > 2 || !e.alive) continue;
+    const by = s.men.filter(u => { const d = Math.hypot(u.x - c.x, u.z - c.z); return !u.pinned && !u.goal && d >= 8 && d <= 22; })
+      .sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z));
+    if (!by.length || coverAt(c.x, c.z, by[0].x, by[0].z).shield < .5 && !e.slot && !e.indoors) continue;
+    if (units.some(f => f.alive && f.team === s.team && Math.hypot(f.x - c.x, f.z - c.z) < 8)) continue;   // (it may land 2.5 m past him)
+    for (const u of by) if (toss(u, c.x, c.z, e)) { s.nades--; s.nadeT = clock; return; }   // the nearest man with a clear throw
+  }
 }
 function nearestContactS(s, x, z, age) { let best = null, bd = 1e9; for (const [e, c] of s.contacts) { if (clock - c.t > age) continue; const d = Math.hypot(c.x - x, c.z - z); if (d < bd) { bd = d; best = c; } } return best; }
 // where u is to go for his squad's act, or null (he fights from where he is). Sets u.gx, u.gz.
