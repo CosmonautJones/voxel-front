@@ -54,4 +54,26 @@ const battle = async (page, t) => {
     `settingsPopover: ${JSON.stringify(s)}`);
 };
 
-module.exports = async (page, t) => { await placed(page, t); await battle(page, t); };
+const setup = async (page, t) => {
+  // setupEdges: Battle's setup lives on the edges: the menu top left, the two sides at the top, the unit tray along the
+  // bottom with FIGHT at its end; nothing is frosted
+  const r = await page.evaluate(() => {
+    const A = RTS.actions; if (A.phase() !== 'setup') A.edit(); A.setMode(0);
+    const R = id => { const b = document.getElementById(id)?.getBoundingClientRect(); return b && { l: b.left, r: b.right, t: b.top, b: b.bottom, cx: (b.left + b.right) / 2 }; };
+    const glass = [...document.querySelectorAll('body *')].filter(e => e.checkVisibility() && getComputedStyle(e).backdropFilter !== 'none').map(e => e.id || e.className);
+    return { W: innerWidth, H: innerHeight, tray: R('tray'), cards: R('cards'), sides: R('sides'), modes: R('modes'), fight: R('fight'),
+      fightInTray: !!document.getElementById('fight')?.closest('#tray'), glass };
+  });
+  const ok = r.tray && r.cards && r.tray.b > r.H - 40 && r.cards.t > r.H - 170 && Math.abs(r.tray.cx - r.W / 2) < 40
+    && r.sides.t < 140 && Math.abs(r.sides.cx - r.W / 2) < 60 && r.fightInTray && r.modes.r < r.W / 2 && r.modes.b < r.H / 2 && !r.glass.length;
+  t.ok(ok, `setupEdges: ${JSON.stringify(r)}`);
+
+  // trayBlocksBoard: a click on a tray card picks the unit and sets nothing down on the table under it
+  const before = await page.evaluate(() => { RTS.actions.clearSide(0); RTS.actions.clearSide(1); return RTS.units.length; });
+  const c = await page.evaluate(() => { const b = document.querySelector('#cards [data-tool="tank"]').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
+  await page.mouse.click(c[0], c[1]); await page.waitForTimeout(150);
+  const after = await page.evaluate(() => ({ n: RTS.units.length, tool: RTS.ui.tool }));
+  t.ok(after.n === before && after.tool === 'tank', `trayBlocksBoard: units ${before} → ${after.n}, tool ${after.tool}`);
+};
+
+module.exports = async (page, t) => { await placed(page, t); await battle(page, t); await setup(page, t); };

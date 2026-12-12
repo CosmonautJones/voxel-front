@@ -22,9 +22,6 @@
   .shade{position:fixed;left:0;right:0;pointer-events:none} #shadeT{top:0;height:130px;background:linear-gradient(rgba(10,12,16,.5),rgba(10,12,16,.18) 55%,transparent)} #shadeB{bottom:0;height:150px;background:linear-gradient(transparent,rgba(10,12,16,.22) 45%,rgba(10,12,16,.55))}
   .ts{text-shadow:0 1px 2px rgba(0,0,0,.75),0 0 12px rgba(0,0,0,.45)}
   h2{margin:0 0 6px;font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--mute)}
-  .seg{display:flex;gap:4px;padding:3px;border-radius:10px;background:rgba(0,0,0,.22)} #conds{margin-top:6px}
-  .seg button{flex:1;height:30px;border-radius:8px;color:var(--mute);font-weight:600;transition:background .15s,color .15s}
-  .seg button:hover{color:var(--chalk)} .seg button.on{background:rgba(244,241,232,.14);color:var(--chalk)}
 
   /* brand */
   #brand{position:fixed;left:max(18px,env(safe-area-inset-left));top:14px;pointer-events:none;text-shadow:0 2px 14px rgba(0,0,0,.35)}
@@ -32,36 +29,44 @@
   #brand span{font-size:13px;letter-spacing:.3em;text-transform:uppercase;color:rgba(244,241,232,.8)}
   #brand i{font-style:normal;text-transform:none;letter-spacing:.08em;color:rgba(244,241,232,.55)}
 
-  /* the army panel */
-  #army{left:max(14px,env(safe-area-inset-left));top:74px;width:300px;max-height:calc(100% - 180px);overflow:auto;padding:14px;display:flex;flex-direction:column;gap:14px;scrollbar-width:thin}
-  #sides{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .side{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 6px;padding:9px 10px;border-radius:11px;background:rgba(0,0,0,.2);border:1px solid transparent;text-align:left;transition:border-color .15s,background .15s}
-  .side b{font-size:18px;font-weight:700} .side span{font-size:12.5px;color:var(--mute);text-align:right}
-  .side i{grid-column:1/-1;height:4px;border-radius:2px;background:rgba(244,241,232,.12);overflow:hidden} .side i s{display:block;height:100%;transition:width .25s}
-  .side em{grid-column:1/-1;font-style:normal;font-size:12.5px;color:var(--mute)}
+  /* the menu, top left, without a box: the mode as tabs, then the field, the light, the difficulty and the budget as chips */
+  #army{position:fixed;left:max(18px,env(safe-area-inset-left));top:78px;width:300px;display:flex;flex-direction:column;gap:9px;max-height:calc(100% - 200px);overflow:auto;scrollbar-width:none}
+  .tabs{display:flex;gap:16px} .tabs button{padding:2px 0 3px;font-size:19px;font-weight:700;letter-spacing:.04em;color:rgba(244,241,232,.62);border-bottom:2px solid transparent} .tabs button:hover{color:var(--chalk)} .tabs button.on{color:var(--chalk);border-color:var(--gold)}
+  .chips{display:flex;flex-wrap:wrap;gap:5px} .chips button{height:25px;padding:0 10px;border-radius:13px;font-size:14px;font-weight:600;color:rgba(244,241,232,.72);background:rgba(10,12,16,.32);border:1px solid rgba(244,241,232,.12)}
+  .chips button:hover{color:var(--chalk);border-color:rgba(244,241,232,.3)} .chips button.on{color:#2a1d05;background:var(--chalk);border-color:var(--chalk);text-shadow:none}
+  #shadeL{top:0;bottom:0;left:0;right:auto;width:360px;background:linear-gradient(90deg,rgba(10,12,16,.42),rgba(10,12,16,.14) 60%,transparent)} body:not([data-phase=setup]) #shadeL{display:none}
+  /* the two sides, at the top in setup: each end its name, units and spend, a line between; click one to pick it */
+  #armiesBox{position:fixed;top:12px;left:50%;transform:translateX(-50%);width:min(760px,calc(100% - 700px));min-width:420px;display:flex;flex-direction:column;align-items:center;gap:4px}
+  #sides{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:0}
+  .side{display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:0 10px;padding:0 0 6px;text-align:left;position:relative}
+  .side.red{grid-template-columns:1fr auto;text-align:right} .side.red b{order:2} .side.red span{order:1}
+  .side b{font-size:26px;font-weight:800;line-height:1} .side span{font-size:14px;color:rgba(244,241,232,.75)}
+  .side i{grid-column:1/-1;height:4px;margin-top:5px;background:rgba(244,241,232,.16);overflow:hidden} .side.red i{direction:rtl} .side i s{display:block;height:100%;transition:width .25s}
+  .side em{grid-column:1/-1;font-style:normal;font-size:13.5px;color:rgba(244,241,232,.75);margin-top:3px}
   .side.blue b{color:var(--blue)} .side.blue i s{background:var(--blue)} .side.red b{color:var(--red)} .side.red i s{background:var(--red)}
-  .side.on{background:rgba(244,241,232,.08)} .side.blue.on{border-color:var(--blue)} .side.red.on{border-color:var(--red)}
-  #cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .card{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:6px 6px 8px;border-radius:12px;background:rgba(0,0,0,.2);border:1px solid transparent;text-align:left;transition:transform .12s,border-color .15s,background .15s}
-  .card:hover{transform:translateY(-1px);background:rgba(244,241,232,.06)}
-  .card.on{border-color:var(--side);background:rgba(244,241,232,.08);box-shadow:0 0 0 3px color-mix(in srgb,var(--side) 25%,transparent)}
-  .card img{width:100%;aspect-ratio:1;border-radius:8px;display:block;background:#1d242c}
-  .card .nm{font-size:16px;font-weight:700;margin-top:4px} .card .ct{position:absolute;top:10px;right:10px;padding:1px 7px;border-radius:9px;background:rgba(var(--ink),.8);color:var(--gold);font-weight:700;font-size:14px}
-  .card .bl{font-size:12.5px;line-height:1.15;color:var(--mute)} .card kbd{position:absolute;top:10px;left:10px}
+  .side:not(.on){opacity:.6} .side:hover{opacity:1} .side.on::after{content:'';position:absolute;bottom:-3px;width:8px;height:8px;border-radius:50%;background:currentColor} .side.blue.on::after{left:0;color:var(--blue)} .side.red.on::after{right:0;color:var(--red)}
+  #sideRow{display:flex;gap:12px;align-items:center} #sideRow button{font-size:14px;font-weight:700;color:rgba(244,241,232,.75);padding:2px 4px} #sideRow button:hover{color:var(--chalk)}
+  /* the tray, along the bottom: a row of unit chips, FIGHT at its end */
+  #tray{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:flex-end;gap:16px;max-width:calc(100% - 120px)}
+  #deployBox{min-width:0} #cards{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-top:8px}
+  .card{position:relative;flex:none;display:grid;grid-template-columns:46px auto;grid-template-rows:auto auto;column-gap:8px;align-items:center;width:150px;padding:5px 10px 5px 5px;border-radius:12px;background:rgba(10,12,16,.55);border:1px solid rgba(244,241,232,.1);text-align:left;transition:transform .12s,border-color .15s,background .15s}
+  .card:hover{transform:translateY(-2px);background:rgba(10,12,16,.7)}
+  .card.on{border-color:var(--side);box-shadow:0 0 0 2px color-mix(in srgb,var(--side) 35%,transparent);transform:translateY(-4px)}
+  .card img{grid-row:1/3;width:46px;height:46px;border-radius:8px;display:block;background:#1d242c;object-fit:cover}
+  .card .nm{font-size:15px;font-weight:700;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .card .ct{color:var(--gold);font-weight:700;font-size:13.5px}
+  .card .bl{display:none} .card kbd{position:absolute;top:-8px;left:-4px;font-size:11px;padding:0 4px;background:rgba(10,12,16,.85)}
   .card.poor{opacity:.45}
-  .card.wide{grid-column:1/-1;display:grid;grid-template-columns:52px 1fr;column-gap:10px;align-items:center;padding:6px 8px}
-  .card.wide img{grid-row:1/3;width:52px} .card.wide .nm{margin:0} .card.wide kbd{left:auto;right:10px;top:8px}
   #undo{display:none;height:40px;padding:0 22px;border-radius:20px;background:var(--glass);border:1px solid var(--line);font-size:17px;font-weight:600}
   @media (pointer:coarse){body[data-sel] #undo{display:block}}
   #plans,#withdraw{height:24px;padding:0 9px;border-radius:6px;color:rgba(244,241,232,.6);font-weight:700;font-size:14px;border:1px solid rgba(244,241,232,.2)} #plans:hover,#withdraw:hover{color:var(--chalk)} #plans.on{color:var(--gold);border-color:var(--gold)}
   .row{display:flex;gap:8px} .row button.act{flex:1;height:34px;border-radius:9px;background:rgba(244,241,232,.1);font-weight:600} .row button.act:hover{background:rgba(244,241,232,.18)}
-  #army .tip{font-size:13px;color:var(--mute);line-height:1.35}
+  .tip{font-size:13.5px;color:var(--mute);line-height:1.4;margin-bottom:8px;max-width:520px}
 
   /* fight */
-  #go{position:fixed;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
-  #fight{height:56px;padding:0 54px;border-radius:28px;background:linear-gradient(180deg,#ffd36b,#f2a91c);color:#2a1d05;font-size:26px;font-weight:800;letter-spacing:.14em;box-shadow:0 8px 30px rgba(242,169,28,.45),inset 0 -3px 0 rgba(0,0,0,.18);transition:transform .12s,filter .15s}
+  #go{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;flex:none}
+  #fight{height:52px;padding:0 40px;border-radius:26px;background:linear-gradient(180deg,#ffd36b,#f2a91c);color:#2a1d05;font-size:26px;font-weight:800;letter-spacing:.14em;box-shadow:0 8px 30px rgba(242,169,28,.45),inset 0 -3px 0 rgba(0,0,0,.18);transition:transform .12s,filter .15s}
   #fight:hover{transform:translateY(-2px);filter:brightness(1.06)} #fight:disabled{filter:grayscale(1) brightness(.75);box-shadow:none;cursor:default;transform:none}
-  #fightHint{font-size:14px;color:var(--chalk);text-shadow:0 1px 8px rgba(0,0,0,.5)}
+  #fightHint{position:absolute;bottom:100%;margin-bottom:8px;width:max-content;max-width:480px;font-size:14px;color:var(--chalk);text-shadow:0 1px 3px rgba(0,0,0,.8),0 0 10px rgba(0,0,0,.5)}
 
   /* battle bar */
   /* the top strip: blue's end, the line between the two sides with the clock and speed under it, red's end; no box */
@@ -110,7 +115,7 @@
   #boot div{text-align:center} #boot b{display:block;font-size:44px;font-weight:800;letter-spacing:.08em} #boot span{color:var(--mute);letter-spacing:.3em;text-transform:uppercase;font-size:13px}
 
   /* phases */
-  body:not([data-phase=setup]) #army, body:not([data-phase=setup]) #go{display:none}
+  body:not([data-phase=setup]) #army, body:not([data-phase=setup]) #tray, body:not([data-phase=setup]) #armiesBox{display:none}
   body[data-phase=setup] #bar, body[data-phase=setup] #feed{display:none} body:not([data-phase=setup]) #brand{display:none}
   body[data-mode=skirmish] #deployBox, body[data-mode=skirmish] #budgetBox, body[data-mode=skirmish] #sideRow, body[data-mode=skirmish] #sbar{display:none}
   .sktip, body[data-mode=skirmish] .tip:not(.sktip){display:none} body[data-mode=skirmish] .sktip{display:block}
@@ -151,34 +156,35 @@
 #diffs{display:none} body[data-mode=skirmish] #diffs, body[data-mode=campaign] #diffs{display:flex} #sup0{color:var(--blue)} #sup1{color:var(--red)} #sup0 small,#sup1 small{font-weight:500;opacity:.7;margin-left:4px}
   @media (max-width:760px){
     #companyP{left:8px;right:8px;width:auto;top:64px;max-height:32vh;padding:10px} #brief{left:8px;right:8px;width:auto;top:64px;max-height:calc(100% - 90px);overflow:auto}
-    #army{top:auto;bottom:96px;left:8px;right:8px;width:auto;max-height:42vh;padding:10px;gap:10px}
-    #cards{grid-template-columns:repeat(4,1fr)} .card .bl,.card kbd{display:none} .card .nm{font-size:13px} .card.wide{grid-template-columns:34px 1fr} .card.wide img{width:34px}
+    #army{top:54px;left:8px;right:8px;width:auto;max-height:34vh;gap:6px} #shadeL{width:100%}
+    #armiesBox{top:auto;bottom:96px;min-width:0;width:calc(100% - 20px)} .side b{font-size:20px}
+    #tray{max-width:calc(100% - 16px);gap:8px} .card{width:118px;grid-template-columns:34px auto} .card img{width:34px;height:34px} .card kbd{display:none} .card .nm{font-size:13px}
     #brand b{font-size:22px} #gear,#view{display:none} #bar{gap:8px;width:calc(100% - 20px)} #bar .n{font-size:24px}
-    #fight{height:48px;padding:0 40px;font-size:22px}
+    #fight{height:44px;padding:0 22px;font-size:19px}
   }
 </style>
 </head>
 <body data-phase="setup">
 <div id="brand"><b>VOXEL FRONT</b><span>Tilt-shift RTS <i>v0.7.1</i></span></div>
 
-<aside id="army" class="panel">
-  <div><h2>Battlefield</h2><div id="modes" class="seg" title="Battle: set out two armies. Skirmish: earn, build and fight. Campaign: The Long Week, eight missions with one company"></div><div id="maps" class="seg"></div><div id="conds" class="seg" title="Conditions (L)"></div><div id="diffs" class="seg" title="How good the red commander is"></div></div>
-  <div id="armiesBox"><h2>Armies <kbd>Tab</kbd></h2><div id="sides"></div></div>
+<aside id="army" class="ts">
+  <div id="modes" class="tabs" title="Battle: set out two armies. Skirmish: earn, build and fight. Campaign: The Long Week, eight missions with one company"></div>
+  <div id="maps" class="chips"></div><div id="conds" class="chips" title="Conditions (L)"></div><div id="diffs" class="chips" title="How good the red commander is"></div>
+  <div id="budgetBox"><div id="budgets" class="chips" title="Budget per side"></div></div>
   <div id="campBox"><h2>The Long Week</h2><div id="missions"></div><div class="row"><button id="cBrief" class="act">Brief</button><button id="cReset" class="act">Reset campaign</button></div></div>
-  <div id="deployBox"><h2>Deploy</h2><div id="cards"></div><div class="row" id="dRow"><button id="dBack" class="act">Back to the briefing</button></div></div>
-  <div id="budgetBox"><h2>Budget per side</h2><div id="budgets" class="seg"></div></div>
-  <div id="sideRow" class="row"><button id="auto" class="act">Auto-fill side</button><button id="clear" class="act">Clear side</button></div>
-  <div class="tip">Pick a unit and click in a zone to set it down: the west zone is blue's, the east red's. Click a squad to plan its route: click the map for waypoints, a building to have riflemen or rockets hold it; right-click undoes. Drag from a selected squad to draw its path, or drag a box round several to send them together. Right-click a squad to take it back. Right-drag turns the view, the wheel zooms, WASD pans.</div>
-  <div class="tip cptip">Click a squad card, then click in the blue zone (west) to set it down; right-click a squad to take it back. Plan routes as in a battle. Veterans wear chevrons; a squad short of men goes in short.</div>
-  <div class="tip sktip">Plan your opening moves, then press Start. Your HQ earns supply, and so does every flag your infantry holds. Select engineers to build (B); click one of your buildings to buy units from it. During the fight, click or box your squads and send them, or drag from them to draw a path. Lose your HQ and you lose.</div>
 </aside>
+<div id="armiesBox" class="ts"><div id="sides"></div><div id="sideRow"><button id="auto">Auto-fill</button><button id="clear">Clear</button><kbd title="Switch side">Tab</kbd></div></div>
+
+<div id="tray">
+  <div id="deployBox"><div id="cards"></div><div id="dRow"><button id="dBack" class="act">Back to the briefing</button></div></div>
+  <div id="go"><button id="undo">Undo point</button><button id="fight">FIGHT</button><div id="fightHint"></div></div>
+</div>
 
 <aside id="companyP" class="panel"><h2>Company <span id="req"></span> <small>requisition</small></h2><div id="company"></div><h2>Recruit</h2><div id="shop"></div></aside>
 <aside id="brief" class="panel"><div id="bDay"></div><h1 id="bTitle"></h1><div id="bText"></div><h2>Orders</h2><div id="bObjs"></div><div class="row"><button id="bBack" class="act">Back</button><button id="bDeploy" class="act go">Deploy</button></div></aside>
 
-<div id="go"><button id="undo">Undo point</button><button id="fight">FIGHT</button><div id="fightHint"></div></div>
 
-<div class="shade" id="shadeT"></div><div class="shade" id="shadeB"></div>
+<div class="shade" id="shadeT"></div><div class="shade" id="shadeB"></div><div class="shade" id="shadeL"></div>
 <div id="bar" class="ts">
   <div class="end blue"><span class="n" id="n0">0</span><b id="sup0"></b></div>
   <div class="mid"><div id="sbar"><i id="sb0"></i><i id="sb1"></i></div><div class="ctl"><span id="clock">0:00</span><div id="speed"><button data-s="0">❚❚</button><button data-s=".5">½×</button><button data-s="1">1×</button><button data-s="2">2×</button><button data-s="4">4×</button></div><button id="plans" title="Show the planned routes (P)">Plans</button><button id="withdraw" title="Give the mission up: a defeat, and the company goes back as it went in">Withdraw</button></div></div>
@@ -197,6 +203,10 @@
   <button id="help">Keys</button>
 </div>
 <div id="keys" class="panel" hidden>
+  <div class="tip how">Pick a unit and click in a zone to set it down: the west zone is blue's, the east red's. Click a squad to plan its route: click the map for waypoints, a building to have riflemen or rockets hold it; right-click undoes. Drag from a selected squad to draw its path, or drag a box round several to send them together. Right-click a squad to take it back. Right-drag turns the view, the wheel zooms, WASD pans.</div>
+  <div class="tip how cptip">Click a squad card, then click in the blue zone (west) to set it down; right-click a squad to take it back. Plan routes as in a battle. Veterans wear chevrons; a squad short of men goes in short.</div>
+  <div class="tip how sktip">Plan your opening moves, then press Start. Your HQ earns supply, and so does every flag your infantry holds. Select engineers to build (B); click one of your buildings to buy units from it. During the fight, click or box your squads and send them, or drag from them to draw a path. Lose your HQ and you lose.</div>
+
   <b>WASD</b> pan · <b>Q E</b> turn · <b>R F</b> tilt · <b>wheel</b> zoom<br>
   <b>Right-drag</b> turn and tilt · <b>Shift-drag</b> pan<br>
   <b>1–6</b> pick a unit · <b>Tab</b> side for Auto-fill / Clear · <b>Space</b> fight / pause<br>
