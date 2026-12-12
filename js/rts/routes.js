@@ -442,7 +442,7 @@ export function routeDir(u, out) {
   if (plan.mode === 'hold') {   // holding the last point: each man to his own spot (not out of cover), and fight from there
     const s = plan.spots && !u.cv && plan.spots[u.spotK]; out.x = out.z = 0; if (!s) return true;
     const d = Math.hypot(s[0] - u.x, s[1] - u.z); if (d < .4) return true;
-    if (d > 6) return toward(u, s, .4, out);
+    if (d > 6) return toward(u, plan.pts.at(-1), 1, out);
     // The leader can arrive while the rear rank is still across a hedge.
     if (!clear(u.x, u.z, s[0], s[1])) return toward(u, s, .4, out);
     steer(u, s[0], s[1], out); return true;
@@ -468,7 +468,7 @@ function inFile(u, L, p, out) {
   const dx = p[0] - L.x, dz = p[1] - L.z, dl = Math.hypot(dx, dz); if (dl < 3) return true;   // the leader's line, from him to the point
   const px = -dz / dl, pz = dx / dl, lat = (u.x - L.x) * px + (u.z - L.z) * pz, c = Math.max(-1, Math.min(1, fileLat(u) - lat));
   const x = out.x + px * c, z = out.z + pz * c, l = Math.hypot(x, z);
-  // Through gaps the route takes priority over staying in formation.
-  if (l > .25 && clear(u.x, u.z, u.x + x / l, u.z + z / l)) { out.x = x / l; out.z = z / l; }
+  // Keep the route direction if lateral steering cancels it.
+  if (l > .001) { out.x = x / l; out.z = z / l; }
   return true;
 }
