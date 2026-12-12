@@ -1,8 +1,8 @@
 # Voxel Front
 
-A tilt-shift real-time strategy game on a destructible voxel engine: a battle simulator, and a skirmish against a red commander with supply, bases and production.
+A tilt-shift real-time strategy game on a destructible voxel engine: a battle simulator, a skirmish against a red commander with supply, bases and production, and a campaign, The Long Week, fought by one company that carries its veterans from mission to mission.
 
-**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.6.0: the battle simulator (rounds 1–5) and the skirmish (round 6).
+**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.7.1: the battle simulator (rounds 1–5), the skirmish (round 6) and the campaign (round 7).
 
 ![Voxel Front on the Farmland map](shots/voxel-front.jpg)
 
@@ -13,7 +13,8 @@ A tilt-shift real-time strategy game on a destructible voxel engine: a battle si
 | ![A night battle on the Village under the light of a flare](shots/vf-night.jpg) | ![A rifle squad running a street under its own smoke screen](shots/vf-smoke.jpg) |
 | ![Engineers pulling back from the doorway their charge has just blown in a wall](shots/vf-breach.jpg) | ![A house cut open with the cutaway, the blue riflemen inside it in plain view](shots/vf-cutaway.jpg) |
 | ![A path drawn down a lane for three squads, with dots where each man will stand at its end](shots/vf-path.jpg) | ![A skirmish on the Village: both HQs, a red barracks and the supply flags between them](shots/vf-skirmish.jpg) |
-| ![Blue engineers putting up a barracks, its walls rising layer by layer inside the frame of the finished building](shots/vf-build.jpg) | |
+| ![Blue engineers putting up a barracks, its walls rising layer by layer inside the frame of the finished building](shots/vf-build.jpg) | ![The Campaign screen: the week's eight missions and the company, with requisition to spend](shots/vf-campaign.jpg) |
+| ![A mission's briefing: the dispatch and its orders, with the old town at night behind it](shots/vf-briefing.jpg) | ![The Long Field: the objectives in the corner, and red chevrons where a wave is about to come in](shots/vf-mission.jpg) |
 
 A miniature war on a table top, seen through a tilt-shift lens. Two armies, blue
 in the west and red in the east, are set out in their deployment zones; press Fight and they find their way to
@@ -27,7 +28,22 @@ engineers, and 600 supply. Your HQ earns 4 supply a second and every supply flag
 Engineers put up a barracks (rocket teams, snipers), a motor pool (tanks) and gun pits (one howitzer each); you buy
 units from your buildings and send them out to take the flags, hold houses and break the enemy. Red is played by a
 commander that builds, buys, takes ground, defends and attacks, and knows only what its men have seen. You win when the
-enemy's HQ falls: shell it or blow it apart until there is no standing room left under its roof.
+enemy's HQ falls: shell it or blow it apart until there is no standing room left under its roof. A **Difficulty** row
+sets the commander: Recruit, Regular (the default) or Veteran.
+
+**Campaign** (the third button on the row) is **The Long Week**: eight missions over seven days across the three maps
+and all four conditions, told in short dispatches from a field officer. You fight them with one **company**: 1st, 2nd
+and 3rd Rifles and 1st Engineers to begin with, and 400 requisition. Each mission is briefed (its map and light load
+behind the dispatch), then deployed: your cards are the company's squads, each set down once, and the mission's
+recruits; a mission may cap how many squads you bring. Objectives sit top left with a live count or timer: clear the
+enemy, hold flags for a time, hold out until the clock runs down, destroy a marked building (a red pennant over it), or
+break the enemy HQ; bonus objectives (losses, time, a building to keep standing under a blue pennant) earn stars.
+Red sends **waves** in from the east edge on a timetable, warned three seconds ahead by a message and red chevrons
+where they will come in. After a victory the squads with anyone left alive stay in the company with the men they have
+left (topped up for 60 requisition a man), the dead are listed as fallen, and requisition comes in: 150 a star and 5 a
+kill, spent on new squads of the types the week has unlocked (rockets after mission 2, tanks after 3, snipers after 4,
+howitzers after 6). A defeat, or Retry, puts the company back as it went in; a run is never lost for good, and any
+mission won can be played again. Progress is saved in the browser.
 
 | Input | Action |
 | --- | --- |
@@ -47,6 +63,8 @@ enemy's HQ falls: shell it or blow it apart until there is no standing room left
 | P | Show plans in battle |
 | C | Director camera, which follows the fighting |
 | T, L | Tilt-shift on or off; the conditions (Day, Dusk, Night, Fog), set before the battle |
+| Campaign: click a mission, Brief | Load its briefing; double-click a mission to brief it at once. Deploy (or Space) goes on to setting out |
+| Campaign: click a squad card, then the blue zone | Set that squad down (1–9 pick a card); right click takes it back. Continue after the debrief goes back to the Campaign screen, Retry plays the mission again |
 
 - **Units:** riflemen (six to a squad) fire only on what they can see. A rocket team fires into the wall an enemy
   was just seen behind and is the answer to tanks. Tanks fire on armour and walls, rake infantry with the coax gun and
@@ -123,6 +141,12 @@ enemy's HQ falls: shell it or blow it apart until there is no standing room left
   sniper, keeping 150 in reserve; sends squads in pairs to the flags it doesn't hold and keeps one at each it does;
   sends the squads near a building after any enemy seen within 30 m of it; and attacks when its army has been half as
   strong again as what it has seen of yours for 30 s: your nearest flag first, then your HQ once it has seen it.
+- **Veterancy:** every kill earns the killer's squad xp (a tank or a gun, 2). At 4, 10 and 20 xp a squad becomes
+  Corporal, Sergeant and Veteran: each rank tightens its aim by 10 % and quickens its reload by 5 %, and it takes 12 %
+  less suppression (a Veteran: 30 %, 15 % and 36 %). Chevrons over the squad show its rank, a star for a Veteran.
+- **Difficulty:** Recruit gives red 75 % income, a thought every 2 s, an attack only at twice your seen strength with
+  six squads, and 250 kept back; Veteran 125 %, 0.7 s, 1.25× and four squads, 100 kept back. Regular is the commander
+  above. Battle missions scale red's set-out the same way (×0.8, ×1, ×1.2); the last mission plays a notch harder.
 - **How it is drawn:** the board is 96 m across, a 480² voxel grid. The tilt-shift is a two-pass blur whose radius grows
   with distance from a focus band; the further out the camera, the stronger the blur and the narrower the band, so
   the wide view reads as the smallest model. Bloom and a colour grade go on top. Units route on a
@@ -138,7 +162,10 @@ enemy's HQ falls: shell it or blow it apart until there is no standing room left
   drag-select, formations and drawn-path simplifying; `spots.js` where each man stands at the end of a route;
   `cutaway.js` which buildings the cutaway opens; `skirmish.js` supply, the flags and the skirmish's end; `bases.js`
   the HQ and the buildings engineers put up, and production; `footprint.js` the placing footprint and the frames of
-  buildings going up; `flags.js` the supply flags; `commander.js` the red commander; `ui.js` the setup and battle interface; `map.js` the three battlefields; `post.js` the
+  buildings going up; `flags.js` the supply flags; `commander.js` the red commander and its difficulty; `campaign.js` The Long Week's
+  missions, the company, requisition and the save; `objectives.js` a mission's objectives, stars and lines;
+  `waves.js` and `wavemark.js` red's waves and their chevrons; `veteran.js` ranks and xp; `pennant.js` the marked
+  buildings; `ui.js` the setup and battle interface; `map.js` the three battlefields; `post.js` the
   tilt-shift, bloom and grade; `camera.js` the camera; `models.js` the voxel models; `routedraw.js` the route marks.
 - `js/*.js`: the voxel engine, copied from [voxel-demolition](https://github.com/CosmonautJones/voxel-demolition): the
   world grid, the structural solver, physics, effects, rendering and audio. Voxel Front uses it unchanged but for two

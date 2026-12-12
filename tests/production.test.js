@@ -22,7 +22,7 @@ module.exports = async (page, t) => {
   });
   t.ok(q.r.join() === 'ok,ok,locked' && q.paid === 480 && q.out.length === 2 && Math.abs(q.out[0] - 12) <= 1 && Math.abs(q.out[1] - 24) <= 1 && q.left === 0,
     `queueAndRally: ${JSON.stringify(q)}`);
-  t.ok(q.types.join() === 'rifle,rifle' && q.at.every(d => d >= 0 && d < 5), `queueAndRally: at the rally: ${JSON.stringify(q.at)}`);
+  t.ok(q.types.join() === 'rifle,rifle' && q.at.every(d => d >= 0 && d < 6.5), `queueAndRally: at the rally: ${JSON.stringify(q.at)}`);   // the second squad stands beside the first (the door is 13 m off)
 
   // refund: the last one queued comes off and its cost comes back; poor and full say so
   const f = await page.evaluate(async () => {
