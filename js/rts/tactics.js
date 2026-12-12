@@ -4,6 +4,7 @@
 import { TYPES } from './config.js';
 import { canWalk, cellOf } from './nav.js';
 import { coverAt } from './cover.js';
+import { sites, siteAt } from './sites.js';
 
 export const MEM = 8;              // seconds a squad remembers an enemy it has lost sight of
 export const BODY_W = .54, BODY_H = 1.68;
@@ -76,6 +77,8 @@ export const tacticsClock = () => clock;
 // fallBack outgunned 1:3 or worse and half its men pinned: back 8-17 m, into the best cover there
 // Each man goes to his own point, the squad's point plus his place in a line across the way to the enemy, 2.5 m apart.
 let sight = () => true, paths = () => null, toss = null;
+// switches for tests that check something else: nades false, and no squad throws
+export const tacticsOpts = { nades: true };
 // toss(u, x, z, e): u throws a grenade at e, last seen at (x, z), if he has a clear throw: true if he threw (units.js)
 export function setToss(fn) { toss = fn; }
 export function setSight(fn) { sight = fn; }
@@ -130,12 +133,13 @@ function decide(s, units) {
 // a grenade: at an enemy seen in the last 2 s who is behind cover that hides half of him or more, or in a house, 8-22 m
 // from a man of ours not pinned; never with one of our own within 8 m of the enemy; one every 6 s at most
 function tryToss(s, units) {
-  if (!s.nades || !toss || clock - s.nadeT < 6) return;
+  if (!s.nades || !toss || !tacticsOpts.nades || clock - s.nadeT < 6) return;
   for (const [e, c] of s.contacts) {
     if (clock - c.t > 2 || !e.alive) continue;
     const by = s.men.filter(u => { const d = Math.hypot(u.x - c.x, u.z - c.z); return !u.pinned && !u.goal && d >= 8 && d <= 22; })
       .sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z));
-    if (!by.length || coverAt(c.x, c.z, by[0].x, by[0].z).shield < .5 && !e.slot && !e.indoors) continue;
+    const st = sites[siteAt(c.x, c.z)];
+    if (!by.length || coverAt(c.x, c.z, by[0].x, by[0].z).shield < .5 && !e.slot && !(st && !st.dead)) continue;
     if (units.some(f => f.alive && f.team === s.team && Math.hypot(f.x - c.x, f.z - c.z) < 8)) continue;   // (it may land 2.5 m past him)
     for (const u of by) if (toss(u, c.x, c.z, e)) { s.nades--; s.nadeT = clock; return; }   // the nearest man with a clear throw
   }

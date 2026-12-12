@@ -2,6 +2,7 @@
 // that shows him, step back from the window when pinned under fire, and a squad near the door goes in rather than stopping outside.
 // The Village house at voxel (152, 140): x 30.4-36.8, z 28-34.4 m, its door on the front (z = 28) wall at x 34-36.
 module.exports = async (page, t) => {
+  await page.evaluate(async () => { (await import('./js/rts/tactics.js')).tacticsOpts.nades = false; });   // no grenades here: grenades.test
   const setup = (squads) => page.evaluate(async (squads) => {
     const A = RTS.actions, S = await import('./js/rts/sites.js');
     if (RTS.G.phase !== 'setup') A.edit(); A.setMap(0); A.clearSide(0); A.clearSide(1);
