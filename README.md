@@ -45,6 +45,15 @@ kill, spent on new squads of the types the week has unlocked (rockets after miss
 howitzers after 6). A defeat, or Retry, puts the company back as it went in; a run is never lost for good, and any
 mission won can be played again. Progress is saved in the browser.
 
+**The interface** (round 8, in progress) keeps to the edges of the table, so the board stays clear. In setup the
+battlefield menu (mode, map, light, difficulty, budget) runs down the left edge, the two sides sit in the strip at the
+top, and the unit cards lie in a tray along the bottom with Fight at its right end. In battle a thin strip across the
+top carries each side's men and supply, the balance of strength, the clock, the speed, Plans and Withdraw; the kill
+feed runs down the right edge and the objectives down the left, as text on the table rather than in boxes. A message
+about a place floats over that place with a short stem down to it (a wave's way in, a building put up, a rally
+point), and other messages are a caption low in the middle. The view settings (miniature, light, director camera,
+keys) open from the ⚙ in the bottom right corner.
+
 | Input | Action |
 | --- | --- |
 | 1–6 | Pick a unit: riflemen, rocket team, tank, howitzer, sniper team, engineers (during the battle: 1–4 set the speed ½×, 1×, 2×, 4×) |
@@ -61,6 +70,7 @@ mission won can be played again. Progress is saved in the browser.
 | Click one of your buildings (skirmish) | Its panel: click a card to buy (paid when queued, five at most), right click a card to take the last off, click the map to set where new units gather. A building still going up can be cancelled for the unbuilt share back |
 | Mouse wheel, right drag, shift or middle drag | Zoom, turn, pan (WASD pans, Q/E turn, R/F tilt) |
 | P | Show plans in battle |
+| ⚙ (bottom right) | View settings and the keys |
 | C | Director camera, which follows the fighting |
 | T, L | Tilt-shift on or off; the conditions (Day, Dusk, Night, Fog), set before the battle |
 | Campaign: click a mission, Brief | Load its briefing; double-click a mission to brief it at once. Deploy (or Space) goes on to setting out |

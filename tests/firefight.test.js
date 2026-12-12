@@ -1,0 +1,48 @@
+// Firefights, measured: two rifle squads with no orders meet across open ground. They should stop at fighting range
+// and trade fire from cover (not walk into each other), keep their marks, stay together as squads, and still settle it.
+const PROBE = async (page, map, sec) => page.evaluate(async ([map, sec]) => {
+  const A = RTS.actions, U = await import('./js/rts/units.js');
+  if (RTS.G.phase !== 'setup') A.edit(); A.setMode(0); A.setMap(map); A.setCond(0); A.clearSide(0); A.clearSide(1);
+  RTS.place('rifle', 0, 20, 50); RTS.place('rifle', 1, 76, 50); A.fight(); RTS.cam.director = false;
+  const men = RTS.units.filter(u => u.type === 'rifle'), dt = 1 / 30;
+  let contact = -1, closest = 1e9, still = 0, fighting = 0, switches = 0, spread = 0, spreadN = 0, t = 0;
+  const shotD = [], last = new Map(), seen = new Set();
+  for (; t < sec; t += dt) {
+    RTS.tick(dt, 1);
+    for (const s of U.shots) if (s.src && s.kind === 'bullet' && !seen.has(s)) { seen.add(s); const e = s.src.tgt; if (e) shotD.push(Math.hypot(e.x - s.src.x, e.z - s.src.z)); }
+    const live = men.filter(u => u.alive), b = live.filter(u => !u.team), r = live.filter(u => u.team);
+    if (!b.length || !r.length) break;
+    let dmin = 1e9; for (const p of b) for (const q of r) dmin = Math.min(dmin, Math.hypot(p.x - q.x, p.z - q.z));
+    if (contact < 0 && live.some(u => u.tgt && u.los && u.tgt.kind === 'inf')) contact = t;
+    if (contact >= 0) closest = Math.min(closest, dmin);
+    for (const u of live) {
+      const k = last.get(u); if (k !== undefined && u.tgt && k && u.tgt !== k && k.alive) switches++; if (u.tgt) last.set(u, u.tgt);
+      if (u.tgt && u.los && Math.hypot(u.tgt.x - u.x, u.tgt.z - u.z) <= u.T.range) { fighting++; if (u.moving < .2) still++; }
+    }
+    if (contact < 0 && (Math.round(t / dt) % 15 === 0)) for (const s of [b, r]) {
+      const cx = s.reduce((a, u) => a + u.x, 0) / s.length, cz = s.reduce((a, u) => a + u.z, 0) / s.length;
+      spread += Math.max(...s.map(u => Math.hypot(u.x - cx, u.z - cz))); spreadN++;
+    }
+  }
+  shotD.sort((a, b) => a - b);
+  const alive = [0, 1].map(k => men.filter(u => u.alive && u.team === k).length);
+  return { map, contact: +contact.toFixed(1), closest: +closest.toFixed(1), shotMed: +(shotD[shotD.length >> 1] || 0).toFixed(1), shots: shotD.length,
+    still: +(still / Math.max(1, fighting)).toFixed(2), switchesPerMin: +(switches / Math.max(1, men.length) / (t / 60)).toFixed(1),
+    spread: +(spread / Math.max(1, spreadN)).toFixed(1), t: +t.toFixed(1), alive };
+}, [map, sec]);
+
+module.exports = async (page, t) => {
+  for (const map of [2, 0]) {
+    const r = await PROBE(page, map, 120); t.log(JSON.stringify(r));
+    // holdsAtRange: after contact no man walks within 12 m of an enemy, and men in a fight stand to fire most of the time
+    t.ok(r.closest >= 12 && r.still >= .75, `holdsAtRange (map ${map}): closest ${r.closest} m after contact, ${Math.round(r.still * 100)}% of fighting time standing`);
+    // fightsAtRange: half the rounds go at marks 15 m or more away
+    t.ok(r.shotMed >= 15, `fightsAtRange (map ${map}): median ${r.shotMed} m over ${r.shots} rounds`);
+    // keepsMarks: fewer than 3 changes of mark a man a minute (a mark that died doesn't count)
+    t.ok(r.switchesPerMin < 3, `keepsMarks (map ${map}): ${r.switchesPerMin} switches a man a minute`);
+    // squadsTogether: on the way in, no man is more than 7 m from his squad's middle, on average
+    t.ok(r.spread <= 7, `squadsTogether (map ${map}): ${r.spread} m`);
+    // settles: one side is broken inside two minutes
+    t.ok(!r.alive[0] || !r.alive[1] || r.t < 120, `settles (map ${map}): ${r.t} s, left ${r.alive}`);
+  }
+};
