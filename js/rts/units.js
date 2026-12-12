@@ -11,6 +11,7 @@ import { sites, siteAt } from './sites.js';
 import { soldierGeo, legGeo, headlessGeo, gibParts, makeTank, makeGun, SS } from './models.js';
 import { flowDir, groundAt, canWalk, navAround, buildField, coverToward, rough, cellOf, door } from './nav.js';
 import { coverAt } from './cover.js';
+import { stepTactics, clearTactics, squadOf, nearestContact, holdRange, sawEnemy } from './tactics.js';
 import { dig } from './terrain.js';
 import { scorch, blood } from './map.js';
 import { findCover, claimCell, releaseCell, clearClaims, poseFor } from './cover.js';
@@ -132,7 +133,7 @@ function dropUnit(i) {
   if (u.V) { const k = vehicles.indexOf(u.V); if (k >= 0) vehicles.splice(k, 1); }
   units.splice(i, 1);
 }
-export function clearUnits(team) { clearPlans(); for (let i = units.length - 1; i >= 0; i--) if (team == null || units[i].team === team) { releaseCell(units[i]); dropUnit(i); } if (team == null) clearClaims(); for (let i = gibs.length - 1; i >= 0; i--) if (team == null || gibs[i].team === team) gibs.splice(i, 1); if (team == null) { shots.length = 0; stats.feed.length = 0; } }
+export function clearUnits(team) { clearPlans(); if (team == null) clearTactics(); for (let i = units.length - 1; i >= 0; i--) if (team == null || units[i].team === team) { releaseCell(units[i]); dropUnit(i); } if (team == null) clearClaims(); for (let i = gibs.length - 1; i >= 0; i--) if (team == null || gibs[i].team === team) gibs.splice(i, 1); if (team == null) { shots.length = 0; stats.feed.length = 0; } }
 export function resetStats() { stats.lost = [0, 0]; stats.value = [0, 0]; stats.shots = 0; stats.kills = [0, 0]; stats.feed.length = 0; stats.seenT = -1; clock = 0; }
 export const alive = t => units.reduce((n, u) => n + (u.alive && u.team === t ? 1 : 0), 0);
 export const strength = t => units.reduce((n, u) => n + (u.alive && u.team === t ? u.T.cost / u.T.squad * (u.hp / u.T.hp) : 0), 0);
@@ -191,7 +192,7 @@ function acquire(u) {
   const T = u.T; let best = null, bd = 1e9, blind = null, bbd = 1e9, flash = null, fd = 1e9;
   u.blindF = false;
   if (u.slot && u.pinned) { u.tgt = null; u.los = false; return; }   // down below the sill
-  const cand = [];
+  const cand = [], sq = squadOf(u.grp);
   for (const e of units) {
     if (!e.alive || e.team === u.team || e.slot && e.pinned) continue;
     const d = Math.hypot(e.x - u.x, e.z - u.z);
@@ -207,16 +208,22 @@ function acquire(u) {
       continue;
     }
     if (u.type === 'sniper') { if (e.kind !== 'tank') cand.push([d + (PRIO[e.type] ?? 0), e, d]); continue; }   // a sniper picks his mark, and leaves tanks alone
-    cand.push([d - (u.type === 'rocket' && e.kind !== 'inf' ? 10 : 0), e, d]);
+    const on = (sq?.on.get(e) || 0) - (u.tgt === e ? 1 : 0);   // squadmates already on him: spread the fire
+    cand.push([d - (u.type === 'rocket' && e.kind !== 'inf' ? 10 : 0) + (sq && on >= Math.ceil(sq.n / 2) ? 12 : on * 1.5), e, d]);
   }
   if (u.kind === 'gun') { u.tgt = best || siegePost(u); u.los = !!best; return; }
   cand.sort((a, b) => a[0] - b[0]);
+  const cur = u.tgt;
+  if (cur && cur.alive && cur.kind === 'inf' && cur.team !== u.team && u.kind === 'inf' && u.type !== 'sniper' && u.los) {
+    const dc = Math.hypot(cur.x - u.x, cur.z - u.z), b = cand[0];
+    if (dc <= sightOf(u, cur) && dc <= T.range + 4 && (!b || b[1] === cur || b[2] >= dc * .6 && b[1] !== u.hitBy) && los(u, cur)) { cur.spotT = clock; stats.seenT = clock; sawEnemy(u, cur); return; }
+  }
   for (let i = 0; i < cand.length && i < 4; i++) {
     const e = cand[i][1];
     if (los(u, e)) { e.spotT = clock; best = e; break; }
     if (!blind && cand[i][2] <= T.range && clock - e.spotT < 3) { blind = e; bbd = cand[i][2]; }
   }
-  if (best) { u.tgt = best; u.los = true; stats.seenT = clock; }
+  if (best) { u.tgt = best; u.los = true; stats.seenT = clock; if (u.kind === 'inf') sawEnemy(u, best); }
   else if (blind && u.kind !== 'inf' || blind && u.type === 'rocket' && bbd < T.range * .8) { u.tgt = blind; u.los = false; }   // a tank, or a rocket man, will fire into the wall a seen enemy is behind
   else if (flash) { u.tgt = flash; u.los = false; u.blindF = true; }   // at the flash, never a sighting
   else { u.tgt = siegePost(u); u.los = false; }   // no one to shoot: an enemy building, if one is in reach
@@ -357,7 +364,7 @@ function unseenFire(u, src) {
 }
 function hurt(u, dmg, kx, ky, kz, src, why = 'fire', sev = 0) {
   if (!u.alive || dmg <= 0) return;
-  u.hp -= dmg; u.dmgT = 3; unseenFire(u, src);
+  u.hp -= dmg; u.dmgT = 3; if (src) u.hitBy = src; unseenFire(u, src);
   if (src && src.alive && !u.tgt) { u.tgt = src; u.think = .4; }
   if (u.hp <= 0) { if (src) { stats.kills[src.team]++; creditKill(src, u); } kill(u, kx, ky, kz, why, sev); }
 }
@@ -439,6 +446,7 @@ let fieldT = 0, fieldSide = 0; const screen = [0, 0];
 export function stepBattle(dt) {
   clock += dt;
   stepPlans(dt, units, clock);
+  stepTactics(dt, units);
   if ((fieldT -= dt) <= 0) {   // re-plan each side's routes in turn
     fieldT = .35; const t = fieldSide, src = [], held = new Set();
     for (const e of units) if (e.alive && e.team !== t) {
@@ -554,6 +562,8 @@ function stepUnit(u, dt) {
       if (u.halt > 0) { u.halt -= dt; move = false; turnTo(u, bear, 9, dt); if (shoot && u.cd <= 0 && Math.abs(wrap(bear - u.h)) < .25) shotAt(u, e, d, spr); }
       else if (shoot && (u.los || u.blindF) && u.cd <= 0) { u.halt = .4; move = false; }
     }
+    const sq = !push && !u.slot && !shoot && !(u.cv && !u.inCover) ? squadOf(u.grp) : null, c = sq && sq.lineT < 6 && nearestContact(u.grp, u.x, u.z, 6);
+    if (c && c.d < holdRange(u.type) + 6) { move = false; turnTo(u, Math.atan2(c.x - u.x, c.z - u.z), 4, dt); }   // the man he was shooting dropped out of sight: hold, don't walk in
     if (u.slot) {   // pinned at his window he steps back and aside into the room, out of its line; then back to it
       const q = u.slot, sp = backSpot(u, q), tx = u.pinned ? sp[0] : q.x, tz = u.pinned ? sp[1] : q.z, l = Math.hypot(tx - u.x, tz - u.z);
       if (l > .02) { const st = Math.min(l, 2.6 * dt); u.x += (tx - u.x) / l * st; u.z += (tz - u.z) / l * st; u.moving = 1; }
@@ -639,7 +649,11 @@ function moveUnit(u, dt, e) {
   else if (routeDir(u, tmp)) { if (!tmp.x && !tmp.z) { u.moving = Math.max(0, u.moving - dt * 4); return; } }   // on his squad's route, or waiting for it
   else if (u.type === 'sniper' && perchDir(u, dt, tmp)) { if (!tmp.x && !tmp.z) { u.moving = Math.max(0, u.moving - dt * 4); return; } }   // to his perch, or on it
   else if (u.kind === 'inf' && leaveDir(u, tmp)) {}   // called out of a building: out by its door first
-  else flowDir(u.team, u.x, u.z, tmp);
+  else {
+    flowDir(u.team, u.x, u.z, tmp);
+    const s = u.kind === 'inf' && squadOf(u.grp);   // strung out more than 6 m from the squad's middle: close up as he goes
+    if (s && s.n > 1) { const ox = s.cx - u.x, oz = s.cz - u.z, l = Math.hypot(ox, oz); if (l > 6) { tmp.x += ox / l; tmp.z += oz / l; const m = Math.hypot(tmp.x, tmp.z) || 1; tmp.x /= m; tmp.z /= m; } }
+  }
   let dx = tmp.x, dz = tmp.z;
   if (!dx && !dz) {   // no route: walk straight at the enemy, or hold
     if (!e) { u.moving = Math.max(0, u.moving - dt * 4); return; }
@@ -683,15 +697,18 @@ function faceBlocked(u, hx, hz, d, hw, top) {   // blocks in a vehicle's way: ac
   return false;
 }
 
+const open = u => { const m = planOf(u)?.mode; return m !== 'occupy' && m !== 'breach' && !sites[siteAt(u.x, u.z)]; };   // not through doors or indoors
 function separate(dt) {   // keep men from standing in each other, and out of the way of tanks
   const n = units.length;
   for (let i = 0; i < n; i++) {
     const a = units[i]; if (!a.alive) continue;
     for (let j = i + 1; j < n; j++) {
       const b = units[j]; if (!b.alive) continue;
-      const dx = b.x - a.x, dz = b.z - a.z, R = a.T.r + b.T.r + .25, d2 = dx * dx + dz * dz;
+      const dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz;
+      const mates = a.grp === b.grp && a.kind === 'inf' && b.kind === 'inf' && (a.moving > .3 || b.moving > .3) && !a.slot && !b.slot && !a.inCover && !b.inCover && open(a) && open(b);
+      const R = mates ? 2 : a.T.r + b.T.r + .25;   // on the move a squad keeps two metres between its men: one grenade, one man
       if (d2 >= R * R || d2 < 1e-6) continue;
-      const d = Math.sqrt(d2), push = (R - d) * Math.min(1, dt * 8), wa = a.kind === 'inf' ? (b.kind === 'inf' ? .5 : .95) : (b.kind === 'inf' ? .05 : .5), wb = 1 - wa;
+      const d = Math.sqrt(d2), push = (R - d) * Math.min(1, dt * (mates && d > .95 ? 3 : 8)), wa = a.kind === 'inf' ? (b.kind === 'inf' ? .5 : .95) : (b.kind === 'inf' ? .05 : .5), wb = 1 - wa;
       const nx = dx / d * push, nz = dz / d * push;
       if (a.slot || a.kind === 'inf' && !walkable(a, a.x - nx * wa, a.z - nz * wa)) {} else { a.x -= nx * wa; a.z -= nz * wa; }   // a man at his window stays put
       if (b.slot || b.kind === 'inf' && !walkable(b, b.x + nx * wb, b.z + nz * wb)) {} else { b.x += nx * wb; b.z += nz * wb; }

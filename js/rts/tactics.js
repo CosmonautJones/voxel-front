@@ -27,23 +27,32 @@ export const holdRange = type => +(effRange(type) * .85).toFixed(2);
 export const squads = new Map();
 let clock = 0;
 export function clearTactics() { squads.clear(); clock = 0; }
+// where a man walks beside his leader on the march: two files, two metres either side of the leader's line
+export const fileLat = u => !u.fi ? 0 : (u.fi % 2 ? -2 : 2);
 export const squadOf = g => squads.get(g) || null;
 
 export function stepTactics(dt, units) {
   clock += dt;
-  for (const s of squads.values()) { s.n = 0; s.line = false; }
+  for (const s of squads.values()) { s.n = 0; s.line = false; s.cx = s.cz = 0; s.on = new Map(); }
   for (const u of units) {
     if (!u.alive || u.kind !== 'inf') continue;
-    let s = squads.get(u.grp); if (!s) squads.set(u.grp, s = { contacts: new Map(), lineT: 99, n: 0, line: false });
-    s.n++;
-    if (u.tgt && u.tgt.alive && u.los && u.tgt.team !== u.team && u.tgt.kind) { s.line = true; s.contacts.set(u.tgt, { x: u.tgt.x, z: u.tgt.z, t: clock }); }
+    let s = squads.get(u.grp); if (!s) squads.set(u.grp, s = { contacts: new Map(), lineT: 99, n: 0, line: false, cx: 0, cz: 0, on: new Map() });
+    u.fi = s.n; s.n++; s.cx += u.x; s.cz += u.z;   // his place in the order of march
+    if (u.tgt) s.on.set(u.tgt, (s.on.get(u.tgt) || 0) + 1);   // how many of them are on each mark
+    if (u.tgt && u.tgt.alive && u.los && u.tgt.team !== u.team) s.line = true;
     if (u.supFrom && u.supT < .1) s.fired = { x: u.supFrom.x, z: u.supFrom.z, t: clock };   // fired on from there
   }
   for (const [g, s] of squads) {
     if (!s.n) { squads.delete(g); continue; }
-    s.lineT = s.line ? 0 : s.lineT + dt;
+    s.lineT = s.line ? 0 : s.lineT + dt; s.cx /= s.n; s.cz /= s.n;
     for (const [e, c] of s.contacts) if (!e.alive || clock - c.t > MEM) s.contacts.delete(e);
   }
+}
+// a man has just checked his line to e and has it: his squad knows where e is (only then: between looks, a man who
+// has moved out of sight is where he was last seen)
+export function sawEnemy(u, e) {
+  let s = squads.get(u.grp); if (!s) squads.set(u.grp, s = { contacts: new Map(), lineT: 99, n: 0, line: false, cx: u.x, cz: u.z, on: new Map() });
+  s.contacts.set(e, { x: e.x, z: e.z, t: clock });
 }
 // the squad's nearest fresh contact to (x, z) (seen within `age` s): { x, z, t, e, d } or null
 export function nearestContact(g, x, z, age = MEM) {

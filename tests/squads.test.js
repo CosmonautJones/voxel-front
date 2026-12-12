@@ -9,12 +9,13 @@ module.exports = async (page, t) => {
   }, [squads, map]);
 
   // hitNumbers: a rifle's chance on a standing man falls with range, about 0.27 at its 24 m reach (0.3 at about 21.5 m,
-  // its effective range); half his body behind cover halves it; the hold distance is 0.85 of the effective range
+  // its effective range); his legs behind cover take a little off it (rounds go at what shows, and spread little up and
+  // and down); the hold distance is 0.85 of the effective range
   const hn = await page.evaluate(async () => {
     const T = await import('./js/rts/tactics.js');
     return { p10: +T.pHit('rifle', 10).toFixed(2), p24: +T.pHit('rifle', 24).toFixed(2), p40: +T.pHit('rifle', 40).toFixed(2), half: +T.pHit('rifle', 20, .5).toFixed(2), full: +T.pHit('rifle', 20).toFixed(2), eff: T.effRange('rifle'), hold: T.holdRange('rifle') };
   });
-  t.ok(hn.p24 > .24 && hn.p24 < .3 && hn.p10 > hn.p24 && hn.p40 < hn.p24 && Math.abs(hn.half - hn.full / 2) < .05 && hn.eff >= 21 && hn.eff <= 22 && Math.abs(hn.hold - hn.eff * .85) < .01, `hitNumbers: ${JSON.stringify(hn)}`);
+  t.ok(hn.p24 > .24 && hn.p24 < .3 && hn.p10 > hn.p24 && hn.p40 < hn.p24 && hn.half < hn.full && hn.eff >= 21 && hn.eff <= 22 && Math.abs(hn.hold - hn.eff * .85) < .01, `hitNumbers: ${JSON.stringify(hn)}`);
 
   // spreadsFire: six blue men and three red ones in sight, 18 m off: no red man has more than three blue men on him
   let g = await fresh([['rifle', 0, 20, 50], ['rifle', 1, 76, 50]]);

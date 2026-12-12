@@ -22,12 +22,14 @@ export function findCover(u, tx, tz, R = 4, safe = false) {
     const x = cx + dx + .5, z = cz + dz + .5, d = Math.hypot(x - u.x, z - u.z);
     if (d > R + .5 || x < 0 || z < 0 || x >= NC || z >= NC || !canWalk(x, z)) continue;
     const c = claims[cellOf(x, z)]; if (c && c !== u.id) continue;
+    if (spaced(u, x, z)) continue;   // a squadmate's cover next door: a man to each two metres
     const k = coverAt(x, z, tx, tz); if (k.shield < .25 || !safe && !k.over) continue;
     const s = safe ? k.shield * 10 - d : -d + k.shield * .5;
     if (s > bs) { bs = s; best = { x, z, ...k }; }
   }
   return best;
 }
+const spaced = (u, x, z) => { for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { if (!a && !b) continue; const c = claims[cellOf(x + a, z + b)]; if (c && c !== u.id) return true; } return false; };
 export function claimCell(u, x, z) { releaseCell(u); const k = cellOf(x, z); claims[k] = u.id; u.claimK = k; }
 export function releaseCell(u) { if (u.claimK != null && claims[u.claimK] === u.id) claims[u.claimK] = 0; u.claimK = null; }
 export function clearClaims() { claims.fill(0); }

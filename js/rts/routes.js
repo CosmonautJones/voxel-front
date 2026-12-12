@@ -6,6 +6,7 @@ import { fillField, flowDirF, cellOf, canWalk, doorOpen, nav } from './nav.js';
 import { NC, ZONES, ZZ } from './config.js';
 import { sites, siteAt, siteAlive, claimSlot, freeSlots, retireDoors } from './sites.js';
 import { seesFrom } from './units.js';
+import { holdRange, nearestContact, squadOf, fileLat } from './tactics.js';
 import { addCloud } from './smoke.js';
 import { breaches, breachOf, stepBreach, stepBreaches, clearBreaches } from './breach.js';
 import { sightOf } from './conditions.js';
@@ -180,13 +181,14 @@ export function stepPlans(dt, units, t = 0) {
       if (!L) { if (plan.occ >= 0 && plan.mode !== 'hunt') giveUp(plan, units); plans.delete(plan.grp); continue; }
       plan.lx = L.x; plan.lz = L.z; plan.stuck = 0;
     }
-    // pushing on: a squad on the move fires as it goes, and stops to fight only when an enemy it can see is within
-    // 12 m or it has lost half its men (once). It goes on after 3 s with nothing in sight; a held point is given up
+    // pushing on: a squad on the move fires as it goes, and stops to fight when an enemy it can see is within its hold
+    // range (about 18 m for rifles: tactics.js) or it has lost half its men (once). It goes on after 6 s with nothing in
+    // sight and no contact near; a held point is given up
     // for hunting after 20 s with nothing in sight.
     let sight = false, close = false, alive = 0, pinned = 0;
     for (const u of units) if (u.grp === plan.grp && u.alive) {
       alive++; if (u.pinned) pinned++; const e = u.tgt;
-      if (e && e.alive && u.los) { sight = true; if (Math.hypot(e.x - u.x, e.z - u.z) < 12) close = true; }
+      if (e && e.alive && u.los) { sight = true; if (Math.hypot(e.x - u.x, e.z - u.z) < holdRange(u.type)) close = true; }   // in reach: stop and fight it
     }
     plan.quiet = sight ? 0 : plan.quiet + dt;
     // smoke when in trouble: a squad on its way with no smoke of its own planned, a man hit (or down) or pinned, and
@@ -199,7 +201,7 @@ export function stepPlans(dt, units, t = 0) {
       if (stepBreach(plan, dt, units)) continue;
       if (plan.mode === 'breach') { plan.i = plan.breach.i; advance(plan); plan.quiet = 0; plan.stuck = 0; continue; }
     }
-    if (plan.mode === 'fight') { if (plan.quiet >= 3) { plan.mode = plan.i < plan.last ? 'move' : plan.occ >= 0 ? 'occupy' : 'hold'; plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; } continue; }
+    if (plan.mode === 'fight') { if (plan.quiet >= 6 && !nearestContact(plan.grp, L.x, L.z, 4)) { plan.mode = plan.i < plan.last ? 'move' : plan.occ >= 0 ? 'occupy' : 'hold'; plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; } continue; }
     if (plan.mode === 'hold') { if (plan.quiet >= 20 && planOpts.hunt) plan.mode = 'hunt'; continue; }
     if (plan.occ >= 0 && plan.mode !== 'hunt' && (plan.chk -= dt) <= 0) { plan.chk = .5; if (!siteAlive(plan.occ)) { retireDoors(plan.occ); giveUp(plan, units); continue; } }
     if (plan.mode === 'occupy') {
@@ -380,9 +382,16 @@ export function routeDir(u, out) {
   if (F && L && L !== u && L.alive && F[cellOf(u.x, u.z)] < F[cellOf(L.x, L.z)] - 5) { out.x = out.z = 0; return true; }   // too far ahead: wait for him
   if (F && F[cellOf(u.x, u.z)] < 1e8) {
     flowDirF(F, u.x, u.z, tmp, false);
-    if (tmp.x || tmp.z) { out.x = tmp.x; out.z = tmp.z; return true; }
+    if (tmp.x || tmp.z) { out.x = tmp.x; out.z = tmp.z; return inFile(u, L, p, out); }
   }
   const dx = p[0] - u.x, dz = p[1] - u.z, l = Math.hypot(dx, dz);   // no field, or it cannot reach him: straight at it
   if (l < .3) { out.x = out.z = 0; return true; }
-  out.x = dx / l; out.z = dz / l; return true;
+  out.x = dx / l; out.z = dz / l; return inFile(u, L, p, out);
+}
+// on the march each man keeps to his file, beside the leader's line, so one burst or one grenade does not take the squad
+function inFile(u, L, p, out) {
+  if (u.kind !== 'inf' || !L || L === u || !L.alive || Math.hypot(L.x - u.x, L.z - u.z) > 12) return true;
+  const dx = p[0] - L.x, dz = p[1] - L.z, dl = Math.hypot(dx, dz); if (dl < 3) return true;   // the leader's line, from him to the point
+  const px = -dz / dl, pz = dx / dl, lat = (u.x - L.x) * px + (u.z - L.z) * pz, c = Math.max(-1, Math.min(1, fileLat(u) - lat));
+  out.x += px * c; out.z += pz * c; const l = Math.hypot(out.x, out.z); out.x /= l; out.z /= l; return true;
 }
