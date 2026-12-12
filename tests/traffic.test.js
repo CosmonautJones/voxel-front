@@ -24,4 +24,3 @@ module.exports = async (page,t) => {
   });
   for(const c of cases) t.ok(c.arrived===6 && c.stalls<=1, JSON.stringify(c));
 };
-

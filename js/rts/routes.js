@@ -256,6 +256,9 @@ export function stepPlans(dt, units, t = 0) {
       // a breach of their own on this building: wait off to one side of it until it blows (25 s at most there)
       const b = !plan.noBreach && breachOf(plan.team, plan.occ);
       plan.bw = !!b && b.state !== 'blown';
+      // Shuffling outside a sealed door is not progress. Allow time for rubble to clear or a breach to open.
+      plan.sealed = !plan.bw && !s.doors.some(k => doorOpen[k]) ? (plan.sealed || 0) + dt : 0;
+      if (plan.sealed >= 3) { giveUp(plan, units); continue; }
       if (plan.bw) {
         if (plan.bOf !== b) { plan.bOf = b; plan.bspot = waitSpot(b, L); plan.bt = 0; }
         if (Math.hypot(L.x - plan.bspot[0], L.z - plan.bspot[1]) < 3 && (plan.bt += dt) >= 25) { plan.noBreach = true; plan.bw = false; }
@@ -386,6 +389,7 @@ function occupyDir(u, plan, out) {
     if (u.doorWait !== undefined) { const w = besideDoor(s, u.doorWait, plan.team); if (steer(u, w[0], w[1], out) < .4) out.x = out.z = 0; return true; }
     if (out.x || out.z) return true;
   }
+  if (!s.doors.some(k => doorOpen[k])) { out.x = out.z = 0; return true; }
   const m = siteMid(s); steer(u, m[0], m[1], out); return true;
 }
 // to (x, z) by the ground's field, stopping within r of it

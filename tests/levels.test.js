@@ -33,16 +33,15 @@ module.exports = async (page,t) => {
     return {g,order, left: RTS.units.filter(u=>u.alive && u.grp===g && (u.y>1 || S.siteAt(u.x,u.z)>=0)).length};
   });
   t.ok(exit.g===result.group && exit.order==='ok' && !exit.left, 'recall from floor badge ' + JSON.stringify(exit));
-  const collapse = await page.evaluate(async () => {
+  const collapse = await page.evaluate(async ({i, group}) => {
     const S = await import('./js/rts/sites.js'), {W} = await import('./js/world.js');
-    const A = RTS.actions, s = S.sites[2];
-    const g = RTS.G.placements[1].grp;
+    const A = RTS.actions, s = S.sites[i], g = group;
     A.order([g],28,33); A.setSpeed(1); RTS.tick(1/30,30*24);
     const up = RTS.units.filter(u=>u.alive && u.slot?.y);
     for (const q of s.upstairs) W.mat[q.slab] = 0;
     RTS.tick(1/30,36);
     return {n:up.length, down:up.filter(u=>!u.slot?.y && u.y<1).length, capacity:S.capacity(s)};
-  });
+  }, result);
   t.ok(collapse.n>0 && collapse.down===collapse.n && collapse.capacity===1,'floor loss removes upstairs capacity ' + JSON.stringify(collapse));
   t.ok(result.fall && result.others,'only occupants above missing floor drop and take damage');
 };
