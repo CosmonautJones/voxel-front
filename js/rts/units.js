@@ -217,7 +217,9 @@ function acquire(u) {
     // Reject distant groups before the costly sight and angle calculations.
     const reach = Math.max(T.sight, T.range);
     if (Math.abs(e.x - u.x) > reach || Math.abs(e.z - u.z) > reach) continue;
-    const d = Math.hypot(e.x - u.x, e.z - u.z);
+    const dx = e.x-u.x, dz = e.z-u.z;
+    if (dx*dx + dz*dz > reach*reach) continue;
+    const d = Math.sqrt(dx*dx + dz*dz);
     if (attack != null && e.grp !== attack && !(u.hitBy === e && u.dmgT > 0)) continue;
     if (u.kind === 'gun') {   // the howitzer fires on whatever anyone on its side has seen lately
       if (d < T.min || d > T.range || clock - e.spotT > 5) continue;
@@ -235,7 +237,14 @@ function acquire(u) {
     cand.push([d - (u.lastMark === e && clock < u.markUntil ? 5 : 0) - (u.type === 'rocket' && e.kind !== 'inf' ? 10 : 0) + (sq && on >= Math.ceil(sq.n / 2) ? 12 : on * 1.5), e, d]);
   }
   if (u.kind === 'gun') { u.tgt = best || (attack == null ? siegePost(u) : null); u.los = !!best; return; }
-  cand.sort((a, b) => a[0] - b[0]);
+  // Only the first four candidates are examined. Avoid sorting the entire crowd.
+  for (let i = 1; i < cand.length; i++) {
+    const c = cand[i];
+    let j = Math.min(i,4);
+    if (c[0] >= cand[j-1][0]) continue;
+    while (j && c[0] < cand[j-1][0]) { if (j < 4) cand[j] = cand[j-1]; j--; }
+    cand[j] = c;
+  }
   const cur = u.tgt;
   if (cur && !(cur.slot && cur.pinned) && (attack == null || cur.grp === attack) && cur.alive && cur.kind === 'inf' && cur.team !== u.team && u.kind === 'inf' && u.type !== 'sniper' && u.los) {
     const dc = Math.hypot(cur.x - u.x, cur.z - u.z), b = cand[0];
@@ -325,7 +334,8 @@ function nearMiss(s, x0, y0, z0, x1, y1, z1, tmax, struck) {
   const sx = (x1 - x0) * tmax, sy = (y1 - y0) * tmax, sz = (z1 - z0) * tmax, L2 = sx * sx + sy * sy + sz * sz || 1e-6;
   for (const u of units) {
     if (!u.alive || u.kind !== 'inf' || u.team === s.team || u === struck) continue;
-    const ex = u.x - x0, ez = u.z - z0; if (ex * ex + ez * ez > (Math.sqrt(L2) + 1.5) ** 2) continue;   // past the round's reach
+    const ex = u.x - x0; if (Math.abs(ex) > Math.abs(sx) + 1.5) continue;
+    const ez = u.z - z0; if (Math.abs(ez) > Math.abs(sz) + 1.5) continue;   // past the round's reach
     let t = (ex * sx + (u.y + .8 - y0) * sy + ez * sz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
     const px = x0 + sx * t - u.x, py = y0 + sy * t - u.y - .8, pz = z0 + sz * t - u.z;
     if (px * px + py * py + pz * pz < 2.25 && !(s.near ||= new Set()).has(u.id)) { s.near.add(u.id); suppress(u, s.kind === 'snipe' ? .3 : u.slot ? .08 : .12, s.src); unseenFire(u, s.src); }
@@ -695,7 +705,7 @@ function stepUnit(u, dt) {
     if (u.pinned && u.sup < .3) u.pinned = false;
   }
   if (u.flee && !u.slot?.y && runFrom(u, dt)) return;
-  if ((u.think -= dt) <= 0 || (u.tgt && !u.tgt.alive)) { u.think = u.kind === 'inf' && !u.los ? .14 + Math.random() * .1 : .3 + Math.random() * .25; acquire(u); if (u.kind === 'inf') thinkCover(u); }
+  if ((u.think -= dt) <= 0 || (u.tgt && !u.tgt.alive)) { u.think = u.kind === 'inf' && !u.los && (u.dmgT > 0 || u.sup > 0 || u.lastMark) ? .14 + Math.random() * .1 : .3 + Math.random() * .25; acquire(u); if (u.kind === 'inf') thinkCover(u); }
   const e = u.tgt;
   const dx = e ? e.x - u.x : 0, dz = e ? e.z - u.z : 0, d = Math.hypot(dx, dz);
   const inRange = e && d <= T.range;
@@ -893,11 +903,13 @@ function separate(dt) {   // keep men from standing in each other, and out of th
     const a = units[i]; if (!a.alive) continue;
     for (let j = i + 1; j < n; j++) {
       const b = units[j]; if (!b.alive) continue;
-      if (Math.abs(a.y - b.y) > 2) continue;
-      const dx = b.x - a.x, dz = b.z - a.z, d2 = dx * dx + dz * dz;
+      const dx = b.x - a.x;
+      if (dx <= -5 || dx >= 5) continue;
+      const dz = b.z - a.z, d2 = dx * dx + dz * dz;
       // Even two tanks cannot touch at five metres. Skip formation and site
       // checks for distant pairs without changing the order of collision responses.
-      if (d2 >= 25) continue;
+      if (d2 >= 25 || Math.abs(a.y - b.y) > 2) continue;
+      if (d2 >= 4 && a.kind === 'inf' && b.kind === 'inf') continue;
       const mates = a.grp === b.grp && a.kind === 'inf' && b.kind === 'inf' && (a.moving > .3 || b.moving > .3) && !a.slot && !b.slot && !a.inCover && !b.inCover && open(a) && open(b);
       const R = mates ? 2 : a.T.r + b.T.r + .25;   // on the move a squad keeps two metres between its men: one grenade, one man
       if (d2 >= R * R || d2 < 1e-6) continue;

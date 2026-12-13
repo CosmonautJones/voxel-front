@@ -72,7 +72,7 @@ export function fillField(F, sources, doors) {   // sources: flat [x, z, x, z, .
   F.fill(1e9); const D = doors ? doorOpen : NODOOR;
   let n = 0;
   const push = (k, d) => {
-    let i = n++; heapK[i] = k; heapD[i] = d;
+    let i = n++;
     while (i > 0) { const p = (i - 1) >> 1; if (heapD[p] <= d) break; heapK[i] = heapK[p]; heapD[i] = heapD[p]; i = p; }
     heapK[i] = k; heapD[i] = d;
   };
@@ -88,9 +88,12 @@ export function fillField(F, sources, doors) {   // sources: flat [x, z, x, z, .
     const x = k % NC, z = (k / NC) | 0, hk = hgt[k];
     for (let e = 0; e < 8; e++) {
       const dx = DX[e], dz = DZ[e], ax = x + dx, az = z + dz; if (ax < 0 || az < 0 || ax >= NC || az >= NC) continue;
-      const j = az * NC + ax; if (!(walk[j] | D[j])) continue;
+      const j = az * NC + ax; if (F[j] <= d || !(walk[j] | D[j])) continue;
       if (e > 3) { const a = z * NC + ax, b = az * NC + x; if (!(walk[a] | D[a]) || !(walk[b] | D[b])) continue; }   // no cutting corners of buildings
-      const nd = d + DC[e] + Math.abs(hgt[j] - hk) * 2 + rough[j] * 2; if (nd < F[j]) { F[j] = nd; push(j, nd); }
+      // Compare at the precision stored in both arrays. A double just below its
+      // rounded float otherwise queues the same cell again for an equal route.
+      const nd = Math.fround(d + DC[e] + Math.abs(hgt[j] - hk) * 2 + rough[j] * 2);
+      if (nd < F[j]) { F[j] = nd; push(j, nd); }
     }
   }
 }
