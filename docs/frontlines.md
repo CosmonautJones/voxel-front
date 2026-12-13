@@ -10,7 +10,9 @@ Choose Frontlines on the title screen, select Standard or Large and pick an oper
 | Storm the Keep / Crownfall | Capture the first gate, hold it, take the courtyard, defend it and capture the far gate | West, north or east gate |
 | Hold the Keep / Crownfall | Defend the courtyard as waves arrive from one, two and eventually three directions | Courtyard, west ward or east ward |
 
-Crownfall gives you 100 seconds to capture or 58 seconds to defend. Both sides start with artillery. Use the stairs to reach the battlements. Infantry above their opponents gain up to 8 m of sight and 4 m of range. Destroyed steps can disconnect a route. The navigation grid tracks one walkable surface per cell.
+Crownfall gives you 100 seconds to capture or 58 seconds to defend. Both sides start with artillery. Use the stairs to reach the battlements. Infantry above their opponents gain up to 8 m of sight and 4 m of range. Destroyed steps can disconnect a route. Each gate has two independent routes. To cross on top, right-click the opposite wall walk. To take the road, right-click the street beyond the arch. A destination directly in the overlap defaults to the road.
+
+The four spans add 128 elevated nodes to the flow field. A blocked road leaves the deck usable. If the deck breaks, squads can take the stairs and regroup on the far wing. Soldiers caught on a collapsing section fall. House garrisons still use designated floor positions.
 
 To repeat a director schedule, open `?front=waves&op=castle&seed=12` and select the same deployment. The seed controls approach and roster choices. Combat and card draws can still differ.
 

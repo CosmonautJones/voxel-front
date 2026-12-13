@@ -33,8 +33,8 @@ module.exports=async(page,t)=>{
     A.setSpeed(0);
     const version=N.nav.ver;
     const previous=fieldTo(86.5,96.5,false)?.[yard];
-    // A horizontal gap across the middle of the flight. A disconnected
-    // rampart must not remain accessible through the side of a wall.
+    // A horizontal gap across the middle of the flight. The remaining
+    // route must cross the gate from the other wing.
     for(let x=94*5;x<96*5;x++)for(let z=94*5;z<98*5;z++)for(let y=0;y<30;y++){
       const k=idx(x,y,z); if(W.mat[k]) delVox(k);
     }
@@ -49,6 +49,6 @@ module.exports=async(page,t)=>{
   t.ok(r.costs[0]<40 && r.costs[1]>25,'a ground squad must reach stairs instead of moving through stone');
   t.ok(r.up.filter(([x,y])=>x<88 && y>5.8).length>=5,'squad climbs onto walkway');
   t.ok(r.down.filter(([x,y])=>x>=101 && y<.3).length>=5,'squad returns down the stairs');
-  t.ok(r.previous<40 && r.next>1e8,'a destroyed deck invalidates a fresh cached route');
-  t.ok(r.gap[0]<.2 && r.gap[1] && r.gap[2]>1e8 && !r.gap[3],'removing treads invalidates both the route and the direct shortcut');
+  t.ok(r.previous<40 && r.next>55 && r.next<1e8,'a destroyed deck invalidates a fresh cached route');
+  t.ok(r.gap[0]<.2 && r.gap[1] && r.gap[2]>55 && r.gap[2]<1e8 && !r.gap[3],'broken stairs force a detour via the other wing');
 };

@@ -2,7 +2,7 @@
 // A plan belongs to a squad (its group). The squad's leader is its first living man; the waypoint advances when he
 // is within 2 m of it, or when he has been stuck (6 s without getting on). After the last waypoint the squad
 // holds, or occupies the building the route ends in. Squads without a route have no plan and hunt as before.
-import { fillField, flowDirF, cellOf, canWalk, canStep, groundAt, doorOpen, nav } from './nav.js';
+import { costAt, fillField, flowDirF, cellOf, canWalk, canStep, groundAt, doorOpen, nav } from './nav.js';
 import { NC, ZONES, ZZ } from './config.js';
 import { sites, siteAt, siteAlive, siteLeft, claimSlot, freeSlots, retireDoors, capacity, releaseFloor } from './sites.js';
 import { coverAt } from './cover.js';
@@ -314,7 +314,7 @@ export function stepPlans(dt, units, t = 0) {
     if (!L || !L.alive) {   // the next man takes over
       L = plan.leader = units.find(u => u.grp === plan.grp && u.alive) || null;
       if (!L) { if (plan.occ >= 0 && plan.mode !== 'hunt') giveUp(plan, units); plans.delete(plan.grp); continue; }
-      plan.lx = L.x; plan.lz = L.z; plan.stuck = 0;
+      plan.lx = L.x; plan.lz = L.z; plan.ly = L.y; plan.stuck = 0;
     }
     if (plan.attack != null) {
       const enemy = units.find(u => u.alive && u.grp === plan.attack);
@@ -380,7 +380,7 @@ export function stepPlans(dt, units, t = 0) {
       }
       if (plan.mode === 'breach') { plan.i = plan.breach.i; advance(plan); plan.quiet = 0; plan.stuck = 0; continue; }
     }
-    if (plan.mode === 'fight') { if (plan.quiet >= 3 && !nearestContact(plan.grp, L.x, L.z, 3)) { plan.mode = plan.i < plan.last ? 'move' : plan.occ >= 0 ? 'occupy' : 'hold'; plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; } continue; }
+    if (plan.mode === 'fight') { if (plan.quiet >= 3 && !nearestContact(plan.grp, L.x, L.z, 3)) { plan.mode = plan.i < plan.last ? 'move' : plan.occ >= 0 ? 'occupy' : 'hold'; plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; plan.ly = L.y; } continue; }
     if (plan.mode === 'hold') { if (!plan.keep && plan.quiet >= plan.regroup && planOpts.hunt) plan.mode = 'hunt'; continue; }
     if (plan.occ >= 0 && plan.mode !== 'hunt' && (plan.chk -= dt) <= 0) { plan.chk = .5; if (!siteAlive(plan.occ)) { retireDoors(plan.occ); giveUp(plan, units); continue; } }
     if (plan.mode === 'occupy') {
@@ -404,8 +404,8 @@ export function stepPlans(dt, units, t = 0) {
     const halved = !plan.halved && alive < plan.n0 / 2;
     const committed = plan.mode === 'occupy' && !plan.bw && sites[plan.occ].doors.some(k => { const [x, z] = doorMid(k); return Math.hypot(x - L.x, z - L.z) < 8; });
     if ((close || halved) && !committed && !plan.dash && !plan.forced && !plan.breach?.auto) { if (halved) plan.halved = true; plan.mode = 'fight'; continue; }
-    if (plan.pinned || plan.bw) { plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; continue; }   // waiting for them to get up, or for the charge, is not being stuck
-    if (plan.mode === 'move') { const p = plan.pts[plan.i]; if (Math.hypot(p[0] - L.x, p[1] - L.z) < 2 && canStep(L.x,L.z,p[0],p[1]) && !(plan.breach?.state === 'go' && plan.i === plan.breach.i)) { advance(plan); plan.wait = false; continue; } }
+    if (plan.pinned || plan.bw) { plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; plan.ly = L.y; continue; }   // waiting for them to get up, or for the charge, is not being stuck
+    if (plan.mode === 'move') { const p = plan.pts[plan.i]; if (Math.hypot(p[0] - L.x, p[1] - L.z) < 2 && Math.abs(L.y-groundAt(p[0],p[1]))<1.3 && canStep(L.x,L.z,p[0],p[1]) && !(plan.breach?.state === 'go' && plan.i === plan.breach.i)) { advance(plan); plan.wait = false; continue; } }
     if (plan.mode === 'move') {   // keeping pace with the group; waiting is not being stuck
       const column = paced(plan) && columns.get(plan.gid);
       const lead = column ? progress(plan) - slow.get(plan.gid) : 0;
@@ -415,14 +415,15 @@ export function stepPlans(dt, units, t = 0) {
         if (column[i] != null) { behind = column[i] - progress(plan); break; }
       }
       plan.wait = lead > (plan.wait ? 3 : 6) || behind < (plan.wait ? 1 : 0);
-      if (plan.wait) { plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; continue; }
+      if (plan.wait) { plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; plan.ly = L.y; continue; }
     }
     // stuck: 6 s in a row each getting him less than half a metre on: nearer the point by the way there, or (no way
     // there) from where he was; a leader jostled along a wall by his own men is not getting on
     if ((plan.sec = (plan.sec || 0) + dt) >= 1) {
       const F = plan.mode === 'move' && fieldTo(plan.pts[plan.i][0], plan.pts[plan.i][1], false), k0 = cellOf(plan.lx, plan.lz), k1 = cellOf(L.x, L.z);
-      const gain = F && F[k0] < 1e8 && F[k1] < 1e8 ? F[k0] - F[k1] : Math.hypot(L.x - plan.lx, L.z - plan.lz);
-      plan.sec = 0; plan.lx = L.x; plan.lz = L.z; if (gain >= .5) plan.stuck = 0;
+      const before=F && costAt(F,k0,plan.ly), after=F && costAt(F,k1,L.y);
+      const gain = F && before < 1e8 && after < 1e8 ? before - after : Math.hypot(L.x - plan.lx, L.z - plan.lz);
+      plan.sec = 0; plan.lx = L.x; plan.lz = L.z; plan.ly = L.y; if (gain >= .5) plan.stuck = 0;
     }
     if ((plan.stuck += dt) >= 6) {
       if (plan.breach?.state === 'go' && plan.i === plan.breach.i) { if (plan.stuck >= 10) { plan.breach.state = 'off'; advance(plan); } }   // the wall can't be reached
@@ -498,7 +499,7 @@ function occupyDir(u, plan, out) {
     const q = u.slotQ;
     if (k === q.k || Math.hypot(q.x - u.x, q.z - u.z) < 1.2) { if (steer(u, q.x, q.z, out) < .2) { u.x = q.x; u.z = q.z; u.slot = q; out.x = out.z = 0; } return true; }
     const F = fieldTo(q.x, q.z, true);
-    if (F && F[k] < 1e8) { flowDirF(F, u.x, u.z, out, true); if (out.x || out.z) return true; }
+    if (F && costAt(F,k,u.y) < 1e8) { flowDirF(F, u.x, u.z, out, true, u.y); if (out.x || out.z) return true; }
     steer(u, q.x, q.z, out); return true;
   }
   if (s.cells.includes(k) && (plan.upper || s.upstairs.length >= 6) && !u.displaced) {
@@ -517,8 +518,8 @@ function occupyDir(u, plan, out) {
     return true;
   }
   const F = siteField(plan.occ);   // still outside: to the nearest door and in
-  if (F && F[k] < 1e8) {
-    flowDirF(F, u.x, u.z, out, true);
+  if (F && costAt(F,k,u.y) < 1e8) {
+    flowDirF(F, u.x, u.z, out, true, u.y);
     // a man already in the doorway: wait against the wall beside it, not in front of it
     const blocked = c => all.some(m => m !== u && m.alive && Math.hypot(m.x - (c % NC + .5), m.z - ((c / NC | 0) + .5)) < .7);
     if (u.doorWait !== undefined && !blocked(u.doorWait)) u.doorWait = undefined;
@@ -534,7 +535,7 @@ export const goTo = (u, x, z, out) => toward(u, [x, z], .5, out);
 function toward(u, p, r, out) {
   if (Math.hypot(p[0] - u.x, p[1] - u.z) < r && canStep(u.x,u.z,p[0],p[1])) { out.x = out.z = 0; return true; }
   const F = fieldTo(p[0], p[1], false), k = cellOf(u.x, u.z);
-  if (F && F[k] < 1e8) { flowDirF(F, u.x, u.z, out, false); if (out.x || out.z) return true; }
+  if (F && costAt(F,k,u.y) < 1e8) { flowDirF(F, u.x, u.z, out, false, u.y); if (out.x || out.z) return true; }
   steer(u, p[0], p[1], out); return true;
 }
 // engineers at work: the man setting the charge goes to the wall, the rest wait by the point; then all pull back
@@ -549,7 +550,8 @@ function breachDir(u, plan, out) {
 }
 // may he stand at (x, z)? Men sent into a building may also use doorways
 export function walkable(u, x, z) {
-  if (!canStep(u.x,u.z,x,z)) return false;
+  if (!canStep(u.x,u.z,x,z,u.y)) return false;
+  if(u.y>3 && groundAt(x,z,u.y)>groundAt(x,z)+2) return true;
   if (canWalk(x,z)) return true;
   const k = cellOf(x,z);
   if (!doorOpen[k]) return false;
@@ -573,7 +575,7 @@ export function leaveDir(u, out) {
     return true;
   }
   const F = exitField(sites.indexOf(s)); if (!F || F[k] >= 1e8) return false;
-  flowDirF(F, u.x, u.z, out, true); return !!(out.x || out.z);
+  flowDirF(F, u.x, u.z, out, true, u.y); return !!(out.x || out.z);
 }
 function exitField(i) {   // toward a building's doorways, through its rooms
   const key = -1000 - i; let c = cache.get(key);
@@ -602,9 +604,9 @@ export function routeDir(u, out) {
   if (plan.mode !== 'move') return false;
   if (plan.wait || plan.pinned) { out.x = out.z = 0; return true; }   // ahead of the group, or pinned down: wait
   const p = plan.pts[plan.i], F = fieldTo(p[0], p[1], false), L = plan.leader;
-  if (F && L && L !== u && L.alive && F[cellOf(u.x, u.z)] < F[cellOf(L.x, L.z)] - 5) { out.x = out.z = 0; return true; }   // too far ahead: wait for him
-  if (F && F[cellOf(u.x, u.z)] < 1e8) {
-    flowDirF(F, u.x, u.z, tmp, false);
+  if (F && L && L !== u && L.alive && costAt(F,cellOf(u.x,u.z),u.y) < costAt(F,cellOf(L.x,L.z),L.y) - 5) { out.x = out.z = 0; return true; }   // too far ahead: wait for him
+  if (F && costAt(F,cellOf(u.x,u.z),u.y) < 1e8) {
+    flowDirF(F, u.x, u.z, tmp, false, u.y);
     if (tmp.x || tmp.z) { out.x = tmp.x; out.z = tmp.z; return inFile(u, L, p, out); }
   }
   const dx = p[0] - u.x, dz = p[1] - u.z, l = Math.hypot(dx, dz);   // no field, or it cannot reach him: straight at it
@@ -618,6 +620,6 @@ function inFile(u, L, p, out) {
   const px = -dz / dl, pz = dx / dl, lat = (u.x - L.x) * px + (u.z - L.z) * pz, c = Math.max(-1, Math.min(1, fileLat(u) - lat));
   const x = out.x + px * c, z = out.z + pz * c, l = Math.hypot(x, z);
   // Keep the route direction if lateral steering cancels it.
-  if (l > .001 && canStep(u.x,u.z,u.x+x/l,u.z+z/l)) { out.x = x / l; out.z = z / l; }
+  if (l > .001 && canStep(u.x,u.z,u.x+x/l,u.z+z/l,u.y)) { out.x = x / l; out.z = z / l; }
   return true;
 }

@@ -1,4 +1,4 @@
-// Crownfall uses a single elevation grid for the voxel builder and the navigation reader.
+// Crownfall uses the same elevation grid for the voxel builder and the navigation reader.
 // The grid describes the original deck. Navigation verifies the remaining support after damage.
 import { CONC, BRICK, STEEL, WOOD, hash3 } from '../constants.js';
 
@@ -39,6 +39,14 @@ for (const side of sides) {
   });
 }
 
+// The gate road continues under a destructible span between the two wings.
+export function spanHeight(cx,cz) {
+  if (!fortressActive) return 0;
+  const westEast=cz>=108 && cz<116 && (cx>=84 && cx<88 || cx>=136 && cx<140);
+  const northSouth=cx>=108 && cx<116 && (cz>=80 && cz<84 || cz>=140 && cz<144);
+  return westEast || northSouth ? 30 : 0;
+}
+
 const stones=[0x848895,0x9c9ca3,0x99958e,0x80838b,0xa7a6a2];
 const slate=0x444955, ivory=0xe0ceac, gold=0xffb53e, cloth=0x8a1939;
 function masonry(u,y,seed){
@@ -50,6 +58,22 @@ function masonry(u,y,seed){
 function curtain(pv,side) {
   const {x,z,a,b,end}=side;
   const put=(d,y,u,m,c)=>pv(x+a*d+Math.abs(b)*u,y,z+b*d+Math.abs(a)*u,m,c);
+  // Recessed arch ribs, pale voussoirs and a gold keystone over each road.
+  for(let i=0;i<40;i++){
+    const u=end*2.5-20+i, r=Math.abs(i-19.5)/20;
+    const arch=25-Math.round(10*(1-Math.sqrt(1-r*r)));
+    for(let d=0;d<20;d++){
+      const rim=d<2 || d>=18;
+      for(let y=rim?arch:27;y<30;y++){
+        const trim=rim && y<=arch+1;
+        put(d,y,u,CONC,trim?(r<.12?gold:ivory):y===29?((u%5 && d%6)?0xa88965:0x70665b):masonry(u,y,x+z));
+      }
+      if(d<2){
+        const top=u%10<5?36:32;
+        for(let y=30;y<top;y++) put(d,y,u,BRICK,y===top-1?ivory:masonry(u,y,z));
+      }
+    }
+  }
   wings(side,(lo,hi,s)=>{
     for(let u=lo*5;u<hi*5;u++){
       const edge=Math.min(u-lo*5,hi*5-1-u);

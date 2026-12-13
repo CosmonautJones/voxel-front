@@ -503,7 +503,7 @@ function kill(u, kx, ky, kz, why, sev = 0) {
       const soft = why === 'crush' ? .35 : 1;
       u.gibbed = true; spawnGibs(u, kx, ky, kz, soft, ['head', 'torso', 'armL', 'armR', 'legL', 'legR', 'gun']);
       bleed(u.x, u.y + 1, u.z, why === 'crush' ? 12 : 26, kx, ky, kz, soft);
-      blood(u.x + (Math.random() - .5) * .6, groundAt(u.x, u.z), u.z + (Math.random() - .5) * .6, .5 + Math.random() * .3 + (why === 'crush' ? .25 : 0));
+      blood(u.x + (Math.random() - .5) * .6, groundAt(u.x, u.z,u.y), u.z + (Math.random() - .5) * .6, .5 + Math.random() * .3 + (why === 'crush' ? .25 : 0));
       sample('gore', .55, pos, .03, .85 + Math.random() * .3, 30);
     } else if (sev > .35 + r * .4 || why === 'debris' && Math.random() < .5) {   // the legs go one way, the rest cartwheels the other
       const lose = Math.random() < .55 ? 3 : Math.random() < .5 ? 1 : 2;
@@ -583,14 +583,14 @@ export function stepBattle(dt) {
   stepPlans(dt, units, clock);
   stepTactics(dt, units);
   if ((fieldT -= dt) <= 0) {   // re-plan each side's routes in turn
-    fieldT = .35; const t = fieldSide, src = [], held = new Set();
+    fieldT = .35; const t = fieldSide, src = [], heights = [], held = new Set();
     for (const e of units) if (e.alive && e.team !== t) {
-      src.push(e.x, e.z);
+      heights[src.length/2]=e.y; src.push(e.x, e.z);
       const i = siteAt(e.x, e.z), s = sites[i]; if (!s || s.dead || held.has(i)) continue;
       held.add(i);   // a man in a building is reached at its doors: from just outside them, never in the doorway
       for (const k of s.doors) for (const n of [k - 1, k + 1, k - NC, k + NC]) if (!door[n] && !s.cells.includes(n) && canWalk(n % NC + .5, (n / NC | 0) + .5)) src.push(n % NC + .5, (n / NC | 0) + .5);
     }
-    buildField(t, src); fieldSide ^= 1;
+    buildField(t, src, heights); fieldSide ^= 1;
   }
   screen[0] = screen[1] = 0; for (const u of units) if (u.alive && u.kind !== 'gun') screen[u.team]++;
   for (const u of units) if (u.alive) {
@@ -756,13 +756,13 @@ function stepUnit(u, dt) {
       kill(u,0,0,0,'debris'); return;
     }
   }
-  if (!u.slot && u.kind==='inf' && u.y>1.3 && !u.falling && u.y-groundAt(u.x,u.z)>1.25) u.falling=.01;
+  if (!u.slot && u.kind==='inf' && u.y>1.3 && !u.falling && u.y-groundAt(u.x,u.z,u.y)>1.25) u.falling=.01;
   if (u.slot?.y && !supports(u.slot)) {
     u.slot.by = null; u.slot = u.slotQ = null; u.falling = .01;
   }
   if (u.falling) {
     u.moving = 0; u.displaced = true; u.falling += dt * 9.8;
-    const floor = groundAt(u.x, u.z);
+    const floor = groundAt(u.x, u.z,u.y);
     u.y = Math.max(floor, u.y - u.falling * dt);
     if (u.y <= floor) {
       u.falling = 0;
@@ -856,7 +856,7 @@ function stepUnit(u, dt) {
         hotspot(u.x, u.z, 1.5);
       }
     } else if (u.pitch > .05) u.pitch -= dt * .3;
-    if (move && screen[u.team] && planOf(u)?.mode !== 'move') { flowDir(u.team, u.x, u.z, tmp); if (tmp.d < T.range * .55 && !(e && d < T.min)) move = false; }   // guns stay back behind a screen of troops; alone, they go looking
+    if (move && screen[u.team] && planOf(u)?.mode !== 'move') { flowDir(u.team, u.x, u.z, tmp,u.y); if (tmp.d < T.range * .55 && !(e && d < T.min)) move = false; }   // guns stay back behind a screen of troops; alone, they go looking
   }
   if (u.pinned && !entering(u) && !u.goal && !(u.cv && !u.inCover && Math.hypot(u.cv.x - u.x, u.cv.z - u.z) < 9.5)) move = false;   // pinned: he goes nowhere but to cover, running (or back with his squad)
   if (move) moveUnit(u, dt, e); else {
@@ -926,7 +926,7 @@ function moveUnit(u, dt, e) {
   else if (u.type === 'sniper' && perchDir(u, dt, tmp)) { if (!tmp.x && !tmp.z) { u.moving = Math.max(0, u.moving - dt * 4); return; } }   // to his perch, or on it
   else if (u.kind === 'inf' && leaveDir(u, tmp)) {}   // called out of a building: out by its door first
   else {
-    flowDir(u.team, u.x, u.z, tmp);
+    flowDir(u.team, u.x, u.z, tmp,u.y);
     const s = u.kind === 'inf' && squadOf(u.grp);   // strung out more than 6 m from the squad's middle: close up as he goes
     if (s && s.n > 1) { const ox = s.cx - u.x, oz = s.cz - u.z, l = Math.hypot(ox, oz); if (l > 6) { tmp.x += ox / l; tmp.z += oz / l; const m = Math.hypot(tmp.x, tmp.z) || 1; tmp.x /= m; tmp.z /= m; } }
   }
@@ -946,7 +946,7 @@ function moveUnit(u, dt, e) {
   let nx = u.x + hx * sp * dt, nz = u.z + hz * sp * dt;
   if (u.kind === 'tank' || u.kind === 'gun') {   // heavy things push through what is in front of them, and move up only once it has gone
     const tank = u.kind === 'tank', hl = tank ? 1.6 : .9, hw = tank ? 1.2 : .9, bx = u.x + hx * (hl + .5), bz = u.z + hz * (hl + .5);
-    if (groundAt(nx,nz)>u.y+1.1) { u.moving=0; return; }
+    if (groundAt(nx,nz,u.y)>u.y+1.1) { u.moving=0; return; }
     if (faceBlocked(u, hx, hz, hl + .25, hw, tank ? 1.5 : 1)) {   // the whole front face, not just its middle: a hole narrower than the hull is still wall
       u.stuck += dt; nx = u.x; nz = u.z;
       if ((u.burst -= dt) <= 0) {   // claw out a hole the width and height of the hull
@@ -962,12 +962,12 @@ function moveUnit(u, dt, e) {
     if (u.kind === 'tank' && Math.random() < dt * 6) puff(u.x - hx * 1.8, u.y + .15, u.z - hz * 1.8, 1, .8, 1.2);
   } else {
     const ok = (x, z) => walkable(u, x, z);
-    if (!ok(nx, nz) && (ok(u.x, u.z) || groundAt(nx,nz)>u.y+1)) {   // slide along walls
+    if (!ok(nx, nz) && (ok(u.x, u.z) || groundAt(nx,nz,u.y)>u.y+1)) {   // slide along walls
       if (ok(nx, u.z)) nz = u.z; else if (ok(u.x, nz)) nx = u.x; else { nx = u.x; nz = u.z; }
     }
   }
   u.x = Math.max(.6, Math.min(GRID * VS - .6, nx)); u.z = Math.max(.6, Math.min(GRID * VS - .6, nz));
-  const gy = groundAt(u.x, u.z); u.y += (gy - u.y) * Math.min(1, dt * 10);
+  const gy = groundAt(u.x, u.z,u.y); u.y += (gy - u.y) * Math.min(1, dt * 10);
 }
 
 function faceBlocked(u, hx, hz, d, hw, top) {   // blocks in a vehicle's way: across its full width, from the ground to its top, d m ahead
@@ -1105,7 +1105,7 @@ export function stepDead(dt) {
     u.deadT += dt;
     if (u.kind === 'inf') {
       if (u.gibbed) { if (u.deadT > 44) units.splice(i, 1); continue; }
-      const g = groundAt(u.x, u.z) + (u.piv ? .17 : 0);
+      const g = groundAt(u.x, u.z,u.y) + (u.piv ? .17 : 0);
       if (u.fy !== 0 || u.y > g + .01) {   // thrown by a blast, then lying where he lands
         u.fy -= 9.81 * dt; u.x += u.fx * dt; u.z += u.fz * dt; u.y += u.fy * dt; u.h += u.spin * dt; u.rx += u.wx * dt;
         if (u.legs < 3 && Math.random() < dt * 24) { C1.setHex(BLOOD[i % 3]); emit(u.x, u.y + (u.piv ? 0 : .7), u.z, u.fx * .2, u.fy * .2, u.fz * .2, C1.r, C1.g, C1.b, .15 + Math.random() * .1, false); }

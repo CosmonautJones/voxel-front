@@ -2,7 +2,7 @@
 // A cell can be walked when most of its columns have at most a knee-high step of rubble and headroom above it.
 // The grid is re-read a few rows a frame, and at once around a blast, so units follow the battlefield as it changes.
 import { VS } from '../constants.js';
-import { fortressActive, deckHeight } from './fortress.js';
+import { fortressActive, deckHeight, spanHeight } from './fortress.js';
 import { W } from '../world.js';
 import { CELL, NC } from './config.js';
 import { heightAt, craterDepth, reliefTop, roughAt, fillAt, dug, grade } from './terrain.js';
@@ -36,10 +36,35 @@ function supported(cx,cz,level) {
   return false;
 }
 
+// Sparse second floor. Cell indices still describe the road. Extra nodes
+// only exist at overlaps. Each cached flow field owns its own upper costs.
+const plane=NC*NC, upper=new Uint8Array(plane), index=new Uint16Array(plane);
+const columns=[], overhead=new WeakMap();
+function updateSpan(k,cx,cz){
+  const level=spanHeight(cx,cz);
+  const next=level && supported(cx,cz,level)?level:0;
+  if(next===upper[k]) return;
+  if(next && !index[k]) index[k]=columns.push(k);
+  upper[k]=next;
+  nav.ver++; nav.deckVer++;
+}
+function onSpan(k,y){return upper[k] && y>upper[k]*VS/2;}
+export function costAt(F,k,y){
+  return fortressActive && onSpan(k,y) ? overhead.get(F)?.[index[k]] ?? 1e9 : F[k];
+}
+// A span only joins a neighbour at the same elevation. No edges between
+// vertically stacked nodes, even when their horizontal distance is zero.
+function spanEdge(k,j,dx,dz){
+  const h=upper[k] || deck[k];
+  return h && (upper[j] || deck[j])===h && (!dx || !dz ||
+    (upper[k+dx] || deck[k+dx])===h && (upper[k+dz*NC] || deck[k+dz*NC])===h);
+}
+
 const colBlk = new Uint8Array(25);
 function readCell(cx, cz) {
   const mat = W.mat, NX = W.NX, NXZ = W.NXZ, yUse = W.yUse;
   const k = cz * NC + cx;
+  if (fortressActive || upper[k]) updateSpan(k,cx,cz);
   const level = fortressActive ? deckHeight(cx,cz) : 0;
   const floor = level && supported(cx,cz,level) ? level : 0;
   if (deck[k] !== floor) { deck[k]=floor; nav.ver++; nav.deckVer++; }
@@ -64,7 +89,7 @@ function readCell(cx, cz) {
     wall = r || q;
   }
   const raw = pass >= 5 && !wall, w = raw && !door[k] ? 1 : 0, o = raw && door[k] ? 1 : 0;   // a doorway is walked only by squads sent into the building
-  if (w !== walk[k]) { walk[k] = w; nav.ver++; }
+  if (w !== walk[k]) { walk[k] = w; nav.ver++; if (upper[k]) nav.deckVer++; }
   if (o !== doorOpen[k]) { doorOpen[k] = o; nav.ver++; }
   hgt[k] = pass ? hs / pass * VS : 0;
   const slope = grade ? grade[k] : 0;
@@ -93,21 +118,24 @@ function heightEdge(k,j,a,b) {
   return Math.abs(hgt[a]-u)<=MAX_RISE && Math.abs(hgt[a]-v)<=MAX_RISE &&
          Math.abs(hgt[b]-u)<=MAX_RISE && Math.abs(hgt[b]-v)<=MAX_RISE;
 }
-export function canStep(x,z,nx,nz) {
+export function canStep(x,z,nx,nz,y=0) {
   if (!fortressActive) return true;
   const k=cellOf(x,z), j=cellOf(nx,nz);
   if (k===j) return true;
+  if (onSpan(k,y) || deck[k] && upper[j]) return !!spanEdge(k,j,(nx|0)-(x|0),(nz|0)-(z|0));
   const a=cellOf(nx,z), b=cellOf(x,nz);
   if (a!==k && b!==k && (!(walk[a]||doorOpen[a]) || !(walk[b]||doorOpen[b]))) return false;
   return heightEdge(k,j,a,b);
 }
-export function groundAt(x, z) {   // standing height, blended between cells so units climb rubble smoothly, and down into craters
+export function groundAt(x, z, y=0) {   // standing height, blended between cells so units climb rubble smoothly, and down into craters
   const fx = x - .5, fz = z - .5, x0 = Math.max(0, Math.min(NC - 2, Math.floor(fx))), z0 = Math.max(0, Math.min(NC - 2, Math.floor(fz)));
   const tx = Math.min(1, Math.max(0, fx - x0)), tz = Math.min(1, Math.max(0, fz - z0)), k = z0 * NC + x0;
   let a = hgt[k], b = hgt[k + 1], c = hgt[k + NC], d = hgt[k + NC + 1];
   if (fortressActive) {
     // Blend adjacent stair treads but never pull a foot over a cliff.
-    const floor=hgt[cellOf(x,z)];
+    const home=cellOf(x,z);
+    if(onSpan(home,y)) return upper[home]*VS+heightAt(x,z);
+    const floor=hgt[home];
     if(Math.abs(a-floor)>MAX_RISE) a=floor;
     if(Math.abs(b-floor)>MAX_RISE) b=floor;
     if(Math.abs(c-floor)>MAX_RISE) c=floor;
@@ -123,22 +151,45 @@ const buckets = [];
 const DX = [1, -1, 0, 0, 1, 1, -1, -1], DZ = [0, 0, 1, -1, 1, -1, 1, -1], DC = [1, 1, 1, 1, 1.414, 1.414, 1.414, 1.414];   // straight steps, then diagonals
 const NODOOR = new Uint8Array(NC * NC);
 const D8 = DX.map((dx, e) => [dx, DZ[e]]);
-export function buildField(t, sources) { fillField(field[t], sources, false); }
-export function fillField(F, sources, doors) {   // sources: flat [x, z, x, z, ...] in metres; doors: doorways count as walkable
+export function buildField(t, sources, heights) { fillField(field[t], sources, false, heights); }
+export function fillField(F, sources, doors, heights) {   // sources: flat [x, z, x, z, ...] in metres; doors: doorways count as walkable
   F.fill(1e9); const D = doors ? doorOpen : NODOOR;
+  let high;
+  if(fortressActive && columns.length){
+    high=overhead.get(F);
+    if(!high || high.length<=columns.length) overhead.set(F,high=new Float32Array(columns.length+1));
+    high.fill(1e9);
+  }
   let end = 0;
   const first = buckets[0] ||= [];
   for (let s=0; s<sources.length; s+=2) {
     const k=cellOf(sources[s],sources[s+1]);
+    if(high && heights && onSpan(k,heights[s/2])){
+      if(high[index[k]]>0){ high[index[k]]=0; first.push(plane+k); }
+      continue;
+    }
     if (F[k]>0) { F[k]=0; first.push(k); }
   }
   for (let cost=0; cost<=end; cost++) {
     const queue=buckets[cost];
     if (!queue) continue;
     while (queue.length) {
-      const k=queue.pop(), d=F[k];
+      const node=queue.pop(), elevated=node>=plane, k=elevated?node-plane:node, d=elevated?high[index[k]]:F[k];
       if (d<cost) continue;
       const x = k % NC, z = (k / NC) | 0, hk = hgt[k];
+      if(high && (elevated || deck[k])){
+        for(let e=0;e<8;e++){
+          const j=k+DX[e]+DZ[e]*NC;
+          if(!(elevated || upper[j]) || !spanEdge(k,j,DX[e],DZ[e])) continue;
+          const costs=upper[j]?high:F, m=upper[j]?index[j]:j, nd=Math.fround(d+DC[e]);
+          if(nd>=costs[m]) continue;
+          costs[m]=nd;
+          const bucket=Math.floor(nd);
+          (buckets[bucket] ||= []).push(upper[j]?plane+j:j);
+          if(bucket>end) end=bucket;
+        }
+        if(elevated) continue;
+      }
       for (let e = 0; e < 8; e++) {
         const dx = DX[e], dz = DZ[e], ax = x + dx, az = z + dz; if (ax < 0 || az < 0 || ax >= NC || az >= NC) continue;
         const j = az * NC + ax; if (F[j] <= d || !(walk[j] | D[j])) continue;
@@ -156,18 +207,27 @@ export function fillField(F, sources, doors) {   // sources: flat [x, z, x, z, .
 }
 
 // which way to go from (x, z) to close on the enemy: toward the neighbouring cell with the smallest distance
-export function flowDir(t, x, z, out) { return flowDirF(field[t], x, z, out, false); }
-export function flowDirF(F, x, z, out, doors) {
+export function flowDir(t, x, z, out, y) { return flowDirF(field[t], x, z, out, false, y); }
+export function flowDirF(F, x, z, out, doors, y=0) {
   const ok = doors ? j => walk[j] || doorOpen[j] : j => walk[j], cx = Math.min(NC - 1, Math.max(0, x | 0)), cz = Math.min(NC - 1, Math.max(0, z | 0));
-  let best = F[cz * NC + cx], bx = 0, bz = 0;
+  const k=cz*NC+cx, elevated=fortressActive && onSpan(k,y);
+  let best = costAt(F,k,y), bx = 0, bz = 0;
   for (const [dx, dz] of D8) {
     const ax = cx + dx, az = cz + dz; if (ax < 0 || az < 0 || ax >= NC || az >= NC) continue;
-    const j = az * NC + ax; if (!ok(j)) continue;
+    const j = az * NC + ax;
+    if(fortressActive && (elevated || deck[k] && upper[j])){
+      if(spanEdge(k,j,dx,dz)){
+        const d=costAt(F,j,(upper[k] || deck[k])*VS);
+        if(d<best){best=d;bx=ax+.5;bz=az+.5;}
+      }
+      continue;
+    }
+    if (!ok(j)) continue;
     if (dx && dz && (!ok(cz * NC + ax) || !ok(az * NC + cx))) continue;
     if (fortressActive && !heightEdge(cz*NC+cx,j,cz*NC+ax,az*NC+cx)) continue;
     if (F[j] < best) { best = F[j]; bx = ax + .5; bz = az + .5; }
   }
-  if (!bx) { out.x = 0; out.z = 0; out.d = F[cz * NC + cx]; return out; }
+  if (!bx) { out.x = 0; out.z = 0; out.d = best; return out; }
   const ex = bx - x, ez = bz - z, l = Math.hypot(ex, ez) || 1; out.x = ex / l; out.z = ez / l; out.d = best; return out;
 }
 
