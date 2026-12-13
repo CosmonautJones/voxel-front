@@ -30,10 +30,14 @@ module.exports = async (page, t) => {
     const glass = () => { let n = 0; for (let x = 152; x < 184; x++) for (let y = 1; y < 15; y++) if (W.mat[idx(x, y, 140)] === GLASS) n++; return n; };
     const g0 = glass(), red = RTS.units.filter(u => u.grp === grps[2]);
     red.forEach((u, i) => { u.x = 31 + i * 1.1; u.z = 8; u.y = 0; });
-    const rp = R.plans.get(grps[2]); if (rp) { rp.mode = 'hold'; rp.pts = [[33, 8]]; rp.spots = null; }   // they stay there, in the open
+    const rp = R.plans.get(grps[2]); if (rp) { rp.mode = 'hold'; rp.keep = true; rp.pts = [[33, 8]]; rp.spots = null; }   // they stay there, in the open
     const noNades = () => { const q = Tc.squadOf(grps[2]); if (q) q.nades = 0; };   // and throw nothing in (that's grenades.test)
-    const seen = new WeakSet(); let rounds = 0;
-    for (let k = 0; k < 20 * 30; k++) { noNades(); RTS.tick(1 / 30, 1); for (const sh of U.shots) if (!seen.has(sh)) { seen.add(sh); if (sh.team === 0) rounds++; } }
+    // A round that strikes the window in its launch tick never appears in
+    // the next frame's active projectile list. Count each rifle's launches.
+    const count = () => men.reduce((n,u)=>n+(u.rounds || 0),0);
+    const before = count();
+    for (let k=0; k<20*30; k++) { noNades(); RTS.tick(1/30,1); }
+    const rounds = count()-before;
     Math.random = rnd;
     return { inT, slotted: slotted.length, inCells, holder: s.holder[0] === grps[0], g0, g1: glass(), rounds };
   }, [site, grps, SEED]);
