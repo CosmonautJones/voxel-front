@@ -392,7 +392,7 @@
 </head>
 <body data-phase="setup">
 <div class="shade" id="shadeT"></div><div class="shade" id="shadeB"></div><div class="shade" id="shadeL"></div>
-<div id="brand"><b>VOXEL FRONT</b><span>Tilt-shift RTS <i>v0.9.1</i></span></div>
+<div id="brand"><b>VOXEL FRONT</b><span>Tilt-shift RTS <i>v0.9.2</i></span></div>
 
 <div id="screenShade" hidden></div>
 <button id="hub" aria-controls="army" aria-expanded="false"><span aria-hidden="true">☰</span> Menu <small id="currentField"></small></button>
@@ -475,7 +475,7 @@
       <a href="?front=grand&amp;start=clash">Street clash <small>546 units</small></a>
       <a href="?front=grand">Iron Junction <small>224²</small></a>
       <a href="?front=grand&amp;map=valley">Pine Valley <small>224²</small></a>
-      <a href="?front=large">Beachhead <small>160²</small></a>
+      <a href="?front=large">Beachhead <small>Bluffs · 160²</small></a>
       <button id="backGrand">Back</button>
     </nav>
   </div>
@@ -483,8 +483,8 @@
 </main>
 <div id="boot"><div><b>VOXEL FRONT</b><span>Setting out the table</span></div></div>
 
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","./js/audio.js":"./js/audio.js?v=17","./js/buildings.js":"./js/buildings.js?v=17","./js/constants.js":"./js/constants.js?v=17","./js/fx.js":"./js/fx.js?v=17","./js/matter.js":"./js/matter.js?v=17","./js/physics.js":"./js/physics.js?v=17","./js/render.js":"./js/render.js?v=21","./js/state.js":"./js/state.js?v=17","./js/world.js":"./js/world.js?v=17","./js/rts/body.js":"./js/rts/body.js?v=22","./js/rts/grenades.js":"./js/rts/grenades.js?v=22","./js/rts/tactics.js":"./js/rts/tactics.js?v=22","./js/rts/config.js":"./js/rts/config.js?v=22","./js/rts/models.js":"./js/rts/models.js?v=22","./js/rts/nav.js":"./js/rts/nav.js?v=22","./js/rts/map.js":"./js/rts/map.js?v=22","./js/rts/post.js":"./js/rts/post.js?v=22","./js/rts/camera.js":"./js/rts/camera.js?v=22","./js/rts/units.js":"./js/rts/units.js?v=22","./js/rts/ui.js":"./js/rts/ui.js?v=22","./js/rts/cover.js":"./js/rts/cover.js?v=22","./js/rts/sites.js":"./js/rts/sites.js?v=22","./js/rts/routes.js":"./js/rts/routes.js?v=22","./js/rts/routedraw.js":"./js/rts/routedraw.js?v=22","./js/rts/terrain.js":"./js/rts/terrain.js?v=22","./js/rts/select.js":"./js/rts/select.js?v=22","./js/rts/smoke.js":"./js/rts/smoke.js?v=22","./js/rts/conditions.js":"./js/rts/conditions.js?v=22","./js/rts/breach.js":"./js/rts/breach.js?v=22","./js/rts/spots.js":"./js/rts/spots.js?v=22","./js/rts/cutaway.js":"./js/rts/cutaway.js?v=22","./js/rts/skirmish.js":"./js/rts/skirmish.js?v=22","./js/rts/bases.js":"./js/rts/bases.js?v=22","./js/rts/flags.js":"./js/rts/flags.js?v=22","./js/rts/footprint.js":"./js/rts/footprint.js?v=22","./js/rts/commander.js":"./js/rts/commander.js?v=22","./js/rts/campaign.js":"./js/rts/campaign.js?v=22","./js/rts/veteran.js":"./js/rts/veteran.js?v=22","./js/rts/objectives.js":"./js/rts/objectives.js?v=22","./js/rts/waves.js":"./js/rts/waves.js?v=22","./js/rts/wavemark.js":"./js/rts/wavemark.js?v=22","./js/rts/pennant.js":"./js/rts/pennant.js?v=22","./js/rts/worldui.js":"./js/rts/worldui.js?v=22"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","./js/audio.js":"./js/audio.js?v=23","./js/buildings.js":"./js/buildings.js?v=17","./js/constants.js":"./js/constants.js?v=17","./js/fx.js":"./js/fx.js?v=23","./js/matter.js":"./js/matter.js?v=17","./js/physics.js":"./js/physics.js?v=23","./js/render.js":"./js/render.js?v=21","./js/state.js":"./js/state.js?v=17","./js/world.js":"./js/world.js?v=23","./js/rts/body.js":"./js/rts/body.js?v=23","./js/rts/grenades.js":"./js/rts/grenades.js?v=23","./js/rts/tactics.js":"./js/rts/tactics.js?v=23","./js/rts/config.js":"./js/rts/config.js?v=23","./js/rts/models.js":"./js/rts/models.js?v=23","./js/rts/nav.js":"./js/rts/nav.js?v=23","./js/rts/map.js":"./js/rts/map.js?v=23","./js/rts/post.js":"./js/rts/post.js?v=23","./js/rts/camera.js":"./js/rts/camera.js?v=23","./js/rts/units.js":"./js/rts/units.js?v=23","./js/rts/ui.js":"./js/rts/ui.js?v=23","./js/rts/cover.js":"./js/rts/cover.js?v=23","./js/rts/sites.js":"./js/rts/sites.js?v=23","./js/rts/routes.js":"./js/rts/routes.js?v=23","./js/rts/routedraw.js":"./js/rts/routedraw.js?v=23","./js/rts/terrain.js":"./js/rts/terrain.js?v=23","./js/rts/select.js":"./js/rts/select.js?v=23","./js/rts/smoke.js":"./js/rts/smoke.js?v=23","./js/rts/conditions.js":"./js/rts/conditions.js?v=23","./js/rts/breach.js":"./js/rts/breach.js?v=23","./js/rts/spots.js":"./js/rts/spots.js?v=23","./js/rts/cutaway.js":"./js/rts/cutaway.js?v=23","./js/rts/skirmish.js":"./js/rts/skirmish.js?v=23","./js/rts/bases.js":"./js/rts/bases.js?v=23","./js/rts/flags.js":"./js/rts/flags.js?v=23","./js/rts/footprint.js":"./js/rts/footprint.js?v=23","./js/rts/commander.js":"./js/rts/commander.js?v=23","./js/rts/campaign.js":"./js/rts/campaign.js?v=23","./js/rts/veteran.js":"./js/rts/veteran.js?v=23","./js/rts/objectives.js":"./js/rts/objectives.js?v=23","./js/rts/waves.js":"./js/rts/waves.js?v=23","./js/rts/wavemark.js":"./js/rts/wavemark.js?v=23","./js/rts/pennant.js":"./js/rts/pennant.js?v=23","./js/rts/worldui.js":"./js/rts/worldui.js?v=23"}}</script>
 <!-- Every module address carries a version tag. The engine's tags match index.html; the battle simulator's (js/rts/) move together when any of its files change. -->
-<script type="module" src="./js/rts/main.js?v=22"></script>
+<script type="module" src="./js/rts/main.js?v=23"></script>
 </body>
 </html>

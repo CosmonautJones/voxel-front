@@ -4,7 +4,7 @@
 import { VS } from '../constants.js';
 import { W } from '../world.js';
 import { CELL, NC } from './config.js';
-import { heightAt, roughAt, fillAt, dug } from './terrain.js';
+import { heightAt, craterDepth, reliefTop, roughAt, fillAt, dug, grade } from './terrain.js';
 
 export const walk = new Uint8Array(NC * NC);        // 1: a man can stand here
 export const hgt = new Float32Array(NC * NC);       // the height he stands at (metres)
@@ -39,8 +39,9 @@ function readCell(cx, cz) {
   if (w !== walk[k]) { walk[k] = w; nav.ver++; }
   if (o !== doorOpen[k]) { doorOpen[k] = o; nav.ver++; }
   hgt[k] = pass ? hs / pass * VS : 0;
-  if (dug.n) { const r = roughAt(cx, cz); if (Math.abs(r - rough[k]) > .05) { rough[k] = r; nav.ver++; } }
-  else if (rough[k]) { rough[k] = 0; nav.ver++; }   // the ground was levelled (a new battle, another map)
+  const slope = grade ? grade[k] : 0;
+  const cost = dug.n ? Math.max(slope, roughAt(cx, cz)) : slope;
+  if (Math.abs(cost - rough[k]) > .05 || (!dug.n && cost !== rough[k])) { rough[k] = cost; nav.ver++; }
 }
 
 let row = 0;
@@ -124,7 +125,7 @@ export function shieldMask(x, z, tx, tz) {
   const ux = dx / l, uz = dz / l, mat = W.mat, NX = W.NX, NXZ = W.NXZ, yUse = W.yUse;
   const fc = Math.floor(z / VS) * NX + Math.floor(x / VS); let g = 0; while (g <= STEP && g < yUse && mat[g * NXZ + fc]) g++;   // the floor under his own feet
   let m = 0, rim = 0; const own = heightAt(x, z);
-  if (own < -.3) for (let s = .3; s <= 2.41; s += .3) rim = Math.max(rim, heightAt(x + ux * s, z + uz * s) - own);
+  if (own < -.3 || (reliefTop && dug.n && craterDepth(x,z) > .3)) for (let s = .3; s <= 2.41; s += .3) rim = Math.max(rim, heightAt(x + ux * s, z + uz * s) - own);
   for (let i = 0; i < 5; i++) if (BODY_YS[i] < rim) m |= 1 << i;
   for (let s = .3; s <= 1.51; s += .15) {
     const vx = Math.floor((x + ux * s) / VS), vz = Math.floor((z + uz * s) / VS);
@@ -144,7 +145,7 @@ export function coverToward(x, z, tx, tz) {
   const fc = Math.floor(z / VS) * NX + Math.floor(x / VS); let g = 0; while (g <= STEP && g < yUse && mat[g * NXZ + fc]) g++;   // the floor under his own feet
   let best = 0;
   const own = heightAt(x, z);   // in a crater: its side toward the enemy is cover too
-  if (own < -.3) for (let s = .3; s <= 2.41; s += .3) best = Math.max(best, heightAt(x + ux * s, z + uz * s) - own);
+  if (own < -.3 || (reliefTop && dug.n && craterDepth(x,z) > .3)) for (let s = .3; s <= 2.41; s += .3) best = Math.max(best, heightAt(x + ux * s, z + uz * s) - own);
   if (best > 1.1) best = 1.1;
   for (let s = .3; s <= 1.21; s += .15) {
     const vx = Math.floor((x + ux * s) / VS), vz = Math.floor((z + uz * s) / VS);

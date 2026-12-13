@@ -3,16 +3,16 @@
 const SEED = `let q = 7; Math.random = () => { q |= 0; q = q + 0x6D2B79F5 | 0; let x = Math.imul(q ^ q >>> 15, 1 | q); x = x + Math.imul(x ^ x >>> 7, 61 | x) ^ x; return ((x ^ x >>> 14) >>> 0) / 4294967296; };`;
 module.exports = async (page, t) => {
   // a blue rifle squad (moved where each case needs it) and a red one far off; open ground in the Village's west fields
-  const setup = (route) => page.evaluate(async (route) => {
+  const setup = (route, paused = false) => page.evaluate(async ([route, paused]) => {
     const A = RTS.actions;
     if (RTS.G.phase !== 'setup') A.edit(); A.setMap(0); A.clearSide(0); A.clearSide(1);
     RTS.place('rifle', 0, 10, 50); if (route) RTS.G.placements.at(-1).route = route;
     RTS.place('rifle', 1, 85, 82); RTS.G.placements.at(-1).route = [[85, 83]];
-    A.fight(); return RTS.G.placements.map(p => p.grp);
-  }, route);
+    A.fight(); if (paused) A.setSpeed(0); return RTS.G.placements.map(p => p.grp);
+  }, [route, paused]);
 
   // craterDigs: a howitzer round bursting on open ground
-  await setup(null);
+  await setup(null, true); // Keep the crater unclaimed between the three geometry checks.
   const cd = await page.evaluate(async () => {
     const U = await import('./js/rts/units.js'), T = await import('./js/rts/terrain.js'), { WPN } = await import('./js/rts/config.js');
     U.blast(12, 0, 46, WPN.arty, 1, null, null);

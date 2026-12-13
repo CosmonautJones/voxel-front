@@ -129,6 +129,20 @@ export function puff(x, y, z, n, spread, size) {
     dMax[i] = dLife[i] = 1.2 + Math.random() * 2; dS0[i] = size * (.6 + Math.random() * .8);
   }
 }
+// A horizontal rolling cloud at contact. Keep effects independent of the simulation RNG.
+export function collapseDust(p, energy, vx, vz) {
+  const count = Math.floor(9 + energy * 23);
+  const seed = Math.floor(p.x * 13 + p.z * 37);
+  for (let j = 0; j < count; j++) {
+    const i = dHead; dHead = (dHead + 1) % MAXD;
+    const a = j * 2.39996 + seed, x = Math.cos(a), z = Math.sin(a);
+    const r = hash3(j, seed, 1), speed = (1 + 5 * energy) * (.6 + r);
+    dPos[i*3] = p.x + x*r; dPos[i*3+1] = p.y + .18; dPos[i*3+2] = p.z + z*r;
+    dVel[i*3] = x*speed + vx*.25; dVel[i*3+1] = .55 + hash3(j, seed, 2)*1.7; dVel[i*3+2] = z*speed + vz*.25;
+    dMax[i] = dLife[i] = 1.1 + hash3(j, seed, 3)*1.5;
+    dS0[i] = (.9 + energy*2) * (1.4 - .7*r);
+  }
+}
 export function stepDust(dt) {
   const k = Math.max(0, 1 - 1.5 * dt);
   for (let i = 0; i < MAXD; i++) {

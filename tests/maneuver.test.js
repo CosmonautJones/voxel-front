@@ -40,6 +40,9 @@ module.exports = async (page, t) => {
     blue.slice(2).forEach(u => U.__test.kill(u)); const two = blue.slice(0, 2);
     two.forEach((u, i) => { u.x = 42; u.z = 48 + i * 4; u.hp = 1e9; });
     reds.forEach((e, i) => { e.x = 60; e.z = 45 + i * 2; e.hp = 1e9; });
+    // Start the retreat clock with the documented pressure already present.
+    // Without it, a late first hit could consume most of the 15 s window.
+    for (const u of two) U.__test.suppress(u, 1, reds[2]);
     const d0 = 18; let pinnedT = 0;
     for (let k = 0; k < 15 * 30; k++) {
       reds.forEach((e, i) => { e.x = 60; e.z = 45 + i * 2; e.cv = null; e.inCover = false; });   // held in a line in the open, firing (a man making for cover he can never reach holds his fire)

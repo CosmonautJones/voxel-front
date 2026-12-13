@@ -1,13 +1,13 @@
 // ───────────────────────── the commander's camera: orbit a point on the board, pan, zoom, turn; a director that drifts to the fighting
 import * as THREE from 'three';
 import { camera } from '../render.js';
-import { heightAt, hillHit } from './terrain.js';
+import { heightAt, hillHit, reliefTop } from './terrain.js';
 import { MAP_M } from './config.js';
 
 export const cam = {
   tx: MAP_M / 2, tz: MAP_M / 2, yaw: -.62, pitch: .86, dist: 92,      // what we have
   gx: MAP_M / 2, gz: MAP_M / 2, gyaw: -.62, gpitch: .86, gdist: 92,   // where we are easing to
-  keys: {}, drag: null, director: false, dirT: 0, shake: 0, hot: [],
+  ty: 0, keys: {}, drag: null, director: false, dirT: 0, shake: 0, hot: [],
 };
 const MIN_D = 16, MAX_D = MAP_M > 96 ? MAP_M * 2 : 150;
 const clampDistance = d => Math.max(MIN_D, Math.min(innerHeight > innerWidth ? Math.max(MAX_D, MAP_M * 2.5) : MAX_D, d));
@@ -41,8 +41,12 @@ export function stepCam(dt, rdt) {
   const cp = Math.cos(cam.pitch), h = Math.sin(cam.pitch) * cam.dist;
   let ox = 0, oy = 0; if (cam.shake > .001) { ox = (Math.random() - .5) * cam.shake * .5; oy = (Math.random() - .5) * cam.shake * .4; cam.shake *= Math.exp(-6 * rdt); }
   camera.position.set(cam.tx + Math.sin(cam.yaw) * cp * cam.dist + ox, h + oy, cam.tz + Math.cos(cam.yaw) * cp * cam.dist);
-  if (MAP_M > 160) camera.position.y = Math.max(camera.position.y, heightAt(camera.position.x,camera.position.z) + camera.near + .2);
-  camera.lookAt(cam.tx, 0, cam.tz);
+  // Keep the orbit target above the bluff when looking across the crest.
+  const focus = reliefTop ? Math.max(0, heightAt(cam.tx,cam.tz)) : 0;
+  cam.ty += (focus - cam.ty) * e;
+  camera.position.y += cam.ty;
+  if (reliefTop) camera.position.y = Math.max(camera.position.y, heightAt(camera.position.x,camera.position.z) + camera.near + .2);
+  camera.lookAt(cam.tx, cam.ty, cam.tz);
 }
 
 // ───────────────────────── input: right drag rotates, middle or shift-drag pans, wheel zooms toward the cursor
@@ -50,10 +54,10 @@ const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.
 export function groundPick(cx, cy, y = 0) {
   ndc.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); plane.constant = -y;
   if (!ray.ray.intersectPlane(plane, hit)) return null;
-  if (MAP_M > 160 && !y) {
+  if (reliefTop && !y) {
     // At a shallow pitch an iterative plane pick can oscillate through a slope.
-    // Search only the last six vertical metres, covering the whole relief layer.
-    const d = ray.ray.direction, top = Math.min(6,ray.ray.origin.y);
+    // Search down from the active board’s actual peak.
+    const d = ray.ray.direction, top = Math.min(reliefTop,ray.ray.origin.y);
     const dx = d.x * top / -d.y, dz = d.z * top / -d.y;
     const t = hillHit(hit.x-dx,top,hit.z-dz,dx,-top,dz);
     if (t <= 1) hit.set(hit.x - dx*(1-t),top*(1-t),hit.z - dz*(1-t));
@@ -73,8 +77,8 @@ export function bindCam(el) {
     const p = groundPick(e.clientX, e.clientY);
     // Interpolate the focus and zoom together so the picked ground stays under the mouse.
     if (p) {
-      const k = (cam.gdist - next) / Math.max(1, cam.dist - p.y / Math.sin(cam.pitch));
-      const offset = p.y / Math.tan(cam.pitch);
+      const k = (cam.gdist - next) / Math.max(1, cam.dist - (p.y - cam.ty) / Math.sin(cam.pitch));
+      const offset = (p.y - cam.ty) / Math.tan(cam.pitch);
       cam.gx += (p.x - cam.tx - offset * Math.sin(cam.yaw)) * k;
       cam.gz += (p.z - cam.tz - offset * Math.cos(cam.yaw)) * k;
     }

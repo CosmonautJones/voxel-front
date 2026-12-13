@@ -102,4 +102,18 @@ module.exports = async (page, t) => {
     return { bad, checks, exits };
   });
   t.ok(h.checks > 1000 && h.bad === 0, `hunterIgnoresDoors: ${h.bad} of ${h.checks} unexpected doorway samples, ${h.exits} exits`);
+
+  const access = await page.evaluate(async () => {
+    const R = await import('./js/rts/routes.js'), N = await import('./js/rts/nav.js');
+    const {sites} = await import('./js/rts/sites.js'), {NC} = await import('./js/rts/config.js');
+    RTS.actions.edit(); RTS.actions.setMap(0);
+    const [a,b] = sites.filter(s => s.doors.some(k=>N.doorOpen[k]));
+    const xy = k => [k%NC+.5, Math.floor(k/NC)+.5];
+    const [x,z] = xy(a.cells[0]), u = {x,z,leaving:true,exitSite:sites.indexOf(a)};
+    const allowed = s => R.walkable(u,...xy(s.doors.find(k=>N.doorOpen[k])));
+    const own = allowed(a), other = allowed(b);
+    u.x = 9; u.z = 40;
+    return {own,other,outside:allowed(a)};
+  });
+  t.ok(access.own && !access.other && !access.outside,'exit permission applies only while inside the assigned building');
 };

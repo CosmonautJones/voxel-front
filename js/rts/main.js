@@ -3,9 +3,9 @@ import * as THREE from 'three';
 import { LARGE, MASS, STEP, TOD } from '../constants.js';
 import { S, hooks, fuelQ, timers, runTimers } from '../state.js';
 import { renderer, scene, camera, sun, setTod, placeSun, R } from '../render.js';
-import { audioInit } from '../audio.js';
+import { audioInit, trackMix } from '../audio.js';
 import { W, ihReset, LS, LG, LAYERS, tX0, tX1, tZ0, tZ1, setGrid, resizeLayer, anyDirty, bakeAO, uploadLayers, matter } from '../world.js';
-import { getPc, resetParticles, stepParticles, shed, dustMat, resetDust, stepDust, fx, resetFx, stepFx, stepFires } from '../fx.js';
+import { getPc, collapseDust, resetParticles, stepParticles, shed, dustMat, resetDust, stepDust, fx, resetFx, stepFx, stepFires } from '../fx.js';
 import { solve, solveAll, chunks, stepChunks } from '../physics.js';
 import { GRID, MAP_M, TYPES, ORDER, ZONES, ZZ, BUDGETS, WPN } from './config.js';
 import { groundSetup, buildMap, zoneMeshes, MAPS } from './map.js';
@@ -44,7 +44,13 @@ Object.assign(hooks, {
   getSceneExt: () => 52,
   resize, shed, fx,
   getCombat: combat, npcKill,
-  bigFall: (c, m) => { shake(Math.min(1, m / 20000)); hotspot(c.mesh.position.x, c.mesh.position.z, 5); },
+  bigFall: c => hotspot(c.mesh.position.x, c.mesh.position.z, 5),
+  collapseImpact(p, energy, vx, vz) {
+    collapseDust(p, energy, vx, vz);
+    const near = Math.max(0, 1 - Math.hypot(p.x - cam.tx, p.z - cam.tz) / 48);
+    if (near) shake(.65 * energy * near);
+    hotspot(p.x, p.z, 2 + energy * 3);
+  },
   onGridResize: () => {}, npcBlast: () => {}, npcScare: () => {}, npcHear: () => {}, vehDie: () => {}, say: () => {}, hurt: () => {}, blastHero: () => {},
 });
 
@@ -533,6 +539,8 @@ function autoPlans(t, from) {
     }
     const fz = (Math.random() < .5 ? 18 : MAP_M - 18) + Math.random() * 8 - 4;
     for (const [x, z] of [[front, fz], [mid, fz], [efront, p.z]]) actions.addPoint(p.grp, x, offSite(x, z));
+    // Keep the generated endpoint by reference. Editing the route replaces it.
+    if (p.route?.length) p.autoEnd = p.route.at(-1);
   }
 }
 
@@ -690,6 +698,7 @@ function frame(now) {
   } else {
     tick(rdt);
     stepCam(rdt * (G.slowT > 0 ? .6 : 1), rdt);
+    trackMix(cam);
     stepGhost(); draw(); stepMsg(rdt); stepWorldUI();
     stepCut(G.cut); drawFlags(SK.points, now / 1000); drawMarks(now / 1000); drawPins(now / 1000); drawRising(buildings, now / 1000);
     const fp = G.phase === 'battle' && ui.build && ui.hover; drawFootprint(fp ? ui.build : null, fp && ui.hover[0], fp && ui.hover[1], fp && canBuild(0, ui.build, ui.hover[0], ui.hover[1]) === true);
@@ -756,6 +765,13 @@ if (LARGE) {
         }
       }
       const at = team ? x + MAP_M - 160 : x;
+      // Split a few six-person placements into two autonomous three-person teams.
+      if ((x === 17 || x === 143) && i % 6 === 2 &&
+          canPlace('engineer', team, at-1, row) && canPlace('engineer', team, at+1, row)) {
+        actions.place('engineer', team, at-1, row);
+        actions.place('engineer', team, at+1, row);
+        continue;
+      }
       if (!canPlace(type, team, at, row)) continue;
       actions.place(type, team, at, row);
       if (MAP_M > 160) continue;
@@ -765,6 +781,7 @@ if (LARGE) {
         else actions.addPoint(p.grp, 98, z);
       }
       if (!team && x === 22) actions.addPoint(p.grp, 70, z);
+      if (p.route?.length) p.autoEnd = p.route.at(-1);
     }
   }
   refresh(); say(MAP_M > 160 ? MAPS[G.map].name + ' · 224 × 224 · Space to simulate' : 'Beachhead · 160 × 160 · Command either side or press Space to simulate', 6);

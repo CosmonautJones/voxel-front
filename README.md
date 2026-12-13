@@ -2,7 +2,11 @@
 
 A tilt-shift real-time strategy game on a destructible voxel engine: a battle simulator, a skirmish against a red commander with supply, bases and production, and a campaign, The Long Week, fought by one company that carries its veterans from mission to mission.
 
-**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.9.1 revises squad selection, camera controls and both Grand maps. Rifle and engineer squads can now use their limited grenade charges against tanks.
+**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.9.2 adds [Beachhead bluffs](https://travisjohnjones.com/voxel-front/index.html?front=large), more responsive squads, progressive structural damage and a camera-relative stereo mix.
+
+Beachhead has a climbable ridge over 11 m high and three road cuts. Terrain changes visibility, travel cost and the path of shots. Both large army presets include engineers. Autonomous engineers can respond to spotted, occupied buildings, and call off the approach if the occupants leave. Use **H** to keep selected squads in place. Squads completing automatic routes regroup for 1.5–2.7 seconds before moving on if the area is quiet.
+
+Cracked blocks support less weight and resist falling debris less effectively. Heavy sections throw out a rolling dust cloud on impact. Zoom in to hear passing shots and ground strikes. The stereo mix uses the bundled ElevenLabs clips, with the camera's viewing direction and distance controlling balance and tone.
 
 Choose **Large battles** for [Iron Junction](https://travisjohnjones.com/voxel-front/index.html?front=grand) or [Pine Valley](https://travisjohnjones.com/voxel-front/index.html?front=grand&map=valley). Both measure 224 × 224, with rolling ground that blocks sight, open crossings, side lanes and five skirmish objectives. Iron Junction has 52 building sites across its market district and warehouse yards. Pine Valley has 28 among orchards, barns and a village green. The grid trades vertical headroom for area. Larger battles can be demanding on phones.
 

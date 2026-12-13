@@ -60,7 +60,7 @@ export function stepTactics(dt, units) {
 // has moved out of sight is where he was last seen)
 export function sawEnemy(u, e) {
   let s = squads.get(u.grp); if (!s) { squads.set(u.grp, s = fresh(u)); s.cx = u.x; s.cz = u.z; }
-  s.contacts.set(e, { x: e.x, z: e.z, t: clock }); s.last = { x: e.x, z: e.z, t: clock };
+  s.contacts.set(e, { x: e.x, z: e.z, t: clock }); s.last = { x: e.x, z: e.z, t: clock, e };
 }
 // the squad's nearest fresh contact to (x, z) (seen within `age` s): { x, z, t, e, d } or null
 export function nearestContact(g, x, z, age = MEM) {
@@ -72,7 +72,7 @@ export const tacticsClock = () => clock;
 
 // ───────────────────────── fire and movement: what a squad in contact does next, judged about once a second
 // hold     a line on them, or nothing better to do: each man fights from where he is (or the cover near him)
-// bound    no line for 5 s on an enemy seen in the last 30, or still out of reach: half the squad moves to a point that
+// bound    no line for 5 s on an enemy seen in the last 12, or still out of reach: half the squad moves to a point that
 //          sees where he was while the other half watches; when the movers are there (or 8 s on) the halves change
 //          over. Never all on the move at once.
 // press    half as many again as the enemy it knows of (and three men or more): a bound, but in to 10 m, to finish it
@@ -109,7 +109,13 @@ function pointFor(s, act, c) {
   const near = act === 'press' ? 10 : s.hold, rs = back ? [d + 8, d + 11, d + 14, d + 17] : [Math.max(near, d - 8), near];
   const as = back ? [0, .25, -.25, .5, -.5, .8, -.8] : [0, .45, -.45, .9, -.9, 1.3, -1.3];
   let m = null; for (const u of s.men) if (canWalk(u.x, u.z) && (!m || Math.hypot(u.x - s.cx, u.z - s.cz) < Math.hypot(m.x - s.cx, m.z - s.cz))) m = u;   // the walks are judged from the man nearest the middle
-  const F = m && paths(m.x, m.z); if (!F) return s.goal;   // no way to judge the walk this second: keep what we had
+  const F = m && paths(m.x, m.z);
+  if (!F) {
+    // The shared path budget may be exhausted when many squads notice each other
+    // together. Stagger retries so the same squads don't lose every decision tick.
+    if (m) s.dT = .10 + (m.grp % 5) * .03;
+    return s.goal;
+  }
   let best = null, bs = -1e9;
   for (const r of rs) for (const a of as) {
     const x = c.x + Math.sin(b0 + a) * r, z = c.z + Math.cos(b0 + a) * r;
@@ -129,7 +135,15 @@ function decide(s, units) {
   s.foes = [];   // the enemy he knows of: every man within 8 m of a contact (one seen, the rest of his squad with him)
   for (const e of units) if (e.alive && e.team !== s.team && e.kind === 'inf') for (const [, c] of s.contacts) if (clock - c.t <= MEM && Math.hypot(e.x - c.x, e.z - c.z) < 8) { s.foes.push(e); break; }
   tryToss(s, units);
-  const L = s.last; if (!L || clock - L.t > BOUND_MEM) { s.act = null; s.goal = null; return; }
+  // A short search around a corner can take longer than contact memory.
+  // A defeated last rival no longer holds the squad at an obsolete goal.
+  const L = s.last;
+  if (!L || !s.contacts.size && (!L.e.alive || clock - L.t > (s.retreated ? BOUND_MEM : 12))) {
+    s.act = s.goal = s.last = null;
+    s.outT = undefined;
+    s.retreated = false;
+    return;
+  }
   const c = nearestContactS(s, s.cx, s.cz, MEM) || L, d = Math.hypot(c.x - s.cx, c.z - s.cz);
   let act = choose(s, d);
   if (s.act === 'fallBack' && s.goal && clock - s.goalT < 12) act = 'fallBack';   // a fall back once begun is seen through

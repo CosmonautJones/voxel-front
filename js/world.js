@@ -277,6 +277,11 @@ export function rayLong(ox, oy, oz, dx, dy, dz, maxT) {   // raycast for rays th
 
 const matCnt = new Int32Array(8), hitCnt = new Int32Array(8);
 
+// Damage bands keep small chips from scheduling a full solver pass on every frame.
+export function integrity(m, hp) {
+  return hp * 5 <= HP0[m] ? .28 : hp * 2 <= HP0[m] ? .62 : 1;
+}
+
 export function damageSphere(px, py, pz, R, Pw, dx, dy, dz, kick = 1, quiet) { // smooth-kernel radial damage with per-voxel noise
   const combat = hooks.getCombat();
   if (!quiet && (combat.npcN || combat.vehicles.length)) hooks.npcBlast(px, py, pz, R * .75 + .3);   // quiet: the blocks alone, for hands that claw at a wall
@@ -297,7 +302,12 @@ export function damageSphere(px, py, pz, R, Pw, dx, dy, dz, kick = 1, quiet) { /
       hooks.shed(i, 2.5, ex / l * sp + dx * 3 * f, ey / l * sp + dy * 3 * f + 1, ez / l * sp + dz * 3 * f, m === GLASS ? 1 : .55);
       delVox(i); broken++; matCnt[m]++;
     } else {
-      hp[i] -= dmg; damaged++; hitCnt[m]++;
+      const old = integrity(m, hp[i]);
+      hp[i] -= dmg;
+      if (!LOOSE[m] && m !== GLASS && integrity(m, hp[i]) < old) {
+        touch(x, z); S.structDirty = true;
+      }
+      damaged++; hitCnt[m]++;
       const L = layerOf(m), q = inst(i), c = q * 3, C = L.m.instanceColor.array; C[c] *= .8; C[c + 1] *= .8; C[c + 2] *= .8; L.blk[q >> 10] = 1; L.dirty = true;
     }
   }

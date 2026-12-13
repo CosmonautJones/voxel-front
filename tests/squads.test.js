@@ -56,9 +56,11 @@ module.exports = async (page, t) => {
     for (let k = 0; k < 30; k++) { b.x = 30; b.z = 50; r1.x = 48; r1.z = 50; r1.cd = 9; RTS.tick(1 / 30, 1); }
     const first = b.tgt === r1; let changes = 0, last = b.tgt;
     for (let k = 0; k < 4 * 30; k++) { b.x = 30; b.z = 50; r1.x = 48; r1.z = 50; r2.x = 47.5; r2.z = 53 + Math.sin(k / 7); r1.cd = r2.cd = 9; RTS.tick(1 / 30, 1); if (b.tgt !== last) { changes++; last = b.tgt; } }
-    return { first, changes, on: b.tgt === r1 ? 'r1' : b.tgt === r2 ? 'r2' : 'other' };
+    return { first, changes, remembered: b.lastMark === r1 && b.markUntil > RTS.G.time, on: b.tgt === r1 ? 'r1' : b.tgt === r2 ? 'r2' : 'other' };
   }, g);
   t.ok(km.first && km.changes === 0 && km.on === 'r1', `keepsMarksUnderFire: ${JSON.stringify(km)}`);
+
+  t.ok(km.remembered, 'a five-second sighting refreshes short-term memory');
 
   // spacedOnTheMove: a squad sent 40 m across open ground keeps 2 m or more between each man and his nearest squadmate
   g = await fresh([['rifle', 0, 14, 50, [[60, 50]]], ['rifle', 1, 88, 86, [[88, 86]]]]);

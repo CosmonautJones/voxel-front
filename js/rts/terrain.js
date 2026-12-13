@@ -10,8 +10,11 @@ import { MAP_M } from './config.js';
 
 export const TN = MAP_M / .4 + 1, TS = MAP_M / (TN - 1);   // points a side, metres between them
 // Elevation survives crater resets and rubble settling.
-const relief = MAP_M > 160 ? new Float32Array(TN * TN) : null;
-export function setHills(hills) {
+const relief = MAP_M >= 160 ? new Float32Array(TN * TN) : null;
+export let reliefTop = 0;
+// Sampled once per board. Narrower road cuts are easier going than the bluff faces.
+export const grade = MAP_M === 160 ? new Float32Array(MAP_M * MAP_M) : null;
+export function setHills(hills, profile = null) {
   if (!relief) return;
   relief.fill(0);
   for (const [x,z,w,d,h] of hills) {
@@ -20,6 +23,19 @@ export function setHills(hills) {
         const r = ((i*TS-x)/w)**2 + ((j*TS-z)/d)**2;
         if (r<1) relief[j*TN+i] += h*(1-r)**2;
       }
+  }
+  let peak = 0;
+  for (let j=0,k=0; j<TN; j++) for (let i=0; i<TN; i++,k++) {
+    if (profile) relief[k] += profile(i*TS, j*TS);
+    peak = Math.max(peak, relief[k]);
+  }
+  reliefTop = peak ? Math.ceil(peak + .25) : 0; // include crater rims
+  if (grade) {
+    grade.fill(0);
+    if (peak) for (let z=0; z<MAP_M; z++) for (let x=0; x<MAP_M; x++) {
+      const dx = heightAt(x+1,z+.5)-heightAt(x,z+.5), dz = heightAt(x+.5,z+1)-heightAt(x+.5,z);
+      grade[z*MAP_M+x] = Math.min(.86, .48*(dx*dx+dz*dz));
+    }
   }
   touch(0,0,TN-1,TN-1);
 }
@@ -34,16 +50,19 @@ export function keepOut(x0, z0, x1, z1) { keep.push([x0 - TS, z0 - TS, x1 + TS, 
 export function clearKeep() { keep.length = 0; }
 
 // how high the ground stands at (x, z), in metres (0 is the board; a crater is below it)
-export function heightAt(x, z) {
+export function heightAt(x, z) { return interpolate(x, z, surface); }
+const dent = k => depth[k];
+export function craterDepth(x, z) { return interpolate(x, z, dent); }
+function interpolate(x,z,read) {
   const fx = Math.min(TN - 1.001, Math.max(0, x / TS)), fz = Math.min(TN - 1.001, Math.max(0, z / TS));
   const ix = fx | 0, iz = fz | 0, tx = fx - ix, tz = fz - iz, k = iz * TN + ix;
-  const a = surface(k), b = surface(k+1), c = surface(k+TN), d = surface(k+TN+1);
+  const a = read(k), b = read(k+1), c = read(k+TN), d = read(k+TN+1);
   return ((a + (b - a) * tx) * (1 - tz) + (c + (d - c) * tx) * tz);
 }
 
 // Contact with the painted slopes, measured along a finite segment.
 export function hillHit(x,y,z,dx,dy,dz) {
-  if (!relief || Math.min(y,y+dy)>6) return 2;
+  if (!reliefTop || Math.min(y,y+dy)>reliefTop) return 2;
   const steps = Math.max(1,Math.ceil(Math.hypot(dx,dz)));
   for (let i=1;i<=steps;i++) {
     const t=i/steps, h=heightAt(x+dx*t,z+dz*t);
@@ -60,7 +79,12 @@ export function hillHit(x,y,z,dx,dy,dz) {
 
 // how churned the ground of a 1 m cell is, 0 to 1
 export function roughAt(cx, cz) {
-  let s = 0; for (const a of [.25, .75]) for (const b of [.25, .75]) s += Math.max(0, -heightAt(cx + a, cz + b));
+  let s = 0;
+  // Compare with undamaged relief so craters above sea level still count.
+  for (const a of [.25, .75]) for (const b of [.25, .75]) {
+    const x = cx+a, z = cz+b;
+    s += Math.max(0, reliefTop ? depth[Math.round(z/TS)*TN+Math.round(x/TS)] : -heightAt(x,z));
+  }
   return Math.min(1, s / 4 / .3);
 }
 

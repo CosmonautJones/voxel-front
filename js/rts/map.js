@@ -275,6 +275,38 @@ function shore() {
   }
   g.restore();
 }
+// Four headlands, separated by the three roads up from the sand.
+// Keep the roads, the deployment strip and the village foundations level.
+function ease(t) { return t <= 0 ? 0 : t >= 1 ? 1 : t*t*(3-2*t); }
+function bluffHeight(x, z) {
+  if (x<=37 || x>=64) return 0;
+  const cut = Math.abs((z+20)%40-20);
+  if (cut <= 3) return 0;
+  const bend = 1.4*Math.sin(z*.32) + .75*Math.sin(z*.71) + .45*Math.cos(z*1.4);
+  const front = Math.max(37,39 + bend + 1.7*Math.cos(z*.1));
+  const crown = 46 + .8*bend + 1.5*Math.sin(z*.18);
+  const height = 8.65 + 1.55*Math.sin(z*.087) + .85*Math.cos(z*.31) + .26*Math.sin(z*.72+x*.81);
+  const inland = 56 + 2*Math.cos(z*.26) + .5*bend;
+  const end = 63 + Math.sin(z*.47);
+  const shoulder = 8 + 3*Math.sin(z*.07 + x*.32);
+  return height * ease((x-front)/(crown-front)) * ease((end-x)/(end-inland)) * ease((cut-3)/shoulder);
+}
+function bluffPaint() {
+  const {g,k}=paint;
+  g.save(); g.scale(k,k);
+  for (let j=0; j<800; j++) for (let i=185; i<320; i++) {
+    const x=i/5,z=j/5,h=bluffHeight(x,z);
+    if (h < .02) continue;
+    const slope=Math.hypot(bluffHeight(x+.5,z)-bluffHeight(x-.5,z),bluffHeight(x,z+.5)-bluffHeight(x,z-.5));
+    // Windblown grass along the ridge, chalk strata on the steep faces.
+    const grain=hash3(i,j,11), seam=h*.28+z*.04+.15*Math.sin(.7*z)+grain*.32;
+    const rock=slope+.4*grain > (x < 48 ? .84 : 1.68);
+    g.fillStyle=rock ? ['#a08b78','#b5a58c','#cbbc9e','#b09977'][Math.floor(seam*4)%4]
+      : grain>.83 ? '#9ba35c' : h>6 ? (Math.cos(x*2+z)*Math.sin(z*1.3)+grain > 1.1 ? '#4c712e' : '#739144') : '#84924d';
+    g.fillRect(x,z,.25,.25);
+  }
+  g.restore();
+}
 function landingCraft(z) {
   for (let x = 2; x <= 35; x++) for (let a = -7; a <= 7; a++) {
     const rim = Math.abs(a) === 7 || x === 2;
@@ -285,10 +317,11 @@ function landingCraft(z) {
 function inland(coast) {
   used = []; zonesClear();
   if (coast) {
+    claim(185,0,320,800); // leave the ridge free of ground-level props
     for (let z = 70; z < 780; z += 60) landingCraft(z);
     for (const z of [58,155,250,330,456,550,657,740]) {
-      wall(262,z,262,z+28,5,0x988976,CONC);
-      wall(262,z,279,z,5,0x988976,CONC);
+      wall(182,z,182,z+28,5,0x988976,CONC);
+      wall(182,z,173,z,5,0x988976,CONC);
     }
   }
   for (const z of [40,80,120]) {
@@ -318,7 +351,7 @@ function inland(coast) {
 function bigBoard(coast) {
   return {
     name: coast ? 'Beachhead' : 'Heartland',
-    blurb: coast ? 'An alternate-history landing. Lead either army from the shore to the villages.' : 'Open country, farmsteads and three villages along the highway.',
+    blurb: coast ? 'Climb the chalk bluffs or follow three cuts from the beach into the villages.' : 'Open country, farmsteads and three villages along the highway.',
     paint() {
       P.base();
       for (let z = 0; z < 160; z += 40) {
@@ -329,10 +362,10 @@ function bigBoard(coast) {
       }
       if (!coast) for (const z of [26,106]) P.plaza(65,z,94,z+30);
       P.road([[80,0],[80,160]],5,true);
-      for (const z of [40,80,120]) P.road([[coast ? 44 : 0,z],[160,z]],4,z===80);
-      if (coast) shore();
+      if (coast) { shore(); bluffPaint(); }
+      for (const z of [40,80,120]) P.road([[coast ? 35 : 0,z],[160,z]],4,z===80);
     },
-    build() { inland(coast); },
+    build() { setHills([],coast ? bluffHeight : null); inland(coast); },
   };
 }
 // The two Grand boards share staging areas and open encounter lanes. Place

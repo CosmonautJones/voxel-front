@@ -2,7 +2,7 @@
 // Each building records its footprint as it is built. scanSites() then finds, from the voxels, its ground-floor
 // cells, its doorways (marked on the nav grid's door[] so only squads sent in path through them) and its window
 // slots: a place by a ground-floor window or doorway for one man to fire out of, with the direction he faces.
-import { H, VS, AIR, GLASS } from '../constants.js';
+import { H, VS, AIR, GLASS, LOOSE } from '../constants.js';
 import { W, idx } from '../world.js';
 import { walk, hgt, door, doorOpen, navAround, nav } from './nav.js';
 import { NC } from './config.js';
@@ -100,9 +100,19 @@ export function releaseFloor(s, team, grp) {
 
 export function siteAt(x, z) { return sites.findIndex(s => x >= s.x0 && x < s.x1 && z >= s.z0 && z < s.z1); }
 // a building can be stood in while at least 40 % of its ground floor is walkable and still has a roof or floor over it
+const ceiling = v => v && v !== GLASS && !LOOSE[v] ? 1 : 0;
 const roofed = k => {
   const x = (k % NC) * C + 2, z = ((k / NC) | 0) * C + 2, f = Math.round(hgt[k] / VS), e = Math.min(W.yUse, f + 40);
-  for (let y = f + 9; y < e; y++) if (W.mat[idx(x, y, z)]) return true;
+  // A real ceiling spans the cell. A dangling strip, pane or pile of rubble
+  // directly above its centre cannot keep a ruin available for occupation.
+  const mat = W.mat, dz = W.NX * 2;
+  for (let y = f + 9; y < e; y++) {
+    const v = idx(x,y,z);
+    if (!ceiling(mat[v])) continue;
+    const across = ceiling(mat[v-2]) + ceiling(mat[v+2]);
+    const along = ceiling(mat[v-dz]) + ceiling(mat[v+dz]);
+    if (across + along >= 3) return true;
+  }
   return false;
 };
 export function siteLeft(i) {   // the share of its ground floor that can still be stood in under cover

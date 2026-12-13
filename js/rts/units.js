@@ -5,14 +5,14 @@ import { fuelQ } from '../state.js';
 import { scene, camera } from '../render.js';
 import { W, idx, addVox, delVox, raycast, damageSphere, solidW } from '../world.js';
 import { fx, burst, puff, emit, fires, VOXM } from '../fx.js';
-import { boom, tone, sample } from '../audio.js';
+import { boom, tone, sample, gunReport, groundStrike, passBy } from '../audio.js';
 import { TEAMS, TYPES, WPN, ZONES, ZZ, GRID, NC } from './config.js';
 import { sites, siteAt, supports } from './sites.js';
 import { soldierGeo, legGeo, headlessGeo, gibParts, makeTank, makeGun, SS } from './models.js';
 import { flowDir, groundAt, canWalk, navAround, buildField, coverToward, rough, cellOf, door } from './nav.js';
 import { coverAt } from './cover.js';
 import { stepTactics, clearTactics, squadOf, nearestContact, holdRange, sawEnemy, manGoal, actOf, setSight, setPaths, goStuck, setToss } from './tactics.js';
-import { dig, hillHit } from './terrain.js';
+import { dig, hillHit, heightAt } from './terrain.js';
 import { scorch, blood } from './map.js';
 import { findCover, claimCell, releaseCell, clearClaims, poseFor, stepDuck } from './cover.js';
 import { clear as directWalk } from './spots.js';
@@ -250,7 +250,12 @@ function acquire(u) {
   const cur = u.tgt;
   if (cur && !(cur.slot && cur.pinned) && (attack == null || cur.grp === attack) && cur.alive && cur.kind === 'inf' && cur.team !== u.team && u.kind === 'inf' && u.type !== 'sniper' && u.los) {
     const dc = Math.hypot(cur.x - u.x, cur.z - u.z), b = cand[0];
-    if (dc <= sightOf(u, cur) && dc <= T.range + 4 && (!b || b[1] === cur || b[2] >= dc * .6 && !(b[1] === u.hitBy && u.dmgT > 0 && b[2] < dc * .85)) && los(u, cur)) { cur.spotT = clock; stats.seenT = clock; sawEnemy(u, cur); return; }
+    if (dc <= sightOf(u, cur) && dc <= T.range + 4 && (!b || b[1] === cur || b[2] >= dc * .6 && !(b[1] === u.hitBy && u.dmgT > 0 && b[2] < dc * .85)) && los(u, cur)) {
+      // Refresh the brief preference on every confirmed sighting. Otherwise a
+      // momentary obstruction after two seconds causes unnecessary switching.
+      u.markUntil = clock + 2;
+      cur.spotT = clock; stats.seenT = clock; sawEnemy(u, cur); return;
+    }
   }
   for (let i = 0; i < cand.length && i < 4; i++) {
     const e = cand[i][1];
@@ -359,6 +364,7 @@ function stepShots(dt) {
     if (s.kind === 'arty' && s.vy < 0 && !s.whistle) { s.whistle = 1; tone('sine', 1500, 380, Math.min(2.5, -y0 / s.vy * 1.2 + .3), .05, { x: s.x, y: 0, z: s.z }, .01); }
     let hit = null;
     if (uh && uh[0] <= tvn) hit = uh; else if (tvn <= 1) hit = [tvn, null];
+    if (w.splash === 0 && s.t > .04) passBy(x0,y0,z0,x1-x0,y1-y0,z1-z0,hit ? hit[0] : 1);
     if (w.splash === 0 && s.t > .02) nearMiss(s, x0, y0, z0, x1, y1, z1, hit ? hit[0] : 1, hit && hit[1]);
     if (hit) {
       const t = hit[0], hx = x0 + (x1 - x0) * t, hy = y0 + (y1 - y0) * t, hz = z0 + (z1 - z0) * t;
@@ -404,7 +410,9 @@ function impact(s, x, y, z, u) {
     else {
       damageSphere(x, y, z, w.r, w.pw, 0, 0, 0, .5, true);
       puff(x, y, z, 1, .15, .35); stats.dust++;   // where it struck
-      if (y < .08) emit(x, .05, z, (Math.random() - .5) * 1.5, 1.5 + Math.random() * 1.5, (Math.random() - .5) * 1.5, .42, .36, .22, .1, false);
+      const ground = Math.max(0, heightAt(x,z));
+      if (y < ground + .08) groundStrike({x,y,z});
+      if (y < ground + .08) emit(x, ground + .05, z, (Math.random() - .5) * 1.5, 1.5 + Math.random() * 1.5, (Math.random() - .5) * 1.5, .42, .36, .22, .1, false);
     }
     return;
   }
@@ -421,8 +429,9 @@ export function blast(x, y, z, w, team, src, direct) {
   const broken = damageSphere(x, y + .1, z, w.r, w.pw, 0, 0, 0, 1, true);
   burst(x, y + .3, z, Math.min(2.2, w.r * .6)); puff(x, y + .3, z, 4 + (w.r * 4 | 0), w.r * 1.2, 2 + w.r);
   for (let k = 0; k < 6 + w.r * 6; k++) { const a = Math.random() * 6.28, v = 3 + Math.random() * 6 * w.r; emit(x, y + .2, z, Math.cos(a) * v * .4, 4 + Math.random() * 6 * w.r, Math.sin(a) * v * .4, .32, .27, .18, .1 + Math.random() * .12, false); }   // thrown earth
-  if (y < .7 && !(w.crater && dig(x, z, w.crater[0], w.crater[1]))) scorch(x, z, w.r * 1.7 + .4);   // a crater, or where the ground can't be dug a scorch mark
-  if (w.r > 1.4 && Math.random() < .5 || broken > 60) fires.push([x, Math.max(.2, y), z, 5 + Math.random() * 7, .6 + w.r * .3]);
+  const ground = heightAt(x,z);
+  if (y < ground + .7 && !(w.crater && dig(x, z, w.crater[0], w.crater[1]))) scorch(x, z, w.r * 1.7 + .4);   // a crater, or where the ground can't be dug a scorch mark
+  if (w.r > 1.4 && Math.random() < .5 || broken > 60) fires.push([x, Math.max(ground + .2, y), z, 5 + Math.random() * 7, .6 + w.r * .3]);
   const pos = { x, y, z }, big = w.r > 2;
   if (!sample(big ? 'blast' : Math.random() < .5 ? 'boom1' : 'boom2', big ? .9 : .65, pos, .012, big ? .85 : 1)) boom(big ? .8 : .55, big ? 900 : 1400, big ? 1.6 : .9, pos, .012);
   const cd = Math.hypot(x - cam.tx, z - cam.tz); shake(Math.max(0, (w.r * .45) * (1 - cd / 60)));
@@ -665,7 +674,7 @@ function launchRound(u,kind,x,y,z,spread) {
     s.x = tip.x; s.y = tip.y; s.z = tip.z;
   }
   fx(s.x,s.y,s.z,0,.2,0,long ? .5 : .35,.05,1,0);
-  sample('rifle',long ? .55 : .3,{x:s.x,y:s.y,z:s.z},long ? .012 : .02,(long ? .72 : 1.05)+Math.random()*(long ? .08 : .2),long ? 60 : 30);
+  gunReport(s, long ? 'long' : 'rifle');
   return true;
 }
 const shotAt = (u, e, d, spread) => u.type === 'rocket' ? rocketShot(u, e) : u.type === 'sniper' ? sniperShot(u, e, d) : rifleShot(u, e, d, spread);
@@ -761,7 +770,7 @@ function stepUnit(u, dt) {
       u.mgN--; u.mgCd = u.mgN > 0 ? .11 : .9 + Math.random() * .6;
       const ox = u.x + Math.sin(u.aim) * 1.1 + Math.cos(u.aim) * .3, oz = u.z + Math.cos(u.aim) * 1.1 - Math.sin(u.aim) * .3, oy = u.y + 1.25;
       fire('mg', u.team, ox, oy, oz, e.x, e.y + midH(e), e.z, .05, u); fx(ox, oy, oz, 0, 0, 0, .25, .04, 1, 0);
-      sample('rifle', .22, { x: ox, y: oy, z: oz }, .02, 1.5, 45);
+      gunReport({x:ox,y:oy,z:oz}, 'mg');
     }
   } else {   // the howitzer: limbered up while its route leads on, otherwise it fires on whatever its side has seen
     if (planOf(u)?.mode === 'move') { if (u.pitch > .05) u.pitch -= dt * .3; }
