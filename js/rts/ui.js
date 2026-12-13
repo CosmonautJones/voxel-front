@@ -175,7 +175,7 @@ export function initUI(actions) {
     if (ui.sel == null || A.phase() === 'over') return null;
     const men = units.filter(u => u.alive && u.grp === ui.sel);
     if (!men.length) return null;
-    const u = men[0], label = u.T.name + ' · ' + men.length + '/' + u.T.squad + (activePlans.get(ui.sel)?.explicitHold ? ' / Holding' : '');
+    const u = men[0], label = u.T.name + ' · ' + men.length + '/' + u.T.squad + (u.kind==='inf' && !u.slot && u.y>=3?' / High ground':'') + (activePlans.get(ui.sel)?.explicitHold ? ' / Holding' : '');
     if ($('sqLabel').textContent !== label) $('sqLabel').textContent = label;
     return [u.x, u.y + 2.6, u.z];
   });
@@ -210,7 +210,7 @@ function prodCards(b) {
 function pickBuild(k) {
   if (engSel() == null) { say('Select an engineer squad to build'); return; }
   ui.build = ui.build === k ? null : k; ui.aim = null;
-  if (ui.build) say(`${A.buildingKinds()[k].name}: click a spot in your zone, or by a flag you hold. Right-click to cancel`, 2.4);
+  if (ui.build) say(`${A.buildingKinds()[k].name}: right-click open ground near your base or flag. Esc cancels`, 2.4);
   refresh();
 }
 function showHub(on) {
@@ -397,9 +397,6 @@ export function bindBoard(el) {
   el.addEventListener('lostpointercapture', cancel);
   addEventListener('blur', () => { cancel(); mouse = null; ui.aim = null; cursor(''); });
   const boxOn = e => down && down[2] === 0 && !down[4] && !path && e.pointerType !== 'touch' && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6;
-  // a press on a selected squad (one of its men, or its last waypoint) starts a drawn path instead of the box
-  const onSelected = (p,e) => ui.group.includes(figureAt(e.clientX,e.clientY)?.grp)
-    || ui.group.some(g => { const q = A.placementOf(g)?.route?.at(-1); return q && Math.hypot(q[0] - p.x, q[1] - p.z) < 1.5; });
   el.addEventListener('pointermove', e => {
     mouse=e.pointerType==='touch' ? null : [e.clientX,e.clientY];
     if (A.phase() === 'over' || e.pointerType === 'touch') { cursor(''); box.hidden = true; return; }
@@ -423,10 +420,10 @@ export function bindBoard(el) {
     if (e.pointerType === 'touch' && !e.isPrimary) { cancel(); return; }
     const add = e.ctrlKey || e.metaKey;
     down = [e.clientX, e.clientY, e.button, performance.now(), e.shiftKey, add]; path = null; ui.draft = null;
-    if (e.pointerType !== 'touch' && e.button === 0) el.setPointerCapture(e.pointerId);
-    if (A.phase() === 'over' || e.button !== 0 || e.shiftKey || add || e.pointerType === 'touch' || !ui.group.length || ui.build) return;
+    if (e.pointerType !== 'touch' && (e.button===0 || e.button===2)) el.setPointerCapture(e.pointerId);
+    if (A.phase() === 'over' || e.button !== 2 || e.shiftKey || !add || e.pointerType === 'touch' || !ui.group.length || ui.build) return;
     const p = groundPick(e.clientX, e.clientY);
-    if (p && onSelected(p,e)) { path = [[p.x, p.z]]; ui.draft = { team: A.placementOf(ui.group[0])?.team ?? ui.team, pts: path }; ui.aim = null; }
+    if (p) { path = [[p.x, p.z]]; ui.draft = { team: A.placementOf(ui.group[0])?.team ?? ui.team, pts: path }; ui.aim = null; }
   });
   el.addEventListener('pointerup', e => {
     const war = A.phase() === 'battle';   // in battle: select squads (in a skirmish, your own) and give them orders
@@ -444,7 +441,7 @@ export function bindBoard(el) {
       const hits = boxSelect(x0, y0, e.clientX, e.clientY, g => A.commandable(g) && (team == null || A.placementOf(g)?.team === team));
       ui.group = add ? [...new Set([...ui.group, ...hits])] : hits;
       if (ui.group.length) ui.bsel = null;
-      if (ui.group.length) { ui.team = A.placementOf(ui.group[0])?.team ?? ui.team; say(ui.group.length > 1 ? `${ui.group.length} squads: click the map to send them, or drag from one of them to draw a path` : 'Squad selected: click to add a point, or drag from it to draw a path', 2.2); }
+      if (ui.group.length) { ui.team = A.placementOf(ui.group[0])?.team ?? ui.team; say(ui.group.length > 1 ? `${ui.group.length} squads: right-click to order, Ctrl-right drag to draw a path` : 'Squad selected: right-click to order, Ctrl-right drag to draw a path', 2.2); }
       refresh(); return;
     }
     if (moved || sh) return;
@@ -461,25 +458,34 @@ export function bindBoard(el) {
       else if (!ui.build && ui.group.includes(g)) holdSelection();
       return;
     }   // on a touch screen, a long press takes a squad back
-    if (war && ui.build) {   // placing a building: a click puts it there, a right-click puts it away
-      if (btn === 2) { ui.build = null; refresh(); return; }   // (a building selected: right-click lets go of it, below)
-      if (btn !== 0 || !p) return;
-      const k = ui.build, r = A.build(engSel(), k, p.x, p.z), n = A.buildingKinds()[k].name;
-      say(r === 'ok' ? `${n} begun: it goes up while engineers work beside it` : BUILD_NO[r] || "Can't build there", r === 'ok' ? 2.2 : 1.8, [p.x, p.z]);
-      if (r === 'ok') ui.build = null; refresh(); return;
+    const touch=e.pointerType==='touch';
+    if (war && ui.build && (touch || btn===2)) {
+      if(!p) return;
+      const k=ui.build,r=A.build(engSel(),k,p.x,p.z),n=A.buildingKinds()[k].name;
+      say(r==='ok'?n+' begun':BUILD_NO[r] || "Can't build there",1.8,[p.x,p.z]);
+      if(r==='ok') ui.build=null;
+      refresh();return;
     }
-    if (war && btn===2 && p && (ui.group.length || ui.bsel)) {
-      if (ui.bsel) { A.setRally(ui.bsel,p.x,p.z); say('Rally point set',1.2,[p.x,p.z]); }
-      else if (g!=null && A.placementOf(g)?.team!==A.placementOf(ui.group[0])?.team) sendAttack(g,p);
-      else routeClick(e.clientX,e.clientY);
+    if (btn===2) {
+      if(!war && add) {
+        if(ui.group.length) undo(); else remove();
+        refresh(); return;
+      }
+      if(!p) return;
+      if (war && ui.bsel) { A.setRally(ui.bsel,p.x,p.z); say('Rally point set',1.2,[p.x,p.z]); }
+      else if(ui.group.length) {
+        if(war && add){
+          const q=pickWorld(e.clientX,e.clientY)||p;
+          const result=A.queueMove(ui.group,q.x,q.z);
+          say(result==='ok'?'Waypoint queued':'Choose open ground',1.2,[q.x,q.z]);
+          refresh();
+        } else if(war && g!=null && A.placementOf(g)?.team!==A.placementOf(ui.group[0])?.team) sendAttack(g,p);
+        else routeClick(e.clientX,e.clientY);
+      } else if(!war) tryPlace(p.x,p.z);
       return;
     }
-    if (btn === 2) {   // undo the selected squad's last point (with none left, let go of it); with none selected, take back the squad
-      if (war) { ui.group = []; ui.bsel = null; } else if (ui.group.length) undo(); else remove();   // in battle: let go
-      refresh();
-      return;
-    }
-    if (btn !== 0) return;
+    if (btn!==0) return;
+    if (!touch) ui.build=null;
     if (add) {
       if (g!=null && A.commandable(g) && (!ui.group.length || A.placementOf(ui.group[0])?.team===A.placementOf(g)?.team)) {
         ui.group = ui.group.includes(g) ? ui.group.filter(id=>id!==g) : [...ui.group,g];
@@ -494,17 +500,18 @@ export function bindBoard(el) {
       }
       ui.multi = false; refresh();
     }
-    if (war && g != null && ui.group.length && A.placementOf(ui.group[0])?.team !== A.placementOf(g)?.team) {
+    if (touch && war && g != null && ui.group.length && A.placementOf(ui.group[0])?.team !== A.placementOf(g)?.team) {
       sendAttack(g,p);
       return;
     }
     if (g != null && A.commandable(g)) ui.bsel = null;
     const w = war && A.mode() === 'skirmish' && g == null && (pickWorld(e.clientX, e.clientY) || p), bb = w && A.buildingAt(w.x, w.z);
     if (bb && bb.team === 0 && !ui.build) {   // one of your buildings: buy from it (going up: cancel it)
-      ui.bsel = bb; ui.group = []; say(bb.done < 1 ? `${A.buildingKinds()[bb.kind].name} going up: cancel it for the unbuilt share back · click the map to set where its units will gather` : `${A.buildingKinds()[bb.kind].name}: click a card to buy · click the map to set where they gather`, 2.4); refresh(); return;
+      ui.bsel = bb; ui.group = []; say(bb.done < 1 ? `${A.buildingKinds()[bb.kind].name} going up: cancel it for the unbuilt share back · right-click to set its rally point` : `${A.buildingKinds()[bb.kind].name}: click a card to buy · right-click to set the rally point`, 2.4); refresh(); return;
     }
-    if (war && ui.bsel && p && !ui.group.length) { A.setRally(ui.bsel, p.x, p.z); say('Rally point set', 1.2, [p.x, p.z]); return; }
+    if (touch && war && ui.bsel && p && !ui.group.length) { A.setRally(ui.bsel, p.x, p.z); say('Rally point set', 1.2, [p.x, p.z]); return; }
     if (g != null && A.commandable(g)) { ui.sel = ui.sel === g ? null : g; if (ui.sel != null) ui.team = A.placementOf(g)?.team ?? ui.team; refresh(); return; }
+    if(!touch) {ui.group=[]; ui.bsel=null;refresh();return;}
     if (ui.group.length) { routeClick(e.clientX, e.clientY); return; }
     if (p && !war) tryPlace(p.x, p.z);
   });
@@ -583,7 +590,7 @@ function tryPlace(x, z) {   // the zone the unit is dropped in decides its side
     if (!ui.card) { say('Pick one of your squads first'); return; }
     const r = A.placeCard(ui.card, x, z);
     if (r === 'ok') { const next = A.campCards().find(c => !A.placedCard(c.key)); ui.card = next ? next.key : null; refresh(); }
-    else say(r === 'placed' ? 'That squad is on the table already: right-click it to take it back' : r === 'cap' ? `This mission takes up to ${A.mission().cap} squads` : 'Not there: your squads go on open ground in the blue zone (west)', 2);
+    else say(r === 'placed' ? 'That squad is on the table already: Ctrl-right-click it to take it back' : r === 'cap' ? `This mission takes up to ${A.mission().cap} squads` : 'Not there: your squads go on open ground in the blue zone (west)', 2);
     return;
   }
   if (A.mode() === 'skirmish') { say('In a skirmish, units are bought from your buildings once it starts'); return; }

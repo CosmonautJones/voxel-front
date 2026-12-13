@@ -4,7 +4,7 @@ module.exports=async(page,t)=>{
   await page.waitForFunction(()=>window.RTS,null,{timeout:30000});
   const first=await page.evaluate(()=>RTS.info());
   t.log(first);
-  t.ok(first.blue===(mass?216:54) && first.red>0,'both armies present');
+  t.ok(first.blue===(mass?216:54)+(['castle','siege'].includes(op)?1:0) && first.red>0,'both armies present');
   await page.click('#waveHUD [data-start="2"]');
   t.ok(await page.evaluate(()=>RTS.frontlines.start===2),'redeploy');
   await page.click('#waveHUD [data-start="1"]');
@@ -20,7 +20,7 @@ module.exports=async(page,t)=>{
   for(let n=1;n<=5;n++){
     const status=await page.evaluate(()=>{
       const w=RTS.frontlines;
-      for(let i=0;i<90 && !w.cards && RTS.G.phase==='battle';i++) RTS.tick(1/30,30);
+      for(let i=0;i<105 && !w.cards && RTS.G.phase==='battle';i++) RTS.tick(1/30,30);
       return [w.wave,RTS.info(),w.cards?.map(c=>c.id),RTS.G.win];
     });
     t.log(JSON.stringify(status));

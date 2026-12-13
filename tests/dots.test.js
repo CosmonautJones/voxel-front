@@ -16,7 +16,7 @@ module.exports = async (page, t) => {
   // Hovering never commits an order.
   const p = await at(8, 50); await page.mouse.move(p[0], p[1]); await page.waitForTimeout(200);
   const aim = await page.evaluate(async () => { const RD = await import('./js/rts/routedraw.js'); return { n: RD.counts().previews, aim: RTS.ui.aim, route: (RTS.G.placements[0].route || []).length }; });
-  await page.mouse.click(p[0], p[1]); await page.waitForTimeout(100);
+  await page.mouse.click(p[0], p[1], {button:'right'}); await page.waitForTimeout(100);
   const after = await page.evaluate(async () => {
     const RD = await import('./js/rts/routedraw.js'); RTS.ui.sel = null; await new Promise(r => setTimeout(r, 150));
     return { n: RD.counts().destinations, route: RTS.G.placements[0].route.length };

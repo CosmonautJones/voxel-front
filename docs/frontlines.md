@@ -7,8 +7,14 @@ Choose Frontlines on the title screen, select Standard or Large and pick an oper
 | Advance / Iron Run | Capture, defend, capture, defend, capture | North, main or south road |
 | Hold the line / Valley Guard | Defend the village green from five waves | Green, west fields or north lane |
 | Surrounded / Last Junction | Defend the market as the number of incoming directions grows from two to four. Green arrives 12 seconds into each wave. | Market, north or south blocks |
+| Storm the Keep / Crownfall | Capture the first gate, hold it, take the courtyard, defend it and capture the far gate | West, north or east gate |
+| Hold the Keep / Crownfall | Defend the courtyard as waves arrive from one, two and eventually three directions | Courtyard, west ward or east ward |
 
-A local majority moves the flag meter. Progress decays when that majority disappears. Capture takes 6 seconds within an 85-second round. During a 42-second defense, Red wins if their meter reaches 10 seconds. Eliminating all enemies also clears a wave. Losing all friendly units ends the run.
+Crownfall gives you 100 seconds to capture or 58 seconds to defend. Both sides start with artillery. Use the stairs to reach the battlements. Infantry above their opponents gain up to 8 m of sight and 4 m of range. Destroyed steps can disconnect a route. The navigation grid tracks one walkable surface per cell.
+
+To repeat a director schedule, open `?front=waves&op=castle&seed=12` and select the same deployment. The seed controls approach and roster choices. Combat and card draws can still differ.
+
+A local majority moves the flag meter. Progress decays when that majority disappears. Capture takes 6 seconds within an 85-second round outside Crownfall. During a defense (normally 42 seconds), Red wins if their meter reaches 10 seconds. Eliminating all enemies also clears a wave. Losing all friendly units ends the run.
 
 Survivors, rubble and damage persist. Between waves the clock stops. Pick one of three cards by clicking, tapping or pressing 1, 2 or 3. A new draw samples without replacement. Weights below are relative, not percentages. The same option may appear in later draws. Each draft also brings 3 to 7 reserve squads on Standard or 12 to 28 on Large depending on losses. Hold orders persist. A new objective redirects automatic squads.
 

@@ -1,4 +1,5 @@
-// ───────────────────────── the board: painted ground, three battlefields built from voxels, and scenery beyond the edge
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ the board: painted ground, three battlefields built from voxels, and scenery beyond the edge
+import { buildCitadel, setFortress } from './fortress.js';
 import * as THREE from 'three';
 import { VS, H, CONC, BRICK, WOOD, GLASS, STEEL, HP0, BRICKS, CARS, hash3 } from '../constants.js';
 import { scene, roads, R } from '../render.js';
@@ -18,7 +19,7 @@ const block = (ox, oz, bx, bz, f) => { block0(ox, oz, bx, bz, f); addSite(ox, oz
 
 const SRGB = THREE.SRGBColorSpace, cc = new THREE.Color();
 
-// ───────────────────────── ground
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ ground
 let ground = null;
 scene.traverse(o => { if (o.isMesh && o.geometry && o.geometry.parameters && o.geometry.parameters.width === 4000) ground = o; });
 
@@ -146,14 +147,14 @@ export const zoneMeshes = ZONES.map(([a, b], t) => {
   m.position.set((a + b) / 2, .03, (ZZ[0] + ZZ[1]) / 2); m.renderOrder = 1; scene.add(m); return m;
 });
 
-// ───────────────────────── voxels with colours of our own
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ voxels with colours of our own
 function pv(x, y, z, m, hex, hp, vary = .12) {
   x = Math.round(x); y = Math.round(y); z = Math.round(z);   // a fractional cell would write a phantom block the grid does not know about
   if (x < 1 || z < 1 || x >= GRID - 1 || z >= GRID - 1) return;
   const i = idx(x, y, z); if (W.mat[i]) delVox(i);
   cc.setHex(hex); const v = 1 - vary / 2 + vary * hash3(x, y, z); addVox(i, m, hp ?? HP0[m], cc.r * v, cc.g * v, cc.b * v);
 }
-// sideways support costs the solver 3 per wood voxel, so foliage keeps within 7 steps of the 2×2 trunk or it falls off
+// sideways support costs the solver 3 per wood voxel, so foliage keeps within 7 steps of the 2Ã—2 trunk or it falls off
 const reach = (dx, dz) => (dx < 0 ? -dx : dx > 1 ? dx - 1 : 0) + (dz < 0 ? -dz : dz > 1 ? dz - 1 : 0);
 const LEAF = [0x5b8a3c, 0x4c7a35, 0x3d6a2e, 0x6c9a45];
 export function tree(x, z, h, r, seed) {   // trunk and a lumpy crown; nothing reaches further than the trunk can hold
@@ -239,7 +240,7 @@ function claimRoad(pts, w) {   // metres in, voxels claimed along the line
 }
 const zonesClear = () => { claim(0, 0, ZONES[0][1] * 5 + 2, GRID); claim(ZONES[1][0] * 5 - 2, 0, GRID, GRID); };
 
-// ───────────────────────── the battlefields. Coordinates are voxels (5 to the metre) unless they say otherwise.
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ the battlefields. Coordinates are voxels (5 to the metre) unless they say otherwise.
 const FROAD = [[[0, 32], [30, 33], [48, 46], [66, 40], [96, 38]], [[44, 0], [47, 30], [48, 46], [52, 96]]];
 // Large boards have a dedicated map set. All artwork uses the same destructible
 // blocks and terrain paint as the original boards, including the beached boats.
@@ -587,7 +588,81 @@ function grandBoard(valley) {
     },
   };
 }
-export const MAPS = MAP_M > 160 ? [grandBoard(false),grandBoard(true)] : MAP_M > 96 ? [bigBoard(true), bigBoard(false)] : [
+function crownfall() {
+  const hills=[[52,45,27,21,6],[39,161,19,31,4],[175,42,22,28,7],[163,175,23,19,3.8]];
+  const village=[[59,65],[46,79],[136,33],[149,42],[174,146],[166,138],[76,185],[61,175],[48,185],[149,200]];
+  return {
+    name:'Crownfall', blurb:'Climb the stone stairs, cross the sunken moat and contest the four gates of the citadel.',
+    paint(){
+      P.base();
+      for(const [x,z,w,h,c] of [[5,12,37,44,0],[9,60,30,38,1],[3,126,21,53,2],[46,4,41,18,1],
+        [162,7,52,11,0],[188,66,31,20,1],[189,134,29,39,0],[58,197,41,23,0],[124,173,20,46,1],[181,185,34,29,2]])
+        P.field(x,z,x+w,z+h,c,z%2);
+      for(const [x,z] of village) P.plaza(x-1,z-1,x+8,z+8);
+      for(const path of [[[5,81],[46,78],[74,112],[58,143],[70,183],[116,196]],
+        [[143,5],[144,41],[112,60],[78,45],[62,64],[60,90]],
+        [[216,182],[176,149],[154,112],[171,86],[197,97]],
+        [[103,180],[146,198],[174,152]]]) P.road(path,2,false);
+      // A shallow, traversable moat with stony sloping banks. The water is painted
+      // on the terrain so craters, shadows and units all agree with its depth.
+      const {g,k}=paint;
+      g.save(); g.scale(k,k);
+      for(const [w,color] of [[7,'#786c50'],[6,'#a69769'],[5,'#365e61'],[4,'#408789'],[2,'#529997']]){
+        g.lineWidth=w; g.strokeStyle=color; g.lineJoin='round'; g.strokeRect(76,72,72,80);
+      }
+      for(let i=0;i<900;i++){
+        const t=hash3(i,3,7), v=(hash3(i,2,8)-.5)*4;
+        const x=i%2?76+t*72:(i%4?76:148)+v, z=i%2?(i%4===1?72:152)+v:72+t*80;
+        g.fillStyle=i%7?'#bce4cb55':'#23594a88';g.fillRect(x,z,.2+hash3(i,1,9)*.9,.14);
+      }
+      g.restore();
+      P.plaza(84,80,140,144);
+      for(const [x,z] of [[0,112],[224,112],[112,0],[112,224]]){
+        const b=x===112;
+        P.road([[x,z],[b?112:x===0?51:178,b?z===0?46:186:112],[112,112]],6,false);
+      }
+      for(const [x,z] of [[76,112],[148,112],[112,72],[112,152]]){
+        g.save(); g.translate(k*x,k*z); g.scale(k,k); if(x===112) g.rotate(Math.PI/2);
+        for(let i=-6;i<6;i+=.6){
+          g.fillStyle=i%1>.5?'#a47b50':'#8c6944'; g.fillRect(i,-4,.58,8);
+          g.fillStyle='#513e30'; g.fillRect(i,-4,.6,.3); g.fillRect(i,3.7,.6,.3);
+        }
+        g.restore();
+      }
+      P.plaza(103,103,121,121);
+      g.save();g.scale(k,k);g.translate(112,112);
+      for(let i=0;i<8;i++){
+        g.rotate(Math.PI/4);g.fillStyle='#78665a';g.beginPath();g.moveTo(0,8);g.lineTo(-1,4);g.lineTo(1,4);g.fill();
+      }
+      g.restore();
+    },
+    build(){
+      used=[];
+      setHills(hills,(x,z)=>{
+        const d=Math.abs(Math.max(Math.abs(x-112)-36,Math.abs(z-112)-40));
+        return Math.min(0,d-3)*.32*Math.min(1,Math.max(0,Math.min(Math.abs(x-112),Math.abs(z-112))-4));
+      });
+      buildCitadel(pv);
+      claim(330,298,790,829);
+      // Keep all four paths clear while breaking up the flat ground around the banks.
+      for(const [x,z] of [[69,79],[68,83],[71,85],[71,138],[94,66],[98,66],
+          [132,158],[137,159],[142,157],[152,86],[155,89],[153,94],[154,137],
+          [94,88],[99,88],[128,88],[96,136],[101,136],[130,136]]){
+        tree(x*5,z*5,15+Math.floor(7*hash3(x,z,5)),5.8,x+z*5);
+      }
+      for(const [x,z] of [[89,89],[90,90],[131,91],[132,91],[91,132],[129,134]]) hay(x*5,z*5);
+      for(const [x,z] of [[83,66],[127,66],[155,142],[80,157],[137,161]]) {
+        for(let i=0;i<4;i++) fir(x*5+14*i,z*5+3*i,19+(i%3)*5,x+i);
+      }
+      for(const [x,z,w,d] of hills) claim((x-w)*5,(z-d)*5,(x+w)*5,(z+d)*5);
+      for(const [i,[x,z]] of village.entries()) H2(x*5,z*5,i);
+      for(const {pts,w} of roadLines) claimRoad(pts,w);
+      scatterTrees(112,189,930,8,1110,174,.62);
+    }
+  };
+}
+
+export const MAPS = MAP_M > 160 ? [grandBoard(false),grandBoard(true),crownfall()] : MAP_M > 96 ? [bigBoard(true), bigBoard(false)] : [
   {
     name: 'Village', blurb: 'Crossroads, a chapel and its tower, hedged fields either side.',
     paint() {
@@ -679,12 +754,13 @@ export const MAPS = MAP_M > 160 ? [grandBoard(false),grandBoard(true)] : MAP_M >
 
 export function buildMap(i) {
   const M = MAPS[i];
+  setFortress(MAP_M>160 && i===2);
   if (ocean) ocean.visible = false;
   paint.g.setTransform(1, 0, 0, 1, 0, 0); roadLines.length = 0; M.paint(); paint.tex.needsUpdate = true;
   clearScorch(); clearTerrain(); clearSites(); M.build();
 }
 
-// ───────────────────────── beyond the board: a ring of woodland and low hills, which are scenery and never change
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ beyond the board: a ring of woodland and low hills, which are scenery and never change
 {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), s = new THREE.Vector3(), p = new THREE.Vector3(), ctr = MAP_M / 2;
   const lists = [[], [], []];

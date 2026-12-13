@@ -19,7 +19,21 @@ module.exports = async (page, t) => {
   }
   await page.click('#openWaves');
   await page.click('#waveNav [data-army=mass]');
-  t.ok(await page.evaluate(()=>[...document.querySelectorAll('#waveNav a')].filter(a=>a.search.includes('army=mass')).length===3),'all operations accept large armies');
+  t.ok(await page.evaluate(()=>[...document.querySelectorAll('#waveNav a')].filter(a=>a.search.includes('army=mass')).length===5),'all operations accept large armies');
+  await page.click('#waveNav [data-army=regular]');
+  for (const [width,height] of [[320,568],[390,844],[568,320],[640,360],[1280,720]]) {
+    await page.setViewportSize({width,height});
+    t.ok(await page.evaluate(()=>{
+      const links=[...document.querySelectorAll('#waveNav a')];
+      const ops=links.map(a=>new URL(a.href).searchParams.get('op'));
+      return ['siege','castle','advance','defend','surround'].every(op=>ops.includes(op)) &&
+        links.every(a=>{
+          const r=a.getBoundingClientRect();
+          return !a.search.includes('army=mass') && r.left>=0 && r.right<=innerWidth && r.bottom<=innerHeight &&
+            a.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));
+        });
+    }), 'both theaters fit '+width+'x'+height);
+  }
   await page.keyboard.press('Escape');
   await page.click('#openGrand');
   t.ok(await page.isVisible('#largeNav') && !(await page.isVisible('#playNav')), 'large battle picker');

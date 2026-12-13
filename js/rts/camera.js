@@ -87,7 +87,7 @@ export function bindCam(el) {
   el.addEventListener('contextmenu', e => e.preventDefault());
   el.addEventListener('pointerdown', e => {
     if (e.pointerType === 'touch') return;
-    if (e.button === 2 || e.button === 1 || (e.button === 0 && e.shiftKey)) {
+    if (e.button === 2 && !(e.ctrlKey || e.metaKey) || e.button === 1) {
       cam.drag = { x: e.clientX, y: e.clientY, mode: e.button === 1 || e.shiftKey ? 'pan' : 'turn', moved: false };
       el.setPointerCapture(e.pointerId); cam.director = false;
     }

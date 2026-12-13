@@ -17,7 +17,7 @@ module.exports = async (page, t) => {
     if (!(p[0] > 330 && p[0] < 1260 && p[1] > 90 && p[1] < 640)) throw new Error(`(${x}, ${z}) is off the clear part of the screen at ${p}`);
     return p;
   };
-  const click = async (x, z, y = 0) => { const p = await at(x, z, y); await page.mouse.click(p[0], p[1]); await page.waitForTimeout(60); };
+  const click = async (x, z, y = 0, button = 'right') => { const p = await at(x, z, y); await page.mouse.click(p[0], p[1], {button}); await page.waitForTimeout(60); };
   await page.evaluate(() => {
     const A = RTS.actions; if (RTS.G.phase !== 'setup') A.edit(); A.setMap(0); A.clearSide(0); A.clearSide(1);
     RTS.place('rifle', 0, 16, 38); RTS.place('tank', 0, 22, 28); RTS.place('rifle', 1, 82, 50); RTS.ui.sel = null;
@@ -25,14 +25,14 @@ module.exports = async (page, t) => {
   });
   await page.waitForTimeout(400);
   const P = i => page.evaluate(i => { const p = RTS.G.placements[i]; return { route: p.route || [], smoke: [...(p.smoke || [])], msg: document.getElementById('msg').textContent, sel: RTS.ui.sel, grp: p.grp }; }, i);
-  await click(16, 38, .9);
+  await click(16, 38, .9, 'left');
   for (const [x, z] of [[20, 42], [24, 40], [22, 34]]) await click(x, z);
   let s = await P(0); const marks = [];
   const ring = async k => { const q = s.route[k]; await click(q[0], q[1]); s = await P(0); marks.push(JSON.stringify(s.smoke)); };
   await ring(0); await ring(1); await ring(2); const third = s.msg; await ring(0);
   const rifleOk = s.route.length === 3 && marks.join() === '[0],[0,1],[0,1],[1]' && /No more smoke grenades/.test(third);
   await page.keyboard.press('Escape'); await page.waitForTimeout(60);
-  await click(22, 28, .9); await click(27, 30); let tk = await P(1); const tq = tk.route[0];
+  await click(22, 28, .9, 'left'); await click(27, 30); let tk = await P(1); const tq = tk.route[0];
   if (tq) await click(tq[0], tq[1]); tk = await P(1);
   t.ok(rifleOk && tk.smoke.length === 0, `ringTogglesSmoke: marks after each click ${marks.join(' ')}; third said "${third}"; rifle points ${s.route.length}; tank marks ${JSON.stringify(tk.smoke)} (tank selected ${tk.sel === tk.grp})`);
   await page.keyboard.press('Escape');

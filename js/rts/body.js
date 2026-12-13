@@ -53,3 +53,56 @@ export function friendInLine(list, self, x0, y0, z0, x1, y1, z1) {
   }
   return false;
 }
+
+// Decorative poses consume no simulation randomness and never change a unit's
+// position. The renderer supplies its own matrix scratch space for crowd scenes.
+const bearings = [.08,.27,.49,.71];
+const ease = x => x * x * (3 - 2 * x);
+export function fallPose(u, matrix, scratch) {
+  if (!u.zone) {
+    // Keep the real airborne rotation when the solver has launched a model.
+    const lift = u.piv ? 0 : .21 * Math.abs(Math.sin(u.rx));
+    matrix.makeRotationY(u.h).setPosition(u.x,u.y+lift,u.z);
+    matrix.multiply(scratch.makeRotationX(u.rx));
+    if (u.piv) matrix.multiply(scratch.makeTranslation(0,-u.piv,0));
+    return u.fall * .23;
+  }
+
+  // A repeatable handedness, rhythm and final bearing for each figure.
+  const bits = Math.imul(u.id, 0x9e3779b1) >>> 0;
+  const side = bits & 1 ? 1 : -1;
+  const style = bits >>> 30;
+  const twist = side * bearings[style];
+  const resting = side * (.10 + ((bits >>> 17) & 7) * .018);
+  const dir = u.fdir;
+  // Most bodies in long runs have already settled. Lift the flat geometry
+  // above the field by the depth of the torso instead of burying its lower half.
+  if (u.deadT >= 1.2) {
+    matrix.makeRotationY(u.h+twist).setPosition(u.x,u.y+.23,u.z);
+    matrix.multiply(scratch.makeRotationX(dir*Math.PI/2));
+    return resting;
+  }
+
+  const legs = u.zone === 'legs', head = u.zone === 'head';
+  const rhythm = ((bits >>> 9) & 255) / 255;
+  const delay = legs ? .38+.17*rhythm : head ? .08+.045*rhythm : 0;
+  const duration = (head ? .24 : .31) + .10*rhythm;
+  const t = Math.max(0, Math.min(1,(u.deadT-delay)/duration));
+  const progress = ease(t);
+  const stagger = Math.sin(Math.PI*t);
+  const settle = Math.max(0, Math.min(1,(u.deadT-delay-duration)/.20));
+  const bounce = Math.sin(Math.PI*settle) * (1-settle);
+  const knee = (legs || head ? ease(Math.min(1,u.deadT/(head ? .10 : .22))) : 0) * (1-progress);
+  // Kneeling, leading with the shoulder, a half turn, or a straight drop.
+  const lean = side * ((style === 2 ? .48 : .16)*stagger + knee*.13);
+  const pitch = dir*(Math.PI/2*progress + .15*knee - .115*bounce);
+  const yaw = u.h + twist*progress + side*(style===3 ? -.35 : .08)*stagger;
+  const swing = resting*progress + side*(knee*1.2 + stagger*.18);
+  // Articulated legs rotate about the hip, 0.70 m above the model origin.
+  const sole = .7*(Math.cos(swing)*Math.cos(pitch) + Math.abs(Math.sin(pitch)*Math.sin(swing)) - Math.cos(pitch));
+  const y = u.y + Math.max(sole, -.42*knee + .23*progress) + .032*bounce;
+  matrix.makeRotationY(yaw).setPosition(u.x,y,u.z);
+  matrix.multiply(scratch.makeRotationX(pitch));
+  if (lean) matrix.multiply(scratch.makeRotationZ(lean));
+  return swing;
+}

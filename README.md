@@ -2,13 +2,15 @@
 
 A tilt-shift real-time strategy game on a destructible voxel engine: a battle simulator, a skirmish against a red commander with supply, bases and production, and a campaign, The Long Week, fought by one company that carries its veterans from mission to mission.
 
-**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.11.0 adds [Frontlines](https://travisjohnjones.com/voxel-front/index.html?front=waves&op=advance), a five-wave run on the 224 m maps. See [operations, card rules and expansion plan](docs/frontlines.md).
+**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.12.0 adds Crownfall. [Storm the Keep](https://travisjohnjones.com/voxel-front/index.html?front=waves&op=siege) or [Hold the Keep](https://travisjohnjones.com/voxel-front/index.html?front=waves&op=castle) on a fortress map with destructible towers and stairways.
+
+Version 0.11.0 introduced [Frontlines](https://travisjohnjones.com/voxel-front/index.html?front=waves&op=advance), a five-wave run on the 224 m maps. See [operations, card rules and expansion plan](docs/frontlines.md).
 
 Version 0.10.0 introduced [Operation Breakwater](https://travisjohnjones.com/voxel-front/index.html?front=large) for 546 units and a [910-unit preset](https://travisjohnjones.com/voxel-front/index.html?front=large&army=mass).
 
 Press **Land** to play or watch. Blue must hold two of three crossings together for 40 uninterrupted seconds before the four-minute clock runs out. Red can retake crossings. Elimination also ends the game. A local infantry majority moves each capture bar. Taking down the rooftop turret doubles Blue's capture speed at that crossing. Tap Quarry, Causeway or Orchard to watch a sector, then tap again to see the whole board. Clear Red to return to sandbox rules.
 
-Select squads and click a destination. **F** cycles line, wedge, box and file. Oversized formations fold into a box to fit the map. Nearby moving squads can encourage each other to advance when they have no player orders. **Hold** stops them. Use **Advance** in free battles to restore independent movement or give a fresh order in any mode.
+Select squads and right-click a destination. **F** cycles line, wedge, box and file. Oversized formations fold into a box to fit the map. Nearby moving squads can encourage each other to advance when they have no player orders. **Hold** stops them. Use **Advance** in free battles to restore independent movement or give a fresh order in any mode.
 
 Beachhead has a climbable ridge over 11 m high and three road cuts. Terrain changes visibility, travel cost and the path of shots. Both large army presets include engineers. Autonomous engineers can respond to spotted, occupied buildings, and call off the approach if the occupants leave. Use **H** to keep selected squads in place. Squads completing automatic routes regroup for 1.5–2.7 seconds before moving on if the area is quiet.
 
@@ -18,7 +20,7 @@ Choose **Large battles** for [Iron Junction](https://travisjohnjones.com/voxel-f
 
 [Street Clash](https://travisjohnjones.com/voxel-front/index.html?front=grand&start=clash) puts five pairs of squads in the streets at the start. Press Fight to bring in the rest. The [910-unit setup](https://travisjohnjones.com/voxel-front/index.html?front=grand&start=clash&army=mass) is intended for faster hardware.
 
-Click to select, Ctrl-click to add or remove squads and right-click to issue an order in battle. Green chevrons mean move, red crosshairs mean attack and a blue doorway means enter. Double-click a squad to select visible squads of the same type on its side. Ctrl-drag adds squads to the selection. The wheel zooms at the pointer, middle-drag pans and right-drag rotates. Left-click and touch orders still work. H holds selected field squads in place. On touchscreens, long-press a selected squad during battle. Free squads advance in alternating groups, and a completed automatic route can now release a squad that sees a stationary rival beyond reach. Explicit holds and occupied buildings are preserved.
+Click to select, Ctrl-click to add or remove squads and right-click to issue an order in battle. Green chevrons mean move, red crosshairs mean attack and a blue doorway means enter. Double-click a squad to select visible squads of the same type on its side. Ctrl-drag adds squads to the selection. The wheel zooms at the pointer, middle-drag pans and right-drag rotates. Ctrl-right-click queues a ground destination. Touch players tap to give orders. H holds selected field squads in place. On touchscreens, long-press a selected squad during battle. Free squads advance in alternating groups, and a completed automatic route can now release a squad that sees a stationary rival beyond reach. Explicit holds and occupied buildings are preserved.
 
 The main menu opens on a silent, 46-second orbit over a live Village battle. Pause the scene with the corner button. Reduced motion starts it paused. Choose a mode to start fresh, or link directly with `?play=battle`, `?play=skirmish`, `?play=campaign` or `?front=large`. Settings includes a link back to the main menu.
 
@@ -56,7 +58,7 @@ Every rifle shot leaves a short streak, with a brighter trace every fourth round
 trace use the same aim direction. Hits use the animated body pose and resolve at first contact,
 including in the first frame. Legs share one volume and equipment is excluded. Riflemen now
 react sooner and fire faster, with a reload after eight rounds. Misses throw up dust, and a
-fallen soldier drops his rifle. Select one or more squads and click an enemy squad to attack. A red
+fallen soldier drops his rifle. Select one or more squads and right-click an enemy squad to attack. A red
 triangle tracks the target. A new move order cancels the attack. When the last target falls, the
 attackers hold their position. In Battle, deselect first if you want to control the other army.
 
@@ -99,26 +101,26 @@ keys) open from the ⚙ in the bottom right corner.
 | Input | Action |
 | --- | --- |
 | 1–6 | Pick a unit: riflemen, rocket team, tank, howitzer, sniper team, engineers (during the battle: 1–4 set the speed ½×, 1×, 2×, 4×) |
-| Click the board | Set the unit down. The zone decides the side: the west zone is blue's, the east red's |
-| Click a squad | Select it to plan its route: click the map for waypoints, a building to hold it (for engineers, a wall to blow). Click one of its own waypoints to mark smoke there. Right click undoes a point; Esc lets go |
-| Drag from a selected squad | Draw its path: the line becomes waypoints when you let go (for a group, a shared path that fans out at the end) |
-| Drag a box | Select every squad of one side inside it, then click the map to send them together, using the current formation |
+| Right-click the board | Set the unit down. The zone decides the side: the west zone is blue's, the east red's |
+| Click a squad | Select it to plan its route: right-click the map for waypoints, a building to hold it (for engineers, a wall to blow). Right-click one of its own waypoints to mark smoke there. Ctrl-right-click undoes a point. Esc clears selection. |
+| Ctrl + right drag | Draw its path: the line becomes waypoints when you let go (for a group, a shared path that fans out at the end) |
+| Drag a box | Select every squad of one side inside it, then right-click the map to send them together, using the current formation |
 | F or the formation button | Cycle Line, Wedge, Box and File for the next group destination |
 | V | Cutaway: cut open the buildings men are in, to see them inside |
-| Right click a squad | Take it back (a long press on a touch screen) |
+| Ctrl + right-click a squad | Take it back (a long press on a touch screen) |
 | Tab | The side Auto-fill and Clear act on |
 | Space | Fight; during the battle, pause |
-| Select squads, then click an enemy in battle | Attack and follow that squad until it is gone |
-| During the battle: click or box squads, then click the map or draw a path | Orders in battle: they drop what they were doing and go (in a skirmish, your own squads only). Engineers setting a charge go once it has blown |
-| B, or the Build bar (skirmish, engineers selected) | Pick a building, then click a spot in your zone or within 10 m of a flag you hold: green where it fits, red where it doesn't. Right click cancels |
-| Click one of your buildings (skirmish) | Its panel: click a card to buy (paid when queued, five at most), right click a card to take the last off, click the map to set where new units gather. A building still going up can be cancelled for the unbuilt share back |
-| Mouse wheel, right drag, shift or middle drag | Zoom, turn, pan (WASD pans, Q/E turn, Page Up/Down tilt, or R/F without a group selected) |
+| Select squads, then right-click an enemy in battle | Attack and follow that squad until it is gone |
+| During the battle: click or box squads, then right-click the map or draw a path | Orders in battle: they drop what they were doing and go (in a skirmish, your own squads only). Engineers setting a charge go once it has blown |
+| B, or the Build bar (skirmish, engineers selected) | Pick a building, then right-click a spot in your zone or within 10 m of a flag you hold: green where it fits, red where it doesn't. Escape cancels |
+| Click one of your buildings (skirmish) | Its panel: click a card to buy (paid when queued, five at most), right click a card to take the last off, right-click the map to set where new units gather. A building still going up can be cancelled for the unbuilt share back |
+| Mouse wheel, right drag, Shift-right or middle drag | Zoom, turn, pan (WASD pans, Q/E turn, Page Up/Down tilt, or R/F without a group selected) |
 | P | Show plans in battle |
 | ⚙ (bottom right) | View settings and the keys |
 | C | Director camera, which follows the fighting |
 | T, L | Tilt-shift on or off; the conditions (Day, Dusk, Night, Fog), set before the battle |
 | Campaign: click a mission, Brief | Load its briefing; double-click a mission to brief it at once. Deploy (or Space) goes on to setting out |
-| Campaign: click a squad card, then the blue zone | Set that squad down (1–9 pick a card); right click takes it back. Continue after the debrief goes back to the Campaign screen, Retry plays the mission again |
+| Campaign: click a squad card, then right-click the blue zone | Set that squad down (1–9 pick a card); Ctrl + right-click takes it back. Continue after the debrief goes back to the Campaign screen, Retry plays the mission again |
 
 - **Units:** riflemen (six to a squad) fire only on what they can see. A rocket team fires into the wall an enemy
   was just seen behind and is the answer to tanks. Tanks fire on armour and walls, rake infantry with the coax gun and
@@ -130,7 +132,7 @@ keys) open from the ⚙ in the bottom right corner.
   torso, arms, legs and rifle separately. A nearer miss takes the legs and sends the rest cartwheeling. A rifle bullet
   can take the head. A tank simply flattens them. The pieces bleed as they tumble and leave blocky splats where they
   land, and they clear away after about 40 seconds.
-- **Plans:** before the fight, click a squad and then the map to give it waypoints to march through. Squads on a route push
+- **Plans:** before the fight, click a squad and then right-click the map to give it waypoints to march through. Squads on a route push
   on, firing as they go, and stop to fight when they see an enemy within 12 m, are targeted within 8 m, or lose half
   their men. At the last point they hold, and after 20 quiet seconds go hunting. Squads without a route hunt the
   nearest enemy as before. Routes fade as the battle starts; P shows them again.
@@ -140,7 +142,7 @@ keys) open from the ⚙ in the bottom right corner.
 - **Suppression:** rounds that crack past a man, and blasts close by, wear his nerve down; enough of them and he is
   pinned, flat on the ground (or below the sill at a window), firing back at nothing until it eases. He can still
   crawl to cover a few metres away. A squad whose leader or half its men are pinned holds where it is.
-- **Smoke:** every infantry squad carries two smoke grenades. Click one of a selected squad's own waypoints to mark
+- **Smoke:** every infantry squad carries two smoke grenades. Right-click one of a selected squad's own waypoints to mark
   smoke there: when its leader reaches the point he throws a cloud along the next leg, shifted toward the enemy, and
   the squad runs that leg without stopping. At the last point he throws it toward the enemy. A squad on its way that
   is being hit by fire it cannot see throws one by itself. A cloud blocks sight for about 20 s, drifts with the wind
@@ -150,7 +152,7 @@ keys) open from the ⚙ in the bottom right corner.
   blind fire at the flash goes wide. Rifle and engineer squads carry two flares each and send one up toward the enemy
   when they are hit by fire none of them can see; a flare climbs, lights 30 m round it and drifts down for 15 s. In
   fog men see 18 m and the board fades into the haze.
-- **Engineers:** a squad of three sappers. Select them and click a building's wall: they walk to it, one man kneels and
+- **Engineers:** a squad of three sappers. Select them and right-click a building's wall: they walk to it, one man kneels and
   sets a charge (a red light blinks), they pull back 6 m and it blows a doorway about 2 m wide. The hole is a door from
   then on. Send them in a group with riflemen at a building and the engineers take the wall facing the group while the
   riflemen wait off to one side, then go in through the hole as it blows. The charge is called off if the engineers are
@@ -167,7 +169,7 @@ keys) open from the ⚙ in the bottom right corner.
   riflemen use craters as cover. Churned ground slows everyone down, vehicles most. Blocks that fall into a hole fill
   it, and nothing digs under a building.
 - **Formations:** drag a box round squads to select them together (of the side with more squads in the box), and a
-  click on the map uses the selected formation. The default line spaces squads 4 m apart. The group keeps pace on the way: a squad that
+  right-click on the map uses the selected formation. The default line spaces squads 4 m apart. The group keeps pace on the way: a squad that
   gets more than 6 m ahead waits for the rest. Clicking a building fills available floors with nearby infantry. Extra squads
   stop outside it. At its last point each man has his own spot (riflemen three across and two deep), and one ring marks
   the shared destination. Longer routes keep their numbered waypoints.

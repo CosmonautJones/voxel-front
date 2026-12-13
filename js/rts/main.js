@@ -378,6 +378,31 @@ const actions = {
     }
     return count;
   },
+  queueMove(gs,x,z) {
+    if(G.phase!=='battle' || siteAt(x,z)>=0) return 'refused';
+    const ids=[...new Set(gs)].filter(g=>actions.commandable(g) && !busy(g) && units.some(u=>u.alive && u.grp===g));
+    if(!ids.length) return 'refused';
+    const legs=ids.map(g=>{
+      const plan=plans.get(g);
+      return plan && plan.mode==='move' && plan.attack==null && !plan.breach && plan.occ<0
+        ? plan.pts.slice(plan.i,plan.last) : [];
+    });
+    const from=ids.map((g,i)=>{
+      const u=units.find(u=>u.alive && u.grp===g);
+      return legs[i].at(-1) || [u.x,u.z];
+    });
+    const slots=formation(from,x,z,ui.form);
+    let sent=false;
+    for(const f of slots){
+      const q=snap(f.x,f.z,true) || snap(x,z);
+      if(!q) continue;
+      const p=actions.placementOf(ids[f.i]);
+      fresh(p); delete p.pending;
+      p.route=[...legs[f.i],q];
+      if(reorder(p,units)==='ok') sent=true;
+    }
+    return sent?'ok':'refused';
+  },
   order(gs, x, z, pts) { return G.phase === 'battle' ? command(gs.filter(actions.commandable), x, z, pts, ui.form) : 'refused'; },
   // a skirmish building by an engineer squad of the player's: paid now, put up as the engineers work at it. The engineers
   // are sent to its nearer side. 'ok', or why not ('supply', 'zone', 'road', 'building', 'blocked', 'refused')

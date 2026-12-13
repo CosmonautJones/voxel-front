@@ -32,7 +32,8 @@ hooks.afterTod = () => {
 
 // how far u can see e
 export function sightOf(u, e) {
-  const s = u.T.sight;
+  const bonus=u.kind==='inf' && !u.slot && u.y>1 ? Math.min(8,(u.y-1)*1.6,Math.max(0,u.y-e.y)*1.6) : 0;
+  const s = u.T.sight+bonus;
   if (cond.i === 3) return Math.min(s, 18);
   if (cond.i === 2) return lit(e) ? s : Math.min(s, 15);
   return s;

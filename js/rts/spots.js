@@ -1,7 +1,7 @@
 // ───────────────────────── spots: where each man of a squad stands at its last point in the open, laid out across
 // the last leg. The route renderer shows the destination. The squad fans out automatically on arrival.
 import { TYPES } from './config.js';
-import { canWalk } from './nav.js';
+import { canWalk, canStep } from './nav.js';
 
 // [across, metres apart, ranks deep, metres between ranks]; a tank or a howitzer stands at the point
 const LAY = { rifle: [3, 1.6, 2, 1.5], rocket: [3, 1.8, 1, 0], engineer: [3, 1.8, 1, 0], sniper: [2, 2, 1, 0] };
@@ -31,7 +31,16 @@ export function spotsFor(type, x, z, dx, dz) {
 
 // a spot must be walkable and reachable in a straight line from the point (the men walk to it straight); one that is
 // not moves to the nearest such cell centre within 4 m, or else to the point
-export const clear = (x, z, sx, sz) => { const L = Math.hypot(sx - x, sz - z); for (let d = 0; d < L; d += .2) if (!canWalk(x + (sx - x) * d / L, z + (sz - z) * d / L)) return false; return canWalk(sx, sz); };
+export function clear(x,z,sx,sz) {
+  const L=Math.hypot(sx-x,sz-z);
+  let px=x, pz=z;
+  for(let d=0;d<L;d+=.2) {
+    const nx=x+(sx-x)*d/L, nz=z+(sz-z)*d/L;
+    if(!canWalk(nx,nz) || !canStep(px,pz,nx,nz)) return false;
+    px=nx; pz=nz;
+  }
+  return canWalk(sx,sz) && canStep(px,pz,sx,sz);
+}
 function fit(sx, sz, x, z, taken, dx, dz) {
   const room = (a,b) => taken.every(([tx,tz]) => Math.hypot(a-tx,b-tz) >= 1);
   if (clear(x, z, sx, sz) && room(sx, sz)) return [sx, sz];

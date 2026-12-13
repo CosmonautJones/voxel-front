@@ -26,7 +26,7 @@ module.exports = async (page, t) => {
     `boxSelects: box drawn ${boxShown}, selected ${JSON.stringify(sel.group)} (want ${JSON.stringify(g.slice(0, 3))}), placements ${sel.n}, box gone ${!sel.box}`);
 
   // lineOffsets: a click at (40, 50) gives the three squads three points 4 m apart, across the march from their centre
-  const c = await scr(40, 50); await page.mouse.click(c[0], c[1]); await page.waitForTimeout(60);
+  const c = await scr(40, 50); await page.mouse.click(c[0], c[1], {button:'right'}); await page.waitForTimeout(60);
   const ln = await page.evaluate(g => {
     const pts = g.map(k => RTS.actions.placementOf(k).route?.at(-1)).filter(Boolean);
     return { pts, gids: g.map(k => RTS.actions.placementOf(k).gid) };
@@ -59,7 +59,7 @@ module.exports = async (page, t) => {
   // noGKey: G still changes nothing, and the next click still fans the squads out (4 m apart where
   // the ground lets them; snapping can shift one)
   await page.keyboard.press('KeyG');
-  const c2 = await scr(40, 47); await page.mouse.click(c2[0], c2[1]); await page.waitForTimeout(60);
+  const c2 = await scr(40, 47); await page.mouse.click(c2[0], c2[1], {button:'right'}); await page.waitForTimeout(60);
   const col = await page.evaluate(g => ({ form: RTS.ui.form, msg: document.getElementById('msg').textContent, pts: g.map(k => RTS.actions.placementOf(k).route?.at(-1)) }), g.slice(0, 3));
   const P2 = col.pts.filter(Boolean).sort((p, q) => p[1] - q[1] || p[0] - q[0]), gaps = P2.slice(1).map((p, i) => Math.hypot(p[0] - P2[i][0], p[1] - P2[i][1]));
   t.ok(col.form === 'line' && !/column/i.test(col.msg) && gaps.length === 2 && gaps.every(v => v > 2.5), `noGKey: form ${col.form}, said "${col.msg}", gaps ${gaps.map(v => v.toFixed(2))}`);

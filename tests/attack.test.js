@@ -12,7 +12,7 @@ module.exports = async (page, t) => {
   });
   await page.waitForTimeout(500);
   const [x,y] = await page.evaluate(() => RTS.toScreen(43,0,30));
-  await page.mouse.click(x,y);
+  await page.mouse.click(x,y, {button:'right'});
   await page.waitForTimeout(150);
   const marks = page.locator('.attackMark:visible');
   t.eq(await marks.count(),1,'one red marker for the clicked group');

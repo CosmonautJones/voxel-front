@@ -1,4 +1,5 @@
 // Five rounds on a persistent board. A draft freezes the clock and the world.
+import { siegeDirector } from './siege.js';
 import { MASS } from '../constants.js';
 import { WPN, TYPES, MAP_M } from './config.js';
 import { units, canStand, clearUnits, alive, blast } from './units.js';
@@ -8,6 +9,8 @@ import { siteAt } from './sites.js';
 import { cam, hotspot } from './camera.js';
 
 const ops = {
+  siege:{name:'Storm the Keep',map:2,starts:['West gate','North gate','East gate'],bases:[[45,112],[112,41],[179,112]]},
+  castle:{name:'Hold the Keep',map:2,starts:['Courtyard','West ward','East ward'],bases:[[112,112],[99,111],[125,112]]},
   advance: {name:'Iron Run', map:0, starts:['North road','Main road','South road'], bases:[[44,82],[39,112],[44,142]]},
   defend: {name:'Valley Guard', map:1, starts:['Village green','West fields','North lane'], bases:[[112,112],[94,112],[112,94]]},
   surround: {name:'Last Junction', map:0, starts:['Market','North blocks','South blocks'], bases:[[112,112],[112,91],[112,133]]}
@@ -35,10 +38,11 @@ export function deal(lost, wounded, random=Math.random) {
 
 export function operation(key,G,A) {
   const op=Object.hasOwn(ops,key)?ops[key]:ops.advance;
-  const attack=op===ops.advance, surrounded=op===ops.surround;
+  const attack=op===ops.advance || op===ops.siege, surrounded=op===ops.surround;
   const flag={x:112,z:112,holder:0,side:1,prog:0};
   const s={name:op.name,role:attack?'Attack':'Defend',wave:1,total:5,starts:op.starts,start:0,
     cards:null,setup:true,progress:0,flags:[flag],history:[],alive:0,enemy:0};
+  const fort=op.map===2?siegeDirector(attack,s,flag):null;
   const scale=MASS?4:1;
   let base, sources, duration, capture, pressure, strike, lost, rallyAt, alliedAt;
   const spent=new Set(), automated=new Map();
@@ -54,6 +58,7 @@ export function operation(key,G,A) {
     for(let i=0;i<680;i++){
       const r=1.55*Math.sqrt(i), a=i*2.39996;
       const px=x+r*Math.cos(a), pz=z+r*Math.sin(a);
+      if(fort && TYPES[type].kind!=='inf' && groundAt(px,pz)>1) continue;
       if(Math.min(px,pz,MAP_M-px,MAP_M-pz)<4 || siteAt(px,pz)>=0 || !canStand(type,team,px,pz)) continue;
       A.place(type,team,px,pz);
       group().arrival=s.wave;
@@ -70,6 +75,13 @@ export function operation(key,G,A) {
     duration=capture?85:42;
     rallyAt=7; alliedAt=surrounded?12:Infinity;
     s.remaining=duration; s.progress=pressure=0;
+    if(fort){
+      sources=fort.schedule();
+      duration=s.remaining=capture?100:58;
+      if(attack && s.wave>1) base=s.wave<4?op.bases[s.start].map(v=>(v+112)/2):[112,112];
+      s.objective=capture?'Capture '+s.sector+' for 6s':'Defend / '+s.approach;
+      return;
+    }
     if(attack && s.wave>1) base=[x-(capture?46:18),112];
     const angle=surrounded?(s.wave-1)*Math.PI/2:0;
     const n=surrounded?Math.min(4,1+s.wave):attack?1:2;
@@ -82,7 +94,9 @@ export function operation(key,G,A) {
   function enemies(){
     const count=(capture?4+s.wave:5+s.wave)*scale;
     for(let i=0;i<count;i++){
-      const type=i===count-1 && s.wave===5?'tank':i%7===5?'rocket':i%9===6?'engineer':'rifle';
+      const post=fort && attack && s.wave===1 && fort.opening(i);
+      if(post && canStand('rifle',1,...post)){add(1,'rifle',post);continue;}
+      const type=i===count-1 && s.wave===5?'tank':fort?fort.composition(i):i%7===5?'rocket':i%9===6?'engineer':'rifle';
       add(1,type,sources[i%sources.length]);
     }
   }
@@ -90,9 +104,16 @@ export function operation(key,G,A) {
     if(!s.setup || !op.bases[i]) return;
     clearUnits(); G.placements=[]; s.start=i; base=op.bases[i];
     schedule();
-    for(let j=0;j<10*scale;j++) add(0,j%10===8?'rocket':j%10===9?'engineer':'rifle',base);
+    for(let j=0;j<10*scale;j++){
+      const post=fort && !attack && fort.opening(j);
+      add(0,j%10===8?'rocket':j%10===9?'engineer':'rifle',post||base);
+    }
+    if(fort){
+      add(0,'arty',attack?base:[112,116]);
+      add(1,'arty',attack?[121,112]:sources[0]);
+    }
     enemies(); counts();
-    Object.assign(cam,{gx:attack?67:112,gz:112,gdist:innerWidth<innerHeight?204:146});
+    Object.assign(cam,{gx:fort?(attack?(base[0]+112)/2:112):attack?67:112,gz:fort && attack?(base[1]+112)/2:112,gdist:innerWidth<innerHeight?204:146});
   }
   function allies(n){
     const origin=[flag.x-23,flag.z+(s.wave%2?20:-20)];
@@ -117,7 +138,7 @@ export function operation(key,G,A) {
     const choices=[];
     for(const p of G.placements){
       const plan=plans.get(p.grp);
-      if(p.team!==team || !plan || plan!==automated.get(p.grp) || plan.occ>=0 ||
+      if(p.type==='arty' || p.guard || p.team!==team || !plan || plan!==automated.get(p.grp) || plan.occ>=0 ||
          plan.breach || plan.explicitHold || p.pending || !plan.leader?.alive) continue;
       const u=plan.leader, d=Math.hypot(u.x-flag.x,u.z-flag.z);
       if(d>7 && !u.slot && !u.slotQ && !u.pinned && plan.mode!=='move') choices.push({p,d});
@@ -127,20 +148,30 @@ export function operation(key,G,A) {
   }
   function orders(){
     let rank=[0,0];
+    const leaders=new Map();
+    for(const u of units) if(u.alive && !leaders.has(u.grp)) leaders.set(u.grp,u);
     for(const p of G.placements){
       const old=plans.get(p.grp);
       if(old?.explicitHold || old?.attack!=null || old?.occ>=0 || old?.breach || p.pending) continue;
-      const u=units.find(v=>v.alive && v.grp===p.grp);
+      const u=leaders.get(p.grp);
       if(!u || u.slot || u.slotQ) continue;
       // Preserve player destinations still in progress. Spread arrivals in staggered rings.
       if(!p.team && old?.forced && old.mode==='move' && old!==automated.get(p.grp)) continue;
+      if(fort && p.type==='arty'){
+        if(!old){
+          p.route=[[u.x,u.z]];
+          if(reorder(p,units)==='ok') plans.get(p.grp).keep=true;
+        }
+        continue;
+      }
       const i=rank[p.team]++, a=2.39996*i, r=Math.min(17,1.75*Math.sqrt(i));
       p.x=u.x; p.z=u.z;
-      p.route=[point(flag.x+Math.round(Math.cos(a)*r),flag.z+Math.round(Math.sin(a)*r))];
+      p.guard=fort?.role(p,i)==='guard'?fort.seat():null;
+      p.route=[p.guard || point(flag.x+Math.round(Math.cos(a)*r),flag.z+Math.round(Math.sin(a)*r))];
       p.occ=-1; p.smoke=[]; delete p.gid; delete p.rank;
       if(reorder(p,units)==='ok'){
         const plan=plans.get(p.grp); automated.set(p.grp,plan);
-        plan.keep=i<4 || !!p.ally; plan.forced=i<5 || !!p.team && i%3!==2;
+        plan.keep=!!p.guard || i<4 || !!p.ally; plan.forced=!!p.guard || i<5 || !!p.team && i%3!==2;
         plan.regroup=2+(i%4)*.35;
       }
     }
@@ -164,8 +195,12 @@ export function operation(key,G,A) {
         u.hp=id==='shield'?u.hp+30:Math.max(u.hp,u.T.hp);
     } else if(id==='air') strike={delay:5,index:0};
     else for(let i=0;i<(['engineer','rifle'].includes(id)?2:1);i++) add(0,id,base);
+    if(fort && s.wave===4){
+      add(1,'arty',sources[0]);
+      add(0,'arty',base);
+    }
     enemies(); orders(); counts();
-    if(attack && capture && !cam.director) Object.assign(cam,{gx:flag.x-10,gz:flag.z});
+    if(attack && capture && !cam.director) Object.assign(cam,{gx:flag.x-(fort?0:10),gz:flag.z});
     return true;
   }
   function step(dt){
@@ -181,6 +216,17 @@ export function operation(key,G,A) {
     if(!s.alive) return 1;
     if((alliedAt-=dt)<=0){ allies(scale); alliedAt=Infinity; }
     if((rallyAt-=dt)<=0){
+      if(fort){
+        const guards=G.placements.filter(p=>p.guard && plans.get(p.grp)===automated.get(p.grp) && plans.has(p.grp));
+        if(guards.length) fort.refresh();
+        for(const p of guards){
+          const plan=plans.get(p.grp);
+          if(plan.explicitHold || plan.attack!=null || !plan.leader?.alive) continue;
+          if(pressure>2 || !fort.mark(p.guard)){
+            p.guard=null; direct(p,p.grp%5);
+          }
+        }
+      }
       if(capture || pressure>0) rally(0);
       if(!capture || pressure>0) rally(1);
       rallyAt=6;
@@ -193,6 +239,7 @@ export function operation(key,G,A) {
     if(pressure>0) flag.holder=-1; else flag.holder=capture?1:0;
     s.progress=capture?flag.prog:1-s.remaining/duration;
     s.objective=strike?'Air strike in '+Math.ceil(strike.delay)+'s':capture?(pressure>0?'Capturing in '+Math.ceil(6-pressure)+'s':'Capture the flag for 6s'):pressure>0?'Losing flag in '+Math.ceil(10-pressure)+'s':'Defend the flag';
+    if(fort && !strike && !pressure) s.objective=capture?'Capture '+s.sector+' for 6s':'Defend / '+s.approach;
     if(!capture && pressure>=10) return 1;
     if(capture && !s.remaining && pressure<6 && s.enemy) return 1;
     if(s.enemy && (capture?pressure<6:s.remaining>0)) return null;

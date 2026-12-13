@@ -2,6 +2,7 @@
 // A cell can be walked when most of its columns have at most a knee-high step of rubble and headroom above it.
 // The grid is re-read a few rows a frame, and at once around a blast, so units follow the battlefield as it changes.
 import { VS } from '../constants.js';
+import { fortressActive, deckHeight } from './fortress.js';
 import { W } from '../world.js';
 import { CELL, NC } from './config.js';
 import { heightAt, craterDepth, reliefTop, roughAt, fillAt, dug, grade } from './terrain.js';
@@ -12,12 +13,40 @@ export const field = [new Float32Array(NC * NC), new Float32Array(NC * NC)];   /
 export const door = new Uint8Array(NC * NC);        // 1: a doorway, walkable only for squads sent into the building (written by sites.js)
 export const doorOpen = new Uint8Array(NC * NC);    // 1: a doorway that is open now (re-read with the cell: rubble or a wreck closes it)
 export const rough = new Float32Array(NC * NC);      // how churned by shells a cell is, 0 to 1 (slower going, dearer in fields)
-export const nav = { ver: 0 };                      // ver: bumped whenever a cell turns walkable or not
+export const nav = { ver: 0, deckVer: 0 };                      // ver: bumped whenever a cell turns walkable or not
 const STEP = 5, HEAD = 9;                           // climbable step and headroom, in voxels
+
+// Only authored walkways get an elevated floor. The actual voxels decide whether
+// a tread still exists after debris settles or the wall is breached.
+const MAX_RISE = 3 * VS + .001;
+const deck = new Uint8Array(NC * NC);
+function supported(cx,cz,level) {
+  const {mat,NX,NXZ,yUse} = W;
+  if (level>yUse) return false;
+  let n=0;
+  for (let b=0;b<CELL;b++) for (let a=0;a<CELL;a++) {
+    const col=(cz*CELL+b)*NX+cx*CELL+a;
+    if (!mat[(level-1)*NXZ+col]) continue;
+    let clear=true;
+    for (let y=level,end=Math.min(yUse,level+HEAD);y<end;y++) {
+      if (mat[y*NXZ+col]) { clear=false; break; }
+    }
+    if (clear && ++n>=15) return true;
+  }
+  return false;
+}
 
 const colBlk = new Uint8Array(25);
 function readCell(cx, cz) {
   const mat = W.mat, NX = W.NX, NXZ = W.NXZ, yUse = W.yUse;
+  const k = cz * NC + cx;
+  const level = fortressActive ? deckHeight(cx,cz) : 0;
+  const floor = level && supported(cx,cz,level) ? level : 0;
+  if (deck[k] !== floor) { deck[k]=floor; nav.ver++; nav.deckVer++; }
+  if (floor) {
+    walk[k]=1; doorOpen[k]=0; hgt[k]=floor*VS; rough[k]=0;
+    return;
+  }
   let pass = 0, hs = 0;
   for (let b = 0; b < CELL; b++) for (let a = 0; a < CELL; a++) {   // every column of the cell: floor within a step, headroom above
     const c = (cz * CELL + b) * NX + cx * CELL + a;
@@ -34,7 +63,6 @@ function readCell(cx, cz) {
     for (let j = 0; j < CELL; j++) { if (!colBlk[i * CELL + j]) r = false; if (!colBlk[j * CELL + i]) q = false; }
     wall = r || q;
   }
-  const k = cz * NC + cx;
   const raw = pass >= 5 && !wall, w = raw && !door[k] ? 1 : 0, o = raw && door[k] ? 1 : 0;   // a doorway is walked only by squads sent into the building
   if (w !== walk[k]) { walk[k] = w; nav.ver++; }
   if (o !== doorOpen[k]) { doorOpen[k] = o; nav.ver++; }
@@ -56,10 +84,35 @@ export function navAround(x, z, r) {   // re-read every cell within r metres of 
 
 export const cellOf = (x, z) => { const cx = Math.min(NC - 1, Math.max(0, x | 0)), cz = Math.min(NC - 1, Math.max(0, z | 0)); return cz * NC + cx; };
 export const canWalk = (x, z) => x >= 0 && z >= 0 && x < NC && z < NC && walk[cellOf(x, z)] === 1;
+// The field solver, local steering and final movement share one edge rule.
+// A diagonal must also pass both intervening cells, even at a missing step.
+function heightEdge(k,j,a,b) {
+  const u=hgt[k], v=hgt[j];
+  if (Math.abs(u-v)>MAX_RISE) return false;
+  if (a===k || b===k) return true;
+  return Math.abs(hgt[a]-u)<=MAX_RISE && Math.abs(hgt[a]-v)<=MAX_RISE &&
+         Math.abs(hgt[b]-u)<=MAX_RISE && Math.abs(hgt[b]-v)<=MAX_RISE;
+}
+export function canStep(x,z,nx,nz) {
+  if (!fortressActive) return true;
+  const k=cellOf(x,z), j=cellOf(nx,nz);
+  if (k===j) return true;
+  const a=cellOf(nx,z), b=cellOf(x,nz);
+  if (a!==k && b!==k && (!(walk[a]||doorOpen[a]) || !(walk[b]||doorOpen[b]))) return false;
+  return heightEdge(k,j,a,b);
+}
 export function groundAt(x, z) {   // standing height, blended between cells so units climb rubble smoothly, and down into craters
   const fx = x - .5, fz = z - .5, x0 = Math.max(0, Math.min(NC - 2, Math.floor(fx))), z0 = Math.max(0, Math.min(NC - 2, Math.floor(fz)));
   const tx = Math.min(1, Math.max(0, fx - x0)), tz = Math.min(1, Math.max(0, fz - z0)), k = z0 * NC + x0;
-  const a = hgt[k], b = hgt[k + 1], c = hgt[k + NC], d = hgt[k + NC + 1];
+  let a = hgt[k], b = hgt[k + 1], c = hgt[k + NC], d = hgt[k + NC + 1];
+  if (fortressActive) {
+    // Blend adjacent stair treads but never pull a foot over a cliff.
+    const floor=hgt[cellOf(x,z)];
+    if(Math.abs(a-floor)>MAX_RISE) a=floor;
+    if(Math.abs(b-floor)>MAX_RISE) b=floor;
+    if(Math.abs(c-floor)>MAX_RISE) c=floor;
+    if(Math.abs(d-floor)>MAX_RISE) d=floor;
+  }
   return (a + (b - a) * tx) * (1 - tz) + (c + (d - c) * tx) * tz + heightAt(x, z);
 }
 
@@ -90,6 +143,7 @@ export function fillField(F, sources, doors) {   // sources: flat [x, z, x, z, .
         const dx = DX[e], dz = DZ[e], ax = x + dx, az = z + dz; if (ax < 0 || az < 0 || ax >= NC || az >= NC) continue;
         const j = az * NC + ax; if (F[j] <= d || !(walk[j] | D[j])) continue;
         if (e > 3) { const a = z * NC + ax, b = az * NC + x; if (!(walk[a] | D[a]) || !(walk[b] | D[b])) continue; }   // no cutting corners of buildings
+        if (fortressActive && !heightEdge(k,j,k+dx,k+dz*NC)) continue;
         const nd = Math.fround(d + DC[e] + Math.abs(hgt[j]-hk)*2 + rough[j]*2);
         if (nd >= F[j]) continue;
         const bucket = Math.floor(nd);
@@ -110,6 +164,7 @@ export function flowDirF(F, x, z, out, doors) {
     const ax = cx + dx, az = cz + dz; if (ax < 0 || az < 0 || ax >= NC || az >= NC) continue;
     const j = az * NC + ax; if (!ok(j)) continue;
     if (dx && dz && (!ok(cz * NC + ax) || !ok(az * NC + cx))) continue;
+    if (fortressActive && !heightEdge(cz*NC+cx,j,cz*NC+ax,az*NC+cx)) continue;
     if (F[j] < best) { best = F[j]; bx = ax + .5; bz = az + .5; }
   }
   if (!bx) { out.x = 0; out.z = 0; out.d = F[cz * NC + cx]; return out; }
@@ -123,7 +178,7 @@ const BODY_YS = [.3, .8, 1.2, 1.6, 1.5];
 export function shieldMask(x, z, tx, tz) {
   const dx = tx - x, dz = tz - z, l = Math.hypot(dx, dz); if (l < .5) return 0;
   const ux = dx / l, uz = dz / l, mat = W.mat, NX = W.NX, NXZ = W.NXZ, yUse = W.yUse;
-  const fc = Math.floor(z / VS) * NX + Math.floor(x / VS); let g = 0; while (g <= STEP && g < yUse && mat[g * NXZ + fc]) g++;   // the floor under his own feet
+  const fc = Math.floor(z / VS) * NX + Math.floor(x / VS); let g = deck[cellOf(x,z)]; if (!g) while (g <= STEP && g < yUse && mat[g * NXZ + fc]) g++;   // the floor under his own feet
   let m = 0, rim = 0; const own = heightAt(x, z);
   if (own < -.3 || (reliefTop && dug.n && craterDepth(x,z) > .3)) for (let s = .3; s <= 2.41; s += .3) rim = Math.max(rim, heightAt(x + ux * s, z + uz * s) - own);
   for (let i = 0; i < 5; i++) if (BODY_YS[i] < rim) m |= 1 << i;
@@ -142,7 +197,7 @@ export function shieldMask(x, z, tx, tz) {
 export function coverToward(x, z, tx, tz) {
   const dx = tx - x, dz = tz - z, l = Math.hypot(dx, dz); if (l < .5) return 0;
   const ux = dx / l, uz = dz / l, mat = W.mat, NX = W.NX, NXZ = W.NXZ, yUse = W.yUse;
-  const fc = Math.floor(z / VS) * NX + Math.floor(x / VS); let g = 0; while (g <= STEP && g < yUse && mat[g * NXZ + fc]) g++;   // the floor under his own feet
+  const fc = Math.floor(z / VS) * NX + Math.floor(x / VS); let g = deck[cellOf(x,z)]; if (!g) while (g <= STEP && g < yUse && mat[g * NXZ + fc]) g++;   // the floor under his own feet
   let best = 0;
   const own = heightAt(x, z);   // in a crater: its side toward the enemy is cover too
   if (own < -.3 || (reliefTop && dug.n && craterDepth(x,z) > .3)) for (let s = .3; s <= 2.41; s += .3) best = Math.max(best, heightAt(x + ux * s, z + uz * s) - own);

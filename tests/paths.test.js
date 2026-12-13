@@ -1,4 +1,4 @@
-// Drawn paths: a press on a selected squad and a drag draws its path, simplified into waypoints; a drag from empty
+// Drawn paths: Ctrl-right dragging a selected squad draws its path, simplified into waypoints; a drag from empty
 // ground still draws the selection box; a group follows the drawn line in file and fans out at its end
 module.exports = async (page, t) => {
   const scr = async (x, z) => {
@@ -6,11 +6,13 @@ module.exports = async (page, t) => {
     if (!(p[0] > 330 && p[0] < 1260 && p[1] > 90 && p[1] < 640)) throw new Error(`(${x}, ${z}) is off the clear part of the screen at ${p}`);
     return p;
   };
-  const drag = async (pts) => {   // press at the first ground point, move through the rest, let go at the last
+  const drag = async (pts, draw = true) => {   // press at the first ground point, move through the rest, let go at the last
     const s = []; for (const [x, z] of pts) s.push(await scr(x, z));
-    await page.mouse.move(s[0][0], s[0][1]); await page.mouse.down();
+    await page.mouse.move(s[0][0], s[0][1]); if (draw) await page.keyboard.down('Control');
+    await page.mouse.down({button:draw?'right':'left'});
     for (let i = 1; i < s.length; i++) await page.mouse.move(s[i][0], s[i][1], { steps: 12 });
-    await page.mouse.up(); await page.waitForTimeout(100);
+    await page.mouse.up({button:draw?'right':'left'});
+    if (draw) await page.keyboard.up('Control'); await page.waitForTimeout(100);
   };
   const fresh = (squads) => page.evaluate(squads => {
     const A = RTS.actions; if (RTS.G.phase !== 'setup') A.edit(); A.setMap(2); A.clearSide(0); A.clearSide(1);
@@ -36,7 +38,7 @@ module.exports = async (page, t) => {
   t.ok(d.r.length >= 2 && d.r.length <= 4 && Math.hypot(d.r.at(-1)[0] - 20, d.r.at(-1)[1] - 44) < 1 && d.walk.every(Boolean), `dragDrawsPath: ${JSON.stringify(d.r.map(p => p.map(v => +v.toFixed(1))))} walkable ${d.walk}; still selected ${JSON.stringify(d.sel)}`);
 
   // dragFromGroundSelects: a drag on empty ground round the squad still selects it with the box
-  await page.evaluate(() => { RTS.ui.sel = null; }); await drag([[4, 26], [12, 34]]);
+  await page.evaluate(() => { RTS.ui.sel = null; }); await drag([[4, 26], [12, 34]],false);
   const bs = await page.evaluate(() => RTS.ui.group);
   t.ok(bs.length === 1 && bs[0] === g[0], `dragFromGroundSelects: the box selected ${JSON.stringify(bs)}`);
 
@@ -53,7 +55,7 @@ module.exports = async (page, t) => {
   // dragOffBoard: a drag from the squad off the west edge of the board: no error, no point off the board
   g = await fresh([[8, 30]]); await page.evaluate(g => { RTS.ui.sel = g; window.__err = null; addEventListener('error', e => { window.__err = e.message; }); }, g[0]); await page.waitForTimeout(400);
   const s0 = await scr(8, 30), off = await page.evaluate(() => RTS.toScreen(-12, 0, 30));
-  await page.mouse.move(s0[0], s0[1]); await page.mouse.down(); await page.mouse.move(off[0], off[1], { steps: 15 }); await page.mouse.up(); await page.waitForTimeout(100);
+  await page.mouse.move(s0[0], s0[1]); await page.keyboard.down('Control'); await page.mouse.down({button:'right'}); await page.mouse.move(off[0], off[1], { steps: 15 }); await page.mouse.up({button:'right'}); await page.keyboard.up('Control'); await page.waitForTimeout(100);
   const ob = await page.evaluate(g => ({ r: RTS.actions.placementOf(g).route || [], err: window.__err }), g[0]);
   t.ok(!ob.err && ob.r.every(([x, z]) => x >= 0 && x <= 96 && z >= 0 && z <= 96), `dragOffBoard: route ${JSON.stringify(ob.r)}, error ${ob.err}`);
 };

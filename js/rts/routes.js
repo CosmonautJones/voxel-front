@@ -2,7 +2,7 @@
 // A plan belongs to a squad (its group). The squad's leader is its first living man; the waypoint advances when he
 // is within 2 m of it, or when he has been stuck (6 s without getting on). After the last waypoint the squad
 // holds, or occupies the building the route ends in. Squads without a route have no plan and hunt as before.
-import { fillField, flowDirF, cellOf, canWalk, groundAt, doorOpen, nav } from './nav.js';
+import { fillField, flowDirF, cellOf, canWalk, canStep, groundAt, doorOpen, nav } from './nav.js';
 import { NC, ZONES, ZZ } from './config.js';
 import { sites, siteAt, siteAlive, siteLeft, claimSlot, freeSlots, retireDoors, capacity, releaseFloor } from './sites.js';
 import { coverAt } from './cover.js';
@@ -405,7 +405,7 @@ export function stepPlans(dt, units, t = 0) {
     const committed = plan.mode === 'occupy' && !plan.bw && sites[plan.occ].doors.some(k => { const [x, z] = doorMid(k); return Math.hypot(x - L.x, z - L.z) < 8; });
     if ((close || halved) && !committed && !plan.dash && !plan.forced && !plan.breach?.auto) { if (halved) plan.halved = true; plan.mode = 'fight'; continue; }
     if (plan.pinned || plan.bw) { plan.stuck = 0; plan.lx = L.x; plan.lz = L.z; continue; }   // waiting for them to get up, or for the charge, is not being stuck
-    if (plan.mode === 'move') { const p = plan.pts[plan.i]; if (Math.hypot(p[0] - L.x, p[1] - L.z) < 2 && !(plan.breach?.state === 'go' && plan.i === plan.breach.i)) { advance(plan); plan.wait = false; continue; } }
+    if (plan.mode === 'move') { const p = plan.pts[plan.i]; if (Math.hypot(p[0] - L.x, p[1] - L.z) < 2 && canStep(L.x,L.z,p[0],p[1]) && !(plan.breach?.state === 'go' && plan.i === plan.breach.i)) { advance(plan); plan.wait = false; continue; } }
     if (plan.mode === 'move') {   // keeping pace with the group; waiting is not being stuck
       const column = paced(plan) && columns.get(plan.gid);
       const lead = column ? progress(plan) - slow.get(plan.gid) : 0;
@@ -451,7 +451,8 @@ export const planOf = u => u.plan && u.plan.mode !== 'hunt' && plans.get(u.grp) 
 // turn comes, and with none at all the caller walks straight.
 export function fieldTo(x, z, doors) {
   const key = cellOf(x, z) * 2 + (doors ? 1 : 0); let c = cache.get(key);
-  if (c && (clock - c.t < AGE || c.v === nav.ver)) { c.t = Math.max(c.t, clock - AGE); return c.F; }   // fresh, or the ground has not changed since
+  // A lost deck bypasses the ordinary terrain refresh delay, still under the frame budget.
+  if (c && c.deckVer === nav.deckVer && (clock - c.t < AGE || c.v === nav.ver)) { c.t = Math.max(c.t, clock - AGE); return c.F; }   // fresh, or the ground has not changed since
   if (budget <= 0) return c ? c.F : null;
   budget--;
   if (!c) {
@@ -459,7 +460,7 @@ export function fieldTo(x, z, doors) {
     else c = { F: new Float32Array(NC * NC), t: 0 };
     cache.set(key, c);
   }
-  fillField(c.F, [x, z], doors); c.t = clock; c.v = nav.ver;
+  fillField(c.F, [x, z], doors); c.t = clock; c.v = nav.ver; c.deckVer = nav.deckVer;
   return c.F;
 }
 
@@ -531,7 +532,7 @@ function occupyDir(u, plan, out) {
 // to (x, z) by the ground's field, stopping within r of it
 export const goTo = (u, x, z, out) => toward(u, [x, z], .5, out);
 function toward(u, p, r, out) {
-  if (Math.hypot(p[0] - u.x, p[1] - u.z) < r) { out.x = out.z = 0; return true; }
+  if (Math.hypot(p[0] - u.x, p[1] - u.z) < r && canStep(u.x,u.z,p[0],p[1])) { out.x = out.z = 0; return true; }
   const F = fieldTo(p[0], p[1], false), k = cellOf(u.x, u.z);
   if (F && F[k] < 1e8) { flowDirF(F, u.x, u.z, out, false); if (out.x || out.z) return true; }
   steer(u, p[0], p[1], out); return true;
@@ -548,6 +549,7 @@ function breachDir(u, plan, out) {
 }
 // may he stand at (x, z)? Men sent into a building may also use doorways
 export function walkable(u, x, z) {
+  if (!canStep(u.x,u.z,x,z)) return false;
   if (canWalk(x,z)) return true;
   const k = cellOf(x,z);
   if (!doorOpen[k]) return false;
@@ -616,6 +618,6 @@ function inFile(u, L, p, out) {
   const px = -dz / dl, pz = dx / dl, lat = (u.x - L.x) * px + (u.z - L.z) * pz, c = Math.max(-1, Math.min(1, fileLat(u) - lat));
   const x = out.x + px * c, z = out.z + pz * c, l = Math.hypot(x, z);
   // Keep the route direction if lateral steering cancels it.
-  if (l > .001) { out.x = x / l; out.z = z / l; }
+  if (l > .001 && canStep(u.x,u.z,u.x+x/l,u.z+z/l)) { out.x = x / l; out.z = z / l; }
   return true;
 }

@@ -1,5 +1,5 @@
 // Setup UI on the real canvas, TABS-style: the zone a unit is dropped in decides its side; clicking a squad selects it
-// to route (click waypoints, right click to undo, click a house to occupy it); points snap to walkable ground; routes
+// to route (right-click waypoints, Ctrl-right to undo, right-click a house to occupy it); points snap to walkable ground; routes
 // survive Edit and Rematch; the route marks are drawn; the card portraits follow the zone under the pointer.
 module.exports = async (page, t) => {
   const at = async (x, z, y = 0) => {   // where a world point is on screen, with the camera held over the west of the village
@@ -7,7 +7,12 @@ module.exports = async (page, t) => {
     if (!(p[0] > 330 && p[0] < 1260 && p[1] > 90 && p[1] < 640)) throw new Error(`(${x}, ${z}) is off the clear part of the screen at ${p}`);
     return p;
   };
-  const click = async (x, z, button = 'left', y = 0) => { const p = await at(x, z, y); await page.mouse.click(p[0], p[1], { button }); await page.waitForTimeout(60); };
+  const click = async (x, z, button = 'right', y = 0) => { const p = await at(x, z, y); await page.mouse.click(p[0], p[1], { button }); await page.waitForTimeout(60); };
+  const undo = async (x,z) => {
+    await page.keyboard.down('Control');
+    await click(x,z);
+    await page.keyboard.up('Control');
+  };
   const st = () => page.evaluate(() => { const p = RTS.G.placements[0]; return { sel: RTS.ui.sel, tool: RTS.ui.tool, route: p && (p.route || []).map(q => q.map(v => +v.toFixed(2))), occ: p ? p.occ ?? -1 : null, grp: p && p.grp, n: RTS.G.placements.length }; });
 
   await page.evaluate(() => {
@@ -20,17 +25,19 @@ module.exports = async (page, t) => {
   // selectAndAddPoints: with a unit card active, clicking a squad selects it (it does not place another)
   await page.keyboard.press('Digit1');
   let s = await st(); t.eq(s.tool, 'rifle', 'key 1 picks the rifle card');
+  await click(20, 42, 'left');
+  t.eq((await st()).n, 2, 'left-click with a unit card active never places it');
   await click(16, 38, 'left', .9);
   s = await st(); t.ok(s.sel === s.grp && s.n === 2, `clickOnSquadDoesNotPlace: clicking the squad selects it (${s.sel}), placements still ${s.n}`);
   for (const [x, z] of [[20, 42], [24, 40], [22, 34]]) await click(x, z);
   s = await st(); t.eq(s.route.length, 3, `selectAndAddPoints: three points ${JSON.stringify(s.route)}`);
 
-  // rightClickUndoes
-  await click(30, 30, 'right'); s = await st(); t.eq(s.route.length, 2, 'rightClickUndoes: one right click takes off the last point');
-  await click(30, 30, 'right'); await click(30, 30, 'right'); s = await st();
-  t.ok(s.route.length === 0 && s.sel === s.grp, `rightClickUndoes: two more leave none, still selected (${s.route.length})`);
-  await click(30, 30, 'right'); s = await st(); t.eq(s.sel, null, 'rightClickUndoes: one more deselects');
-  t.eq(s.n, 2, 'rightClickUndoes: and nothing was removed');
+  // ctrlRightUndoes
+  await undo(30,30); s = await st(); t.eq(s.route.length, 2, 'ctrlRightUndoes: one Ctrl-right click takes off the last point');
+  await undo(30,30); await undo(30,30); s = await st();
+  t.ok(s.route.length === 0 && s.sel === s.grp, `ctrlRightUndoes: two more leave none, still selected (${s.route.length})`);
+  await undo(30,30); s = await st(); t.eq(s.sel, null, 'ctrlRightUndoes: one more deselects');
+  t.eq(s.n, 2, 'ctrlRightUndoes: and nothing was removed');
 
   // clickHouseOccupies: the house at voxel (152, 140), centre (33.6, 31.2)
   await click(16, 38, 'left', .9); await click(20, 34); await click(33.6, 31.2);
@@ -116,14 +123,14 @@ module.exports = async (page, t) => {
   t.ok(dz.n === 2 && /blue/i.test(dz.msg) && /red/i.test(dz.msg), `dropOutsideZones: ${dz.n} placements, "${dz.msg}"`);
 
   // clickSelectsSquad: on the red squad; two map clicks add two points; clicking it again lets go; Esc lets go;
-  // a right click on empty ground with it selected undoes a point
+  // Ctrl-right click on empty ground with it selected undoes a point
   await click(80, 30, 'left', .9);
   let q = await page.evaluate(() => ({ sel: RTS.ui.sel, red: RTS.G.placements[1].grp }));
   const red = q.red; t.eq(q.sel, red, 'clickSelectsSquad: clicking the red squad selects it');
   await click(74, 36); await click(70, 42);
   q = await page.evaluate(() => RTS.G.placements[1].route.length); t.eq(q, 2, 'clickSelectsSquad: two map clicks, two points');
-  await click(60, 50, 'right');
-  q = await page.evaluate(() => ({ n: RTS.G.placements[1].route.length, sel: RTS.ui.sel, all: RTS.G.placements.length })); t.ok(q.n === 1 && q.sel === red && q.all === 2, `clickSelectsSquad: a right click undid a point (${q.n} left), removed nothing`);
+  await undo(60,50);
+  q = await page.evaluate(() => ({ n: RTS.G.placements[1].route.length, sel: RTS.ui.sel, all: RTS.G.placements.length })); t.ok(q.n === 1 && q.sel === red && q.all === 2, `clickSelectsSquad: Ctrl-right click undid a point (${q.n} left), removed nothing`);
   await click(80, 30, 'left', .9);
   q = await page.evaluate(() => RTS.ui.sel); t.eq(q, null, 'clickSelectsSquad: clicking it again lets go');
   await click(80, 30, 'left', .9); await page.keyboard.press('Escape');

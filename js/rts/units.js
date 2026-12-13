@@ -22,7 +22,7 @@ import { shake, hotspot, cam } from './camera.js';
 import { clouds, smokeBlocks } from './smoke.js';
 import { sightOf, night, shotUnseen } from './conditions.js';
 import { vetOf, creditKill } from './veteran.js';
-import { BODY_R, AIM_YS, entry, hitsBody, friendInLine } from './body.js';
+import { BODY_R, AIM_YS, entry, hitsBody, fallPose, friendInLine } from './body.js';
 import { nades, lob, windowAim, onNade, stepNades, clearNades } from './grenades.js';
 
 export const units = [];
@@ -226,15 +226,18 @@ export const aimSpread = (u, base) => base * u.vet.spread * (u.pinned ? 2 : 1);
 export const reloadRate = u => 1 / u.vet.reload;
 // a squad's rank, on its men (0 Private … 3 Veteran)
 export function setVet(grp, rank) { for (const u of units) if (u.grp === grp) { u.vetRank = rank; u.vet = vetOf(rank); } }
+// The sight bonus is bounded and still subject to fog, darkness and occlusion.
+const lookout = u => u.kind==='inf' && !u.slot && u.y>1 ? Math.min(8,(u.y-1)*1.6) : 0;
+const reachOf = (u,e) => u.T.range + Math.min(4,lookout(u)*.5,Math.max(0,u.y-e.y));
 function acquire(u) {
   const T = u.T; let best = null, bd = 1e9, blind = null, bbd = 1e9, flash = null, fd = 1e9;
   u.blindF = false;
   if (u.slot && u.pinned) { u.tgt = null; u.los = false; return; }   // down below the sill
+  const reach = Math.max(T.sight, T.range) + lookout(u);
   const cand = [], sq = squadOf(u.grp), attack = planOf(u)?.attack;
   for (const e of units) {
     if (!e.alive || e.team === u.team || e.slot && e.pinned) continue;
     // Reject distant groups before the costly sight and angle calculations.
-    const reach = Math.max(T.sight, T.range);
     if (Math.abs(e.x - u.x) > reach || Math.abs(e.z - u.z) > reach) continue;
     const dx = e.x-u.x, dz = e.z-u.z;
     if (dx*dx + dz*dz > reach*reach) continue;
@@ -753,6 +756,7 @@ function stepUnit(u, dt) {
       kill(u,0,0,0,'debris'); return;
     }
   }
+  if (!u.slot && u.kind==='inf' && u.y>1.3 && !u.falling && u.y-groundAt(u.x,u.z)>1.25) u.falling=.01;
   if (u.slot?.y && !supports(u.slot)) {
     u.slot.by = null; u.slot = u.slotQ = null; u.falling = .01;
   }
@@ -783,7 +787,7 @@ function stepUnit(u, dt) {
   const e = u.tgt;
   const dx = e ? e.x - u.x : 0, dz = e ? e.z - u.z : 0, d = Math.hypot(dx, dz);
   if (u.mount != null) return stepEmplacement(u,dt,e,d,dx,dz);
-  const inRange = e && d <= T.range;
+  const inRange = e && d <= reachOf(u,e);
   let move = true;
   if (u.kind === 'inf') {
     if (u.cv) { u.inCover = Math.hypot(u.cv.x - u.x, u.cv.z - u.z) < .35; move = !u.inCover; }
@@ -937,11 +941,12 @@ function moveUnit(u, dt, e) {
   u.moving += (Math.min(1, sp / T.speed) - u.moving) * Math.min(1, dt * 6);
   if (sp <= 0) return;
   // In tight rooms follow the available step while the body finishes turning.
-  const inside = u.kind === 'inf' && (u.leaving || entering(u) || planOf(u)?.mode === 'hold' || u.slotQ);
+  const inside = u.kind === 'inf' && (u.y>1 || u.leaving || entering(u) || planOf(u)?.mode === 'hold' || u.slotQ);
   const hx = inside ? dx : Math.sin(u.h), hz = inside ? dz : Math.cos(u.h);
   let nx = u.x + hx * sp * dt, nz = u.z + hz * sp * dt;
   if (u.kind === 'tank' || u.kind === 'gun') {   // heavy things push through what is in front of them, and move up only once it has gone
     const tank = u.kind === 'tank', hl = tank ? 1.6 : .9, hw = tank ? 1.2 : .9, bx = u.x + hx * (hl + .5), bz = u.z + hz * (hl + .5);
+    if (groundAt(nx,nz)>u.y+1.1) { u.moving=0; return; }
     if (faceBlocked(u, hx, hz, hl + .25, hw, tank ? 1.5 : 1)) {   // the whole front face, not just its middle: a hole narrower than the hull is still wall
       u.stuck += dt; nx = u.x; nz = u.z;
       if ((u.burst -= dt) <= 0) {   // claw out a hole the width and height of the hull
@@ -957,7 +962,7 @@ function moveUnit(u, dt, e) {
     if (u.kind === 'tank' && Math.random() < dt * 6) puff(u.x - hx * 1.8, u.y + .15, u.z - hz * 1.8, 1, .8, 1.2);
   } else {
     const ok = (x, z) => walkable(u, x, z);
-    if (!ok(nx, nz) && ok(u.x, u.z)) {   // slide along walls
+    if (!ok(nx, nz) && (ok(u.x, u.z) || groundAt(nx,nz)>u.y+1)) {   // slide along walls
       if (ok(nx, u.z)) nz = u.z; else if (ok(u.x, nz)) nx = u.x; else { nx = u.x; nz = u.z; }
     }
   }
@@ -972,11 +977,27 @@ function faceBlocked(u, hx, hz, d, hw, top) {   // blocks in a vehicle's way: ac
 }
 
 const open = u => { const m = planOf(u)?.mode; return m !== 'hold' && m !== 'occupy' && m !== 'breach' && !sites[siteAt(u.x, u.z)]; };   // not through doors or indoors
-function separate(dt) {   // keep men from standing in each other, and out of the way of tanks
-  const n = units.length;
+// Bucket live actors once per tick. The 8 m bins leave room for local
+// separation corrections around the 5 m interaction radius.
+const stride=Math.ceil(NC/8)+2, bins=new Int32Array(stride*stride);
+let link=new Int32Array(512);
+const binOf=u=>1+Math.floor(u.x/8)+(1+Math.floor(u.z/8))*stride;
+const offsets=[-stride-1,-stride,-stride+1,-1,0,1,stride-1,stride,stride+1];
+function separate(dt) {
+  const n = units.length, spatial=n>=140;
+  if(spatial){
+    bins.fill(-1);
+    if(link.length<n) link=new Int32Array(n*2);
+    for(let i=n-1;i>=0;i--) if(units[i].alive){
+      const k=binOf(units[i]); link[i]=bins[k]; bins[k]=i;
+    }
+  }
   for (let i = 0; i < n; i++) {
     const a = units[i]; if (!a.alive) continue;
-    for (let j = i + 1; j < n; j++) {
+    const k=spatial?binOf(a):0;
+    for(let m=0;m<(spatial?9:1);m++){
+    for (let j=spatial?bins[k+offsets[m]]:i+1; j>=0 && j<n; j=spatial?link[j]:j+1) {
+      if(j<=i) continue;
       const b = units[j]; if (!b.alive) continue;
       const dx = b.x - a.x;
       if (dx <= -5 || dx >= 5) continue;
@@ -1002,6 +1023,7 @@ function separate(dt) {   // keep men from standing in each other, and out of th
       const nx = dx / d * push, nz = dz / d * push;
       if (a.mount != null || a.slot || a.kind === 'inf' && !walkable(a, a.x - nx * wa, a.z - nz * wa)) {} else { a.x -= nx * wa; a.z -= nz * wa; }   // a man at his window stays put
       if (b.mount != null || b.slot || b.kind === 'inf' && !walkable(b, b.x + nx * wb, b.z + nz * wb)) {} else { b.x += nx * wb; b.z += nz * wb; }
+    }
     }
   }
 }
@@ -1118,15 +1140,9 @@ export function draw() {
       if (k >= im.instanceMatrix.count) continue;
       const kneel = u.alive && u.planting ? .5 : 0;
       u.kn = !u.alive ? 0 : kneel ? (u.kn || 0) * .75 + .25 : (u.duck || 0) / .55;
-      const dk = u.alive ? 0 : (u.dk || 0) * Math.max(0, Math.cos(u.rx));   // dropped to his knees (gone as he goes flat)
       if (u.alive) pose(u,M1);
-      else {
-        M1.makeRotationY(u.h).setPosition(u.x,u.y-dk*.42,u.z);
-        M1.multiply(M2.makeRotationX(u.rx));
-        if (u.piv) M1.multiply(M2.makeTranslation(0,-u.piv,0));
-      }
+      const sw = u.alive ? Math.sin(u.walkT * 2.6) * .7 * u.moving * (1 - u.kn) + 1.1 * u.kn : fallPose(u,M1,M2);
       im.setMatrixAt(k, M1);
-      const sw = u.alive ? Math.sin(u.walkT * 2.6) * .7 * u.moving * (1 - u.kn) + 1.1 * u.kn : (u.fall * .3) + dk * 1.3;
       for (let s = 0; s < 2; s++) {
         if (!u.alive && !(u.legs & (1 << s))) continue;
         M2.makeRotationX(s ? sw : -sw).setPosition(s ? .105 : -.105, 10 * SS, 0); M3.multiplyMatrices(M1, M2);

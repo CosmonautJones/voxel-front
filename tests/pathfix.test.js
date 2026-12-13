@@ -43,17 +43,17 @@ module.exports = async (page, t) => {
   g = await fresh(0, [['rifle', 22, 31]], [28, 31, 36]); await page.evaluate(g => { RTS.ui.sel = g; }, g[0]); await page.waitForTimeout(400);
   const roof = await page.evaluate(async () => { const S = await import('./js/rts/sites.js'); return S.sites.findIndex(s => Math.abs(s.x0 - 30.4) < .01 && Math.abs(s.z0 - 28) < .01); });
   const s0 = await scr(22, 31), s1 = await scr(26, 31), s2 = await scr(35.5, 31, 5);
-  await page.mouse.move(s0[0], s0[1]); await page.mouse.down(); await page.mouse.move(s1[0], s1[1], { steps: 8 }); await page.mouse.move(s2[0], s2[1], { steps: 8 }); await page.mouse.up(); await page.waitForTimeout(100);
+  await page.mouse.move(s0[0], s0[1]); await page.keyboard.down('Control'); await page.mouse.down({button:'right'}); await page.mouse.move(s1[0], s1[1], { steps: 8 }); await page.mouse.move(s2[0], s2[1], { steps: 8 }); await page.mouse.up({button:'right'}); await page.keyboard.up('Control'); await page.waitForTimeout(100);
   const pr = await page.evaluate(g => { const p = RTS.actions.placementOf(g); return { occ: p.occ, r: p.route }; }, g[0]);
   t.ok(roof >= 0 && pr.occ === roof, `pathEndsOnRoof: occ ${pr.occ} (house ${roof}), route ${JSON.stringify(pr.r)}`);
 
   // During a drag the marker follows the endpoint.
   g = await fresh(2, [['rifle', 8, 30]], [16, 38, 56]); await page.evaluate(g => { RTS.ui.sel = g; }, g[0]); await page.waitForTimeout(400);
   const d0 = await scr(8, 30), d1 = await scr(8, 40), d2 = await scr(8, 48);
-  await page.mouse.move(d0[0], d0[1]); await page.mouse.down(); await page.mouse.move(d1[0], d1[1], { steps: 8 }); await page.mouse.move(d2[0], d2[1], { steps: 8 });
+  await page.mouse.move(d0[0], d0[1]); await page.keyboard.down('Control'); await page.mouse.down({button:'right'}); await page.mouse.move(d1[0], d1[1], { steps: 8 }); await page.mouse.move(d2[0], d2[1], { steps: 8 });
   await page.waitForTimeout(150);
   const dw = await page.evaluate(async () => { const RD = await import('./js/rts/routedraw.js'); return { n: RD.counts().previews, aim: RTS.ui.aim, route: (RTS.G.placements[0].route || []).length }; });
-  await page.mouse.up(); await page.waitForTimeout(100);
+  await page.mouse.up({button:'right'}); await page.keyboard.up('Control'); await page.waitForTimeout(100);
   t.ok(dw.n === 1 && Math.hypot(dw.aim.x - 8, dw.aim.z - 48) < 2.5 && dw.route === 0, 'one preview ring at the end of the drag');
   // The live order stays simple even if the formation changes.
   g = await fresh(2, [['rifle', 8, 30]]);
