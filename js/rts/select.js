@@ -3,13 +3,43 @@
 import * as THREE from 'three';
 import { camera } from '../render.js';
 import { units } from './units.js';
+import { groundPick } from './camera.js';
 
 const v = new THREE.Vector3();
+// Pick the nearest projected figure, independently of team. Keep distant squads
+// clickable and include the full silhouette at a shallow camera angle.
+export function figureAt(x, y, touch = false) {
+  const scale = camera.projectionMatrix.elements[5] * innerHeight / 2;
+  const ground = groundPick(x,y);
+  let best = null, score = Infinity, near = null, gap = 1.2;
+  for (const u of units) if (u.alive) {
+    v.set(u.x, u.y, u.z).applyMatrix4(camera.matrixWorldInverse);
+    const depth = -v.z;
+    if (depth < camera.near || depth > camera.far) continue;
+    // Preserve the forgiving gaps between the members of a dispersed squad.
+    if (ground && Math.abs(ground.x-u.x) <= gap + u.T.r) {
+      const dist = Math.hypot(ground.x-u.x,ground.z-u.z) - u.T.r;
+      if (dist <= gap) { near = u; gap = dist; }
+    }
+    const px = scale / depth;
+    const dx = x - (innerWidth / 2 + v.x * px);
+    const radius = Math.max(touch ? 15 : 7, u.T.r * px + Math.min(px, 8));
+    if (Math.abs(dx) > radius) continue;
+    const feet = innerHeight / 2 - v.y * px;
+    v.set(u.x, u.y + (u.T.kind === 'tank' ? 2 : 1.55), u.z).project(camera);
+    const head = (1 - v.y) * innerHeight / 2;
+    const dy = Math.max(head - y, y - feet, 0);
+    const d = dx * dx + dy * dy;
+    if (d <= radius * radius && d < score) { score = d; best = u; }
+  }
+  return best || near;
+}
+
 export function boxSelect(x0, y0, x1, y1, ok) {   // ok(grp): which squads may be picked (in battle, those you command)
   const [ax, bx] = x0 < x1 ? [x0, x1] : [x1, x0], [ay, by] = y0 < y1 ? [y0, y1] : [y1, y0];
   const got = [new Set(), new Set()];
   for (const u of units) if (u.alive) {
-    v.set(u.x, u.y + .6, u.z).project(camera); if (v.z > 1) continue;
+    v.set(u.x, u.y + .6, u.z).project(camera); if (v.z < -1 || v.z > 1) continue;
     const sx = (v.x + 1) / 2 * innerWidth, sy = (1 - v.y) / 2 * innerHeight;
     if (sx >= ax && sx <= bx && sy >= ay && sy <= by && (!ok || ok(u.grp))) got[u.team].add(u.grp);
   }

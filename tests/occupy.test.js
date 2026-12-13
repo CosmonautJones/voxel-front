@@ -75,9 +75,31 @@ module.exports = async (page, t) => {
   // (auto-fill sends some squads into buildings: their men walk through doorways, the rest must not)
   const h = await page.evaluate(async () => {
     const A = RTS.actions, N = await import('./js/rts/nav.js'), R = await import('./js/rts/routes.js'); A.edit(); A.setMap(0); A.clearSide(0); A.clearSide(1); A.autofill(0); A.autofill(1); A.fight();
-    let bad = 0, checks = 0;
-    for (let k = 0; k < 30 * 3; k++) { RTS.tick(1 / 30, 10); for (const u of RTS.units) if (u.alive && u.kind === 'inf' && R.planOf(u)?.mode !== 'occupy') { checks++; if (N.door[N.cellOf(u.x, u.z)]) bad++; } }
-    return { bad, checks };
+    const { sites } = await import('./js/rts/sites.js');
+    const occupied = new Map();
+    let bad = 0, checks = 0, exits = 0;
+    for (let k = 0; k < 30 * 3; k++) {
+      RTS.tick(1 / 30, 10);
+      for (const u of RTS.units) if (u.alive && u.kind === 'inf') {
+        const cell = N.cellOf(u.x, u.z), plan = R.planOf(u);
+        if (plan?.mode === 'occupy') {
+          const site = sites[plan.occ];
+          if (site.cells.includes(cell) && !N.door[cell]) occupied.set(u, site);
+          else if (!site.doors.includes(cell)) occupied.delete(u);
+          continue;
+        }
+        checks++;
+        // A former occupant may cross its own threshold once, on the way out.
+        // Forget the site on the first crossing or as soon as the unit is outside.
+        const site = occupied.get(u);
+        if (N.door[cell]) {
+          if (site?.doors.includes(cell)) exits++;
+          else bad++;
+          occupied.delete(u);
+        } else if (site && !site.cells.includes(cell)) occupied.delete(u);
+      }
+    }
+    return { bad, checks, exits };
   });
-  t.ok(h.checks > 1000 && h.bad === 0, `hunterIgnoresDoors: ${h.bad} of ${h.checks} looks found a hunter in a doorway`);
+  t.ok(h.checks > 1000 && h.bad === 0, `hunterIgnoresDoors: ${h.bad} of ${h.checks} unexpected doorway samples, ${h.exits} exits`);
 };

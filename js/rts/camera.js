@@ -1,7 +1,7 @@
 // ───────────────────────── the commander's camera: orbit a point on the board, pan, zoom, turn; a director that drifts to the fighting
 import * as THREE from 'three';
 import { camera } from '../render.js';
-import { heightAt } from './terrain.js';
+import { heightAt, hillHit } from './terrain.js';
 import { MAP_M } from './config.js';
 
 export const cam = {
@@ -10,6 +10,7 @@ export const cam = {
   keys: {}, drag: null, director: false, dirT: 0, shake: 0, hot: [],
 };
 const MIN_D = 16, MAX_D = MAP_M > 96 ? MAP_M * 2 : 150;
+const clampDistance = d => Math.max(MIN_D, Math.min(innerHeight > innerWidth ? Math.max(MAX_D, MAP_M * 2.5) : MAX_D, d));
 export const zoomK = () => Math.min(1, (cam.dist - MIN_D) / (MAX_D - MIN_D));
 
 camera.fov = 30; camera.near = .3; camera.far = 2400; camera.updateProjectionMatrix();
@@ -34,23 +35,28 @@ export function stepCam(dt, rdt) {
     }
     cam.gyaw += .035 * rdt; cam.gdist += (52 - cam.gdist) * (1 - Math.exp(-.3 * rdt));
   }
-  cam.gx = Math.max(-10, Math.min(MAP_M + 10, cam.gx)); cam.gz = Math.max(-10, Math.min(MAP_M + 10, cam.gz)); cam.gdist = Math.max(MIN_D, Math.min(innerHeight > innerWidth ? Math.max(MAX_D, MAP_M * 2.5) : MAX_D, cam.gdist));
+  cam.gx = Math.max(-10, Math.min(MAP_M + 10, cam.gx)); cam.gz = Math.max(-10, Math.min(MAP_M + 10, cam.gz)); cam.gdist = clampDistance(cam.gdist);
   const e = 1 - Math.exp(-9 * rdt);
   cam.tx += (cam.gx - cam.tx) * e; cam.tz += (cam.gz - cam.tz) * e; cam.yaw += (cam.gyaw - cam.yaw) * e; cam.pitch += (cam.gpitch - cam.pitch) * e; cam.dist += (cam.gdist - cam.dist) * e;
   const cp = Math.cos(cam.pitch), h = Math.sin(cam.pitch) * cam.dist;
   let ox = 0, oy = 0; if (cam.shake > .001) { ox = (Math.random() - .5) * cam.shake * .5; oy = (Math.random() - .5) * cam.shake * .4; cam.shake *= Math.exp(-6 * rdt); }
   camera.position.set(cam.tx + Math.sin(cam.yaw) * cp * cam.dist + ox, h + oy, cam.tz + Math.cos(cam.yaw) * cp * cam.dist);
+  if (MAP_M > 160) camera.position.y = Math.max(camera.position.y, heightAt(camera.position.x,camera.position.z) + camera.near + .2);
   camera.lookAt(cam.tx, 0, cam.tz);
 }
 
-// ───────────────────────── input: right or middle drag turns and tilts, shift-drag or two fingers pan, the wheel zooms
+// ───────────────────────── input: right drag rotates, middle or shift-drag pans, wheel zooms toward the cursor
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
 export function groundPick(cx, cy, y = 0) {
   ndc.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); plane.constant = -y;
   if (!ray.ray.intersectPlane(plane, hit)) return null;
-  if (MAP_M > 160 && !y) for (let i=0;i<4;i++) {
-    plane.constant = -heightAt(hit.x,hit.z);
-    if (!ray.ray.intersectPlane(plane,hit)) return null;
+  if (MAP_M > 160 && !y) {
+    // At a shallow pitch an iterative plane pick can oscillate through a slope.
+    // Search only the last six vertical metres, covering the whole relief layer.
+    const d = ray.ray.direction, top = Math.min(6,ray.ray.origin.y);
+    const dx = d.x * top / -d.y, dz = d.z * top / -d.y;
+    const t = hillHit(hit.x-dx,top,hit.z-dz,dx,-top,dz);
+    if (t <= 1) hit.set(hit.x - dx*(1-t),top*(1-t),hit.z - dz*(1-t));
   }
   return hit;
 }
@@ -58,23 +64,49 @@ export function bindCam(el) {
   addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; cam.keys[e.code] = true; });
   addEventListener('keyup', e => { cam.keys[e.code] = false; });
   addEventListener('blur', () => { for (const k in cam.keys) cam.keys[k] = false; });
-  el.addEventListener('wheel', e => { e.preventDefault(); cam.gdist *= Math.exp(e.deltaY * .0011); }, { passive: false });
+  el.addEventListener('wheel', e => {
+    e.preventDefault();
+    if (!e.deltaY) return;
+    cam.director = false;
+    const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? innerHeight : 1);
+    const next = clampDistance(cam.gdist * Math.exp(Math.max(-.6, Math.min(.6, dy * .0011))));
+    const p = groundPick(e.clientX, e.clientY);
+    // Interpolate the focus and zoom together so the picked ground stays under the mouse.
+    if (p) {
+      const k = (cam.gdist - next) / Math.max(1, cam.dist - p.y / Math.sin(cam.pitch));
+      const offset = p.y / Math.tan(cam.pitch);
+      cam.gx += (p.x - cam.tx - offset * Math.sin(cam.yaw)) * k;
+      cam.gz += (p.z - cam.tz - offset * Math.cos(cam.yaw)) * k;
+    }
+    cam.gdist = next;
+  }, { passive: false });
   el.addEventListener('contextmenu', e => e.preventDefault());
   el.addEventListener('pointerdown', e => {
     if (e.pointerType === 'touch') return;
     if (e.button === 2 || e.button === 1 || (e.button === 0 && e.shiftKey)) {
-      const p = groundPick(e.clientX, e.clientY);
-      cam.drag = { x: e.clientX, y: e.clientY, mode: e.button === 1 || e.shiftKey ? 'pan' : 'turn', moved: 0, px: p ? p.x : 0, pz: p ? p.z : 0 };
+      cam.drag = { x: e.clientX, y: e.clientY, mode: e.button === 1 || e.shiftKey ? 'pan' : 'turn', moved: false };
       el.setPointerCapture(e.pointerId); cam.director = false;
     }
   });
   el.addEventListener('pointermove', e => {
     const d = cam.drag; if (!d || e.pointerType === 'touch') return;
-    const dx = e.clientX - d.x, dy = e.clientY - d.y; d.x = e.clientX; d.y = e.clientY; d.moved += Math.abs(dx) + Math.abs(dy);
+    const dx = e.clientX - d.x, dy = e.clientY - d.y;
+    if (!d.moved && Math.hypot(dx,dy) <= 6) return;
+    d.moved = true;
     if (d.mode === 'turn') { cam.gyaw -= dx * .006; cam.gpitch = Math.max(.35, Math.min(1.35, cam.gpitch + dy * .004)); }
-    else { const s = cam.dist * .0016, sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw); cam.gx -= (dx * cy + dy * sy) * s; cam.gz -= (-dx * sy + dy * cy) * s; }
+    else {
+      const from = groundPick(d.x, d.y);
+      if (from) {
+        const {x, y, z} = from, to = groundPick(e.clientX, e.clientY, y);
+        if (to) { cam.gx += x - to.x; cam.gz += z - to.z; }
+      }
+    }
+    d.x = e.clientX; d.y = e.clientY;
   });
-  el.addEventListener('pointerup', e => { if (cam.drag && e.pointerType !== 'touch') { cam.drag.up = true; setTimeout(() => { cam.drag = null; }, 0); } });
+  const release = () => { cam.drag = null; };
+  el.addEventListener('lostpointercapture', release);
+  el.addEventListener('pointercancel', release);
+  addEventListener('blur', release);
   // touch: one finger pans (the UI decides whether a short tap places a unit), two fingers pinch, turn and tilt
   const T = new Map(); let pinch = null;
   el.addEventListener('touchstart', e => { for (const t of e.changedTouches) T.set(t.identifier, [t.clientX, t.clientY]); if (T.size === 2) { const [a, b] = [...T.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), a: Math.atan2(b[1] - a[1], b[0] - a[0]), y: (a[1] + b[1]) / 2 }; } cam.director = false; }, { passive: true });

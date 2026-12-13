@@ -144,16 +144,18 @@ function decide(s, units) {
   else if (!s.goal || act !== 'fallBack' && Math.hypot(c.x - s.c.x, c.z - s.c.z) > 4) { s.goal = pointFor(s, act, c);   // a fall back keeps its point
     s.c = { x: c.x, z: c.z }; }
 }
-// a grenade: at an enemy seen in the last 2 s who is behind cover that hides half of him or more, or in a house, 8-22 m
-// from a man of ours not pinned; never with one of our own within 8 m of the enemy; one every 6 s at most
+// Tanks qualify even in the open. All targets share the squad inventory, cooldown and friendly check.
 function tryToss(s, units) {
   if (!s.nades || !toss || !tacticsOpts.nades || clock - s.nadeT < 6) return;
   for (const [e, c] of s.contacts) {
     if (clock - c.t > 2 || !e.alive) continue;
     const by = s.men.filter(u => { const d = Math.hypot(u.x - c.x, u.z - c.z); return !u.pinned && !u.goal && d >= 8 && d <= 22; })
       .sort((a, b) => Math.hypot(a.x - c.x, a.z - c.z) - Math.hypot(b.x - c.x, b.z - c.z));
-    const st = sites[siteAt(c.x, c.z)];
-    if (!by.length || coverAt(c.x, c.z, by[0].x, by[0].z).shield < .5 && !e.slot && !(st && !st.dead)) continue;
+    if (!by.length) continue;
+    if (e.kind !== 'tank' && !e.slot) {
+      const st = sites[siteAt(c.x, c.z)];
+      if ((!st || st.dead) && coverAt(c.x, c.z, by[0].x, by[0].z).shield < .5) continue;
+    }
     if (units.some(f => f.alive && f.team === s.team && Math.hypot(f.x - c.x, f.z - c.z) < 8)) continue;   // (it may land 2.5 m past him)
     for (const u of by) if (toss(u, c.x, c.z, e)) { s.nades--; s.nadeT = clock; return; }   // the nearest man with a clear throw
   }

@@ -335,87 +335,112 @@ function bigBoard(coast) {
     build() { inland(coast); },
   };
 }
-// A vaulted road under a timber freight line. The deck and piers are voxels
-// so the same clearance scan handles the intact passage and any fallen spans.
-function underpass(cx,cz) {
-  const X=cx*5,Z=cz*5;
-  claim(X-43,Z-32,X+43,Z+32);
-  for (let x=-38;x<=38;x++) {
-    for (const side of [-1,1]) {
-      const pier = Math.abs(x)%18<3 || Math.abs(x)>=35;
-      for (let y=0;y<18;y++) {
-        pv(X+x,y,Z+side*18,BRICK,y%6===5 ? 0xa49983 : 0x79534a);
-        if (pier) pv(X+x,y,Z+side*17,CONC,0xb6a789);
-        if (y>=14) for(let z=31-y;z<18;z++) pv(X+x,y,Z+side*z,CONC,0x978875);
-      }
-      pv(X+x,19,Z+side*17,CONC,0xe5d8b5);
-    }
-    for(let z=-18;z<=18;z++) pv(X+x,18,Z+z,CONC,0x79776b);
-    if(x%4===0) for(let z=-7;z<=7;z++) pv(X+x,19,Z+z,WOOD,0x604336);
-    for(const z of [-4,4]) pv(X+x,20,Z+z,STEEL,0x484549);
-  }
-}
+// The two Grand boards share staging areas and open encounter lanes. Place
+// each neighbourhood by hand so streets have recognisable silhouettes.
+// Lots are [west, north, style] in metres. Unmarked lots are cottages.
 function grandBoard(valley) {
+  const lots = valley ? [
+    [80,8,'barn'], [94,16], [119,13], [136,24,'barn'], [128,36],
+    [78,38], [91,42,'block'], [99,25],
+    [78,68,'barn'], [96,74], [121,63,'tower'], [133,68], [139,80,'barn'],
+    [78,96], [91,98,'tower'], [126,96,'block'], [136,99],
+    [78,127,'barn'], [89,140], [95,152], [125,122], [136,138,'block'], [119,149],
+    [80,174], [92,189,'barn'], [101,204], [135,184], [127,199,'barn'],
+  ] : [
+    // Northern station quarter, depot yard and terraced houses
+    [78,7,'block'], [90,8,'block'], [101,13,'tower'], [79,26], [91,27,'tower'],
+    [119,7], [134,9,'barn'], [124,23], [136,26],
+    [80,48], [91,46,'tower'], [101,53], [78,61,'block'], [90,62],
+    [118,48,'block'], [138,47], [121,61], [133,61,'block'],
+    // Market and civic quarter
+    [78,83,'tower'], [90,86], [101,83,'tower'], [81,98], [92,97,'block'],
+    [120,86,'block'], [131,85,'block'], [140,97,'tower'], [126,98],
+    [78,121,'block'], [92,123], [80,134,'tower'], [101,131],
+    [122,121], [136,120,'tower'], [119,134], [130,135], [140,134],
+    // Southern workshops and farm edge
+    [80,155,'barn'], [94,156,'barn'], [79,169], [97,169],
+    [119,157,'tower'], [134,155,'block'], [122,169,'block'], [136,168],
+    [78,193,'tower'], [91,192], [100,204], [82,207],
+    [124,192,'barn'], [138,198], [119,207], [133,211,'block'],
+  ];
+  const hills = valley ? [
+    [53,28,16,21,5.6], [58,79,13,18,4], [51,144,15,19,4.7], [60,195,12,24,3.5],
+    [171,19,17,16,3.8], [164,75,12,23,5.4], [176,135,12,17,3.2], [166,193,15,24,5.2],
+  ] : [
+    [53,22,16,14,3.8], [59,60,13,13,2.7], [49,164,13,12,4.1], [57,201,14,17,3],
+    [172,25,16,12,3.2], [163,56,12,17,3.6], [172,159,14,16,3], [164,204,13,15,4],
+  ];
   const lanes = valley ? [56,112,168] : [40,76,112,148,184];
-  const hills = [];
-  for(const x of [53,171]) for(const z of (valley ? [28,84,140,196] : [22,59,165,202]))
-    hills.push([x,z,16,valley?21:14,valley?5.6:3.8]);
+  const squares = valley ? [[101,103,122,122],[78,83,93,94]] :
+    [[101,100,124,122],[100,30,122,49],[104,175,121,194],[86,117,101,145]];
   return {
     name: valley ? 'Pine Valley' : 'Iron Junction',
-    blurb: valley ? 'Orchards and high ridges around a railway town.' : 'A dense brick district with service alleys, covered crossings and open squares.',
+    blurb: valley ? 'Orchards, red barns and winding ridge trails around a village green.' : 'A brick market district with open crossings, service alleys and warehouse yards.',
     paint() {
       P.base();
-      for (const x of [3,188]) for(let i=0;i<6;i++) P.field(x,4+36*i,x+33,36+36*i,i%3,x===3);
-      for(const [x,z,w,d] of hills) P.field(x-w,z-d,x+w,z+d,valley?1:0,x<112);
-      for(const x of [74,112,150]) P.road([[x,0],[x,224]],x===112?5:3.4,true);
-      for(const z of lanes) P.road([[0,z],[224,z]],z===112?5:4,z===112 || !valley);
-      for (const x of [44,180]) {
-        const f=x===44?1:-1;
-        P.road([[x,0],[x+9*f,26],[x+3*f,56],[x+15*f,82],[x,114],[x+14*f,142],[x+4*f,186],[x+13*f,224]],2.2,false);
+      for (const [x,edges] of [[3,[3,35,82,109,153,193,222]],[188,[2,49,74,117,143,175,221]]])
+        for (let i=1;i<edges.length;i++) P.field(x,edges[i-1]+2,x+33,edges[i]-1,(i+x)%3,i%2===0);
+      for(const [x,z,w,d] of hills) if (x<55 || z>145) P.field(x-w,z-d,x+w,z+d,valley?1:0,x<112);
+      if (valley) {
+        P.field(78,123,98,154,0,true);
+        P.field(120,176,144,208,2,false);
+        P.field(118,6,146,46,1,true);
       }
-      for(const x of [88.5,132.5]) P.road([[x,0],[x,224]],1.7,false);
-      P.plaza(101,102,123,122);
+      for (const [x,z,style] of lots) {
+        if (!valley || style==='barn') P.plaza(x-1,z-1,x+(style==='barn'?10:8.5),z+8);
+      }
+      for (const square of squares) P.plaza(...square);
+      P.road([[40,0],[52,26],[44,55],[59,82],[47,114],[55,142],[42,186],[60,224]],2.2,false);
+      P.road([[173,0],[163,39],[181,67],[177,91],[162,112],[172,159],[165,182],[181,224]],2.4,false);
+      P.road([[67,0],[74,40],[74,112],[70,148],[74,184],[69,224]],3.4,!valley);
+      P.road([[151,0],[151,76],[148,112],[154,168],[149,224]],3.4,!valley);
+      P.road([[111,0],[112,40],[111,81],[112,112],[110,156],[112,184],[115,224]],5,true);
+      for (const [i,z] of lanes.entries()) {
+        const dir=i%2 ? -1 : 1;
+        P.road([[0,z+dir*9],[42,z-dir*5],[74,z],[150,z],[176,z+dir*6],[224,z-dir*12]],z===112?5:4,z===112 || !valley);
+      }
+      // Short back lanes stop inside the district, giving each block a different approach.
+      const alleys = valley ? [
+        [[74,56],[87,56],[89,80],[93,91],[111,91]], [[112,133],[129,133],[134,159],[154,168]],
+        [[74,184],[89,184],[89,202],[97,211],[115,218]],
+      ] : [
+        [[88,0],[88,40],[88,76],[88,95],[89,112]], [[131,40],[131,56],[143,56],[151,66]],
+        [[74,94],[88,94],[102,94],[112,100]], [[132,112],[132,130],[148,130]],
+        [[91,148],[91,184],[88,202],[73,202]], [[117,184],[117,202],[135,202],[135,184]],
+      ];
+      for(const pts of alleys) P.road(pts,1.8,false);
     },
     build() {
       used=[]; setHills(hills);
-      for(const [x,z,w,d] of hills) claim((x-w)*5,(z-d)*5,(x+w)*5,(z+d)*5);
-      for(const x of [74,112,150]) claim((x-3)*5,0,(x+3)*5,GRID);
-      for(const z of lanes) claim(0,(z-3)*5,GRID,(z+3)*5);
-      for(const z of [lanes[0],lanes.at(-1)]) underpass(112,z);
-      if(!valley) { underpass(83,112); underpass(141,112); }
-      let n=0;
-      const rows=valley?[13,37,66,91,123,148,177,202]:[10,25,46,61,82,97,119,134,155,170,190,205];
-      for(const z of rows) for (const x of [79,91,122,136]) {
-        const k=n++;
-        if (valley && k%4===Math.floor(k/4)%4) continue;
-        const a=x*5, b=z*5;
-        B.brick=BRICKS[(k*3+z)%BRICKS.length];
-        if(k%5===1) tower(a,b,26,30,3);
-        else if(k%3===0) block(a,b,38,31,2);
-        else H2(a,b,k);
-        claim(a-5,b-5,a+42,b+36);
-        if(k%4===0) car(a+9,b+40,true,CARS[k%CARS.length]);
+      for (const [x,z,w,d] of hills) claim((x-w)*5,(z-d)*5,(x+w)*5,(z+d)*5);
+      for (const [x,z,u,v] of squares) claim(x*5,z*5,u*5,v*5);
+      for (const [x,z,style] of lots) {
+        const a=x*5,b=z*5;
+        B.brick=BRICKS[(x+z*3)%BRICKS.length];
+        if (style==='tower') tower(a,b,26,30,3);
+        else if (style==='block') block(a,b,38,31,2);
+        else if (style==='barn') barn(a,b,40,32,10);
+        else house(a,b);
+        claim(a-4,b-4,a+43,b+36);
       }
-      for (const side of [0,1]) for (const z of [12,87,129,204]) {
-        const x=side?180:38;
-        if(free(x*5,z*5,x*5+32,z*5+32)) H2(x*5,z*5,n++);
+      const landmarks = valley ? [[106,105],[85,89]] : [[117,105],[106,34],[96,136]];
+      for (const [x,z] of landmarks) statue(x*5,z*5);
+      // Leave the full width of every street clear for steering and picking.
+      for (const {pts,w} of roadLines) claimRoad(pts,w);
+      for (const z of (valley?[56,91,112,133,168]:lanes)) claim(490,(z-4)*5,630,(z+4)*5);
+      for (const [x,z,style] of lots) {
+        const a=x*5+5,b=z*5+42;
+        if (!free(a-1,b-1,a+23,b+11)) continue;
+        if (style==='barn') { hay(a,b); hay(a+9,b+3); }
+        else if ((x+z)%3===0) { car(a,b,true,CARS[(x+z)%CARS.length]); claim(a-1,b-1,a+23,b+11); }
+        else if ((x+z)%3===1) wall(a,b,a+20,b,5,0xb2a18b);
       }
-      for(const x of [70,154]) for(let z=7;z<216;z+=6) {
-        if(lanes.some(l=>Math.abs(z-l)<4)) continue;
-        if(hash3(x,z,46)<.35) tree(x*5,z*5,16,5,x+z);
-        else fir(x*5,z*5,22+Math.floor(hash3(x,z,1)*11),x+z);
-        claim(x*5-9,z*5-9,x*5+9,z*5+9);
+      if (valley) for(const x of [119,124,129,134,139,144]) for(let z=176;z<211;z+=5) {
+        const a=x*5,b=z*5;
+        if (!free(a-9,b-9,a+9,b+9)) continue;
+        tree(a,b,14,5,x+z); claim(a-9,b-9,a+9,b+9);
       }
-      for(const z of [106,118]) for(const x of [104,120]) tree(x*5,z*5,18,6,x+z);
-      claim(505,510,615,610);
-      for (const x of [99,121]) for(const z of lanes) {
-        if(z===112) continue;
-        for (const d of [-1,1]) {
-          const a=x*5,b=z*5+d*23;
-          if(free(a-6,b-5,a+7,b+5)) wall(a-6,b,a+6,b,5,0xb2a18b);
-        }
-      }
-      scatterTrees(valley?145:68,190,930,10,1110,89,.55);
+      scatterTrees(valley?157:104,190,930,10,1110,valley ? 89 : 63,valley ? .68 : .36);
     },
   };
 }
