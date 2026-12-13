@@ -2,7 +2,11 @@
 
 A tilt-shift real-time strategy game on a destructible voxel engine: a battle simulator, a skirmish against a red commander with supply, bases and production, and a campaign, The Long Week, fought by one company that carries its veterans from mission to mission.
 
-**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.9.2 adds [Beachhead bluffs](https://travisjohnjones.com/voxel-front/index.html?front=large), more responsive squads, progressive structural damage and a camera-relative stereo mix.
+**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.10.0 adds [Operation Breakwater](https://travisjohnjones.com/voxel-front/index.html?front=large) for 546 units and a [910-unit preset](https://travisjohnjones.com/voxel-front/index.html?front=large&army=mass).
+
+Press **Land** to play or watch. Blue must hold two of three crossings together for 40 uninterrupted seconds before the four-minute clock runs out. Red can retake crossings. Elimination also ends the game. A local infantry majority moves each capture bar. Taking down the rooftop turret doubles Blue's capture speed at that crossing. Tap Quarry, Causeway or Orchard to watch a sector, then tap again to see the whole board. Clear Red to return to sandbox rules.
+
+Select squads and click a destination. **F** cycles line, wedge, box and file. Oversized formations fold into a box to fit the map. Nearby moving squads can encourage each other to advance when they have no player orders. **Hold** stops them. Use **Advance** in free battles to restore independent movement or give a fresh order in any mode.
 
 Beachhead has a climbable ridge over 11 m high and three road cuts. Terrain changes visibility, travel cost and the path of shots. Both large army presets include engineers. Autonomous engineers can respond to spotted, occupied buildings, and call off the approach if the occupants leave. Use **H** to keep selected squads in place. Squads completing automatic routes regroup for 1.5–2.7 seconds before moving on if the area is quiet.
 

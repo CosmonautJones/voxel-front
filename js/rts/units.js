@@ -4,10 +4,11 @@ import { VS, NS, STEEL, GLASS, hash3 } from '../constants.js';
 import { fuelQ } from '../state.js';
 import { scene, camera } from '../render.js';
 import { W, idx, addVox, delVox, raycast, damageSphere, solidW } from '../world.js';
-import { fx, burst, puff, emit, fires, VOXM } from '../fx.js';
+import { fx, burst, puff, emit, fires, VOXM, voxBurst } from '../fx.js';
 import { boom, tone, sample, gunReport, groundStrike, passBy } from '../audio.js';
 import { TEAMS, TYPES, WPN, ZONES, ZZ, GRID, NC } from './config.js';
-import { sites, siteAt, supports } from './sites.js';
+import { DECK, GARRISON, makeEmplacement, poseEmplacement, deckIntact } from './emplacements.js';
+import { sites, siteAt, supports, siteAlive } from './sites.js';
 import { soldierGeo, legGeo, headlessGeo, gibParts, makeTank, makeGun, SS } from './models.js';
 import { flowDir, groundAt, canWalk, navAround, buildField, coverToward, rough, cellOf, door } from './nav.js';
 import { coverAt } from './cover.js';
@@ -115,6 +116,21 @@ function spawn(type, team, x, z, grp) {
   if (u.kind === 'tank') { u.model = makeTank(team); scene.add(u.model.g); u.V = { g: u.model.g, hp: 20, hitT: 0, parked: true, u }; vehicles.push(u.V); }
   if (u.kind === 'gun') { u.model = makeGun(team); scene.add(u.model.g); u.V = { g: u.model.g, hp: 20, hitT: 0, parked: false, u }; vehicles.push(u.V); }
   units.push(u); syncModel(u); return u;
+}
+// A mount replaces one placement and uses the same hit, removal and rematch
+// lifecycle as the rest of its side. Crew are part of the model, not extra units.
+export function mountEmplacement(grp, siteIndex) {
+  const site = sites[siteIndex], u = units.find(v => v.grp === grp);
+  if (!u?.alive || u.kind !== 'tank' || site?.kind !== 'bunker' || site.dead) return false;
+  const x = (site.x0 + site.x1)/2, z = (site.z0 + site.z1)/2;
+  if (!deckIntact({x,z})) return false;
+  scene.remove(u.model.g);
+  u.model = makeEmplacement(u.team);
+  u.V.g = u.model.g;
+  Object.assign(u, {x,z,y:DECK,mount:siteIndex,T:GARRISON,hp:GARRISON.hp,cd:.35,checkRoof:0});
+  poseEmplacement(u,clock);
+  scene.add(u.model.g);
+  return true;
 }
 export function groupAt(x, z, team) {   // the squad with a man under the point, or null
   let best = null, bd = 1e9;
@@ -234,6 +250,7 @@ function acquire(u) {
       if (d <= T.range && d < fd && clock - e.flashT < 1 && night()) { flash = e; fd = d; }
       continue;
     }
+    if (u.mount != null && e.kind !== 'inf') continue;
     if (u.type === 'sniper') { if (e.kind !== 'tank') cand.push([d + (PRIO[e.type] ?? 0), e, d]); continue; }   // a sniper picks his mark, and leaves tanks alone
     const on = (sq?.on.get(e) || 0) - (u.tgt === e ? 1 : 0);   // squadmates already on him: spread the fire
     cand.push([d - (u.lastMark === e && clock < u.markUntil ? 5 : 0) - (u.type === 'rocket' && e.kind !== 'inf' ? 10 : 0) + (sq && on >= Math.ceil(sq.n / 2) ? 12 : on * 1.5), e, d]);
@@ -327,7 +344,10 @@ function unitHit(s, x0, y0, z0, x1, y1, z1) {
       return entry(-ex*c + ez*v - ox, y0-u.y-oy, -ex*v - ez*c - oz,
         sx*c-sz*v, sy, sx*v+sz*c, w,h,d);
     };
-    const t = u.kind === 'tank'
+    const t = u.mount != null
+      ? Math.min(box(u.h,0,.35,0,.96,.35,.96), box(u.aim,0,1.2,0,1,.5,.8),
+                 box(u.aim,-.88,1,-.73,.27,.85,.24), box(u.aim,.88,1,-.73,.27,.85,.24))
+      : u.kind === 'tank'
       ? Math.min(box(u.h,0,.5,0,1.1,.5,1.6),box(u.aim,0,1.3,-.1,.7,.3,.85))
       : Math.min(box(u.h,0,.34,0,.88,.34,.48),box(u.h,0,.85,.28,.64,.27,.04),
           box(u.h,-.44,.2,-1.12,.16,.14,.8),box(u.h,.44,.2,-1.12,.16,.14,.8));
@@ -514,15 +534,18 @@ function kill(u, kx, ky, kz, why, sev = 0) {
     return;
   }
   // a vehicle or gun goes up
-  feed(`${TEAMS[u.team].name} ${FNAME[u.type]} destroyed`, u.team);
+  feed(`${TEAMS[u.team].name} ${u.mount != null ? 'bunker turret' : FNAME[u.type]} destroyed`, u.team);
   const x = u.x, y = u.y, z = u.z;
-  burst(x, y + 1.2, z, 1.8); puff(x, y + 1, z, 14, 2.5, 3); fires.push([x, y + 1, z, 30 + Math.random() * 20, u.kind === 'tank' ? 1.4 : .9]);
+  burst(x, y + 1.2, z, 1.8); puff(x, y + 1, z, 14, 2.5, 3); if (u.mount == null) fires.push([x, y + 1, z, 30 + Math.random() * 20, u.kind === 'tank' ? 1.4 : .9]);
   if (!sample('blast', 1, { x, y, z }, .01, .8)) boom(.9, 700, 2, { x, y, z }, .01);
   shake(.5); hotspot(x, z, 4);
   damageSphere(x, y + .8, z, 1.4, 120, 0, 0, 0, 1.2, true);
   if (u.V) { const k = vehicles.indexOf(u.V); if (k >= 0) vehicles.splice(k, 1); }
   const dark = c => c.traverse(m => { if (m.isMesh) { m.material = WRECK; } });
-  if (u.kind === 'tank') {   // the turret is thrown, the hull becomes a burnt-out shell of steel blocks that can be shot apart
+  if (u.mount != null) {
+    voxBurst(u.model.g, 6, 5, .16);
+    scene.remove(u.model.g);
+  } else if (u.kind === 'tank') {   // the turret is thrown, the hull becomes a burnt-out shell of steel blocks that can be shot apart
     const T = u.model.turret, wp = new THREE.Vector3(); T.getWorldPosition(wp);
     u.model.g.remove(T); T.position.copy(wp); T.rotation.set(0, u.aim, 0); scene.add(T); dark(T);
     u.turretLoose = T; u.tv = [(Math.random() - .5) * 4, 9 + Math.random() * 4, (Math.random() - .5) * 4]; u.tw = [(Math.random() - .5) * 6, (Math.random() - .5) * 6];
@@ -692,7 +715,43 @@ function rocketShot(u, e) {
   if (!sample('rocket', .45, { x: ox, y: oy, z: oz }, .02)) tone('sawtooth', 300, 90, .4, .2, { x: ox, y: oy, z: oz }, .02);
 }
 
+function stepEmplacement(u, dt, e, d, dx, dz) {
+  // Scan while idle, then let the model drive each visible shot's start.
+  const track = e && u.los && d <= u.T.range;
+  const want = track ? Math.atan2(dx,dz) : u.h + .65 * Math.sin(clock*.8+u.mount);
+  const pitch = track ? Math.atan2(e.y + aimY(u,e) - u.y - 1.2, d) : 0;
+  u.aim += clampA(wrap(want-u.aim),dt*2.8);
+  u.pitch += clampA(pitch-u.pitch,dt*1.6);
+  if (!track || u.cd > 0 || Math.abs(wrap(want-u.aim)) > .07 || Math.abs(pitch-u.pitch) > .05) return;
+  if (!los(u,e)) { u.los=false; u.think=0; return; }
+  if (!u.mgN) u.mgN = 5 + Math.floor(Math.random()*4);
+  u.cd = --u.mgN ? .115 : .7 + Math.random()*.45;
+  u.recoil = 1;
+  poseEmplacement(u,clock);
+  const from = u.model.barrel.localToWorld(muzzle.set(0,0,2));
+  fire('mg', u.team, from.x, from.y, from.z, e.x, e.y+aimY(u,e), e.z, .049, u);
+  fx(from.x,from.y,from.z,0,.25,0,.46,.07,1,0);
+  gunReport(from,'mg');
+}
+// A second squad on the move can briefly bring the waiting half along.
+// Follow the same cached path as the first half, keeping the current spacing.
+function initiativeGoal(u) {
+  const s = squadOf(u.grp);
+  if (!s || !(s.rallyUntil > clock) || !s.goal || !s.line || s.pinnedN * 2 >= s.n ||
+      (s.act !== 'bound' && s.act !== 'press') || clock - (s.reached ?? -10) < .7 ||
+      u.cv || u.pinned || u.leaving || u.gOff > clock) return null;
+  const {x:sx, z:sz} = s.goal;
+  const x = sx + (u.x - s.cx) * .65, z = sz + (u.z - s.cz) * .65;
+  return canWalk(x,z) ? {x,z,sx,sz} : {x:sx,z:sz,sx,sz};
+}
+
 function stepUnit(u, dt) {
+  if (u.mount != null && (u.checkRoof -= dt) <= 0) {
+    u.checkRoof = .2;
+    if (sites[u.mount]?.dead || !deckIntact(u) || !siteAlive(u.mount)) {
+      kill(u,0,0,0,'debris'); return;
+    }
+  }
   if (u.slot?.y && !supports(u.slot)) {
     u.slot.by = null; u.slot = u.slotQ = null; u.falling = .01;
   }
@@ -711,7 +770,10 @@ function stepUnit(u, dt) {
   if (u.flinch > 0) u.flinch = Math.max(0, u.flinch - dt);
   u.cd -= (u.pinned ? dt * .5 : dt) * reloadRate(u); u.recoil = Math.max(0, u.recoil - dt * 3); if (u.dmgT > 0) u.dmgT -= dt;   // a pinned man reloads slowly
   if (u.kind === 'inf') {   // the meter drains once the fire has stopped for 1.5 s
-    if ((u.supT += dt) > 1.5 && u.sup > 0) u.sup = Math.max(0, u.sup - .25 * dt);
+    if ((u.supT += dt) > 1.5 && u.sup > 0) {
+      const rallied = !planOf(u) && !u.slot && squadOf(u.grp)?.rallyUntil > clock;
+      u.sup = Math.max(0, u.sup - (rallied ? .52 : .25) * dt);
+    }
     stepDuck(u, dt);
     if (u.pinned && u.sup < .3) u.pinned = false;
   }
@@ -719,6 +781,7 @@ function stepUnit(u, dt) {
   if ((u.think -= dt) <= 0 || (u.tgt && !u.tgt.alive)) { u.think = u.kind === 'inf' && !u.los && (u.dmgT > 0 || u.sup > 0 || u.lastMark) ? .14 + Math.random() * .1 : .3 + Math.random() * .25; acquire(u); if (u.kind === 'inf') thinkCover(u); }
   const e = u.tgt;
   const dx = e ? e.x - u.x : 0, dz = e ? e.z - u.z : 0, d = Math.hypot(dx, dz);
+  if (u.mount != null) return stepEmplacement(u,dt,e,d,dx,dz);
   const inRange = e && d <= T.range;
   let move = true;
   if (u.kind === 'inf') {
@@ -729,7 +792,7 @@ function stepUnit(u, dt) {
     const pm = planOf(u)?.mode, push = (pm === 'move' || pm === 'occupy' || pm === 'breach') && !u.slot && (!u.pinned || entering(u)), shoot = (!u.cv || u.inCover) && inRange && (u.los || u.blindF || u.type === 'rocket') && !(u.slot && u.pinned) && !u.planting, spr = u.blindF ? 3 : 1;
     // his squad's fire and movement (tactics.js): his own point to go to; pinned, only a falling-back squad moves
     const free = !pm || pm === 'hunt';   // the squad's own moves are for squads under no order (a held point stays held)
-    const mg = free && !u.slot && !u.planting && manGoal(u), go = mg && !(u.inCover && actOf(u.grp) === 'fallBack' && Math.hypot(mg.x - u.x, mg.z - u.z) < 3) && Math.hypot(mg.x - u.x, mg.z - u.z) > 1.2 && (!u.pinned || actOf(u.grp) === 'fallBack') && !(e && u.los && d < 12 && actOf(u.grp) !== 'fallBack');   // run into one close by: stop and fight him
+    const mg = free && !u.slot && !u.planting && (manGoal(u) || (!inRange && initiativeGoal(u))), go = mg && !(u.inCover && actOf(u.grp) === 'fallBack' && Math.hypot(mg.x - u.x, mg.z - u.z) < 3) && Math.hypot(mg.x - u.x, mg.z - u.z) > 1.2 && (!u.pinned || actOf(u.grp) === 'fallBack') && !(e && u.los && d < 12 && actOf(u.grp) !== 'fallBack');   // run into one close by: stop and fight him
     u.goal = go ? mg : null; if (go) goStuck(u, dt); else u.gpx = null;
     const bear = Math.atan2(dx, dz);
     if ((push || go) && u.type === 'rifle') {   // on the march: he fires as he walks, less steadily
@@ -920,14 +983,24 @@ function separate(dt) {   // keep men from standing in each other, and out of th
       // Even two tanks cannot touch at five metres. Skip formation and site
       // checks for distant pairs without changing the order of collision responses.
       if (d2 >= 25 || Math.abs(a.y - b.y) > 2) continue;
-      if (d2 >= 4 && a.kind === 'inf' && b.kind === 'inf') continue;
+      if (a.kind === 'inf' && b.kind === 'inf') {
+        // Reuse the already filtered collision pairs. Momentum only spreads
+        // between free, nearby field squads and cannot cross a solid wall.
+        if (a.team === b.team && a.grp !== b.grp && !a.slot && !b.slot &&
+            (a.moving > .35 || b.moving > .35) && !planOf(a) && !planOf(b)) {
+          const sa = squadOf(a.grp), sb = squadOf(b.grp);
+          if (sa && sb && (!(sa.rallyUntil > clock+.4) || !(sb.rallyUntil > clock+.4)) &&
+              directWalk(a.x,a.z,b.x,b.z)) sa.rallyUntil = sb.rallyUntil = clock + 1;
+        }
+        if (d2 >= 4) continue;
+      }
       const mates = a.grp === b.grp && a.kind === 'inf' && b.kind === 'inf' && (a.moving > .3 || b.moving > .3) && !a.slot && !b.slot && !a.inCover && !b.inCover && open(a) && open(b);
       const R = mates ? 2 : a.T.r + b.T.r + .25;   // on the move a squad keeps two metres between its men: one grenade, one man
       if (d2 >= R * R || d2 < 1e-6) continue;
       const d = Math.sqrt(d2), push = (R - d) * Math.min(1, dt * (mates && d > .95 ? (a.moving > .5 && b.moving > .5 ? 3 : 1.5) : 8)), wa = a.kind === 'inf' ? (b.kind === 'inf' ? .5 : .95) : (b.kind === 'inf' ? .05 : .5), wb = 1 - wa;
       const nx = dx / d * push, nz = dz / d * push;
-      if (a.slot || a.kind === 'inf' && !walkable(a, a.x - nx * wa, a.z - nz * wa)) {} else { a.x -= nx * wa; a.z -= nz * wa; }   // a man at his window stays put
-      if (b.slot || b.kind === 'inf' && !walkable(b, b.x + nx * wb, b.z + nz * wb)) {} else { b.x += nx * wb; b.z += nz * wb; }
+      if (a.mount != null || a.slot || a.kind === 'inf' && !walkable(a, a.x - nx * wa, a.z - nz * wa)) {} else { a.x -= nx * wa; a.z -= nz * wa; }   // a man at his window stays put
+      if (b.mount != null || b.slot || b.kind === 'inf' && !walkable(b, b.x + nx * wb, b.z + nz * wb)) {} else { b.x += nx * wb; b.z += nz * wb; }
     }
   }
 }
@@ -1059,6 +1132,8 @@ export function draw() {
         legIM[u.team].setMatrixAt(lc[u.team]++, M3);
       }
       if (u.alive) { const o = infList.length * NS; nP[o] = u.x; nP[o + 1] = u.y; nP[o + 2] = u.z; infList.push(u); }
+    } else if (u.mount != null) {
+      if (u.alive) poseEmplacement(u,clock);
     } else if (u.alive || !u.turretLoose) {
       const m = u.model; m.g.position.set(u.x, u.y, u.z); m.g.rotation.y = u.h;
       if (u.kind === 'tank') { m.turret.rotation.y = u.aim - u.h; m.barrel.position.z = .9 - u.recoil * .35; m.barrel.rotation.x = 0; }

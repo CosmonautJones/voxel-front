@@ -50,30 +50,55 @@ export function boxSelect(x0, y0, x1, y1, ok) {   // ok(grp): which squads may b
 // line: 4 m apart across the leg from the group's centre, squads kept on their own side of it so paths don't cross;
 // column: the same point for all, the nearest first. Returns [{ i, x, z, rank }] with i the index into from.
 export function formation(from, x, z, form) {
+  if (!from.length) return [];
   const n = from.length, cx = from.reduce((s, p) => s + p[0], 0) / n, cz = from.reduce((s, p) => s + p[1], 0) / n;
   let dx = x - cx, dz = z - cz; if (!dx && !dz) dx = 1; const L = Math.hypot(dx, dz); dx /= L; dz /= L;
   const px = -dz, pz = dx;   // across the march
   if (form === 'column') {
     return from.map((p, i) => ({ i, d: Math.hypot(p[0] - x, p[1] - z) })).sort((a, b) => a.d - b.d).map((o, rank) => ({ i: o.i, x, z, rank }));
   }
-  // File destinations are spaced out. Intermediate column turns stay shared.
-  if (form === 'file') return formation(from, x, z, 'column').map(({ i, rank }) => {
-    const d = ((n - 1) / 2 - rank) * 5;
-    return { i, x: x + dx * d, z: z + dz * d, rank: 0 };
-  });
+  // Use the direction of travel, not selection order. A short move may put the
+  // click behind the leading squad, which should still lead a file.
+  const order = from.map(([a,b],i) => ({ i, side: a*px + b*pz, front: a*dx + b*dz }));
+  const across = (a,b) => a.side - b.side || b.front - a.front;
+  const forward = (a,b) => b.front - a.front || a.side - b.side;
   const width = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / width);
-  return from.map((p, i) => ({ i, s: (p[0] - cx) * px + (p[1] - cz) * pz })).sort((a, b) => a.s - b.s)
-    .map((o, k) => {
+  order.sort(form === 'file' || form === 'box' ? forward : across);
+  if (form === 'box') {
+    for (let k = 0; k < n; k += width) {
+      const row = order.slice(k, k + width).sort(across);
+      order.splice(k, row.length, ...row);
+    }
+  }
+  const slots = order.map((o, k) => {
       let side = (k - (n - 1) / 2) * 4, ahead = 0;
-      if (form === 'wedge') {
+      if (form === 'file') {
+        side = 0;
+        ahead = ((n - 1) / 2 - k) * 5;
+      } else if (form === 'wedge') {
         ahead = n === 2 ? (k ? -2 : 2) : Math.floor(n * n / 4) * 4 / n - Math.abs(side);
       } else if (form === 'box') {
         const row = Math.floor(k / width), count = Math.min(width, n - row * width);
         side = (k % width - (count - 1) / 2) * 5;
-        ahead = ((rows - 1) / 2 - row) * 5;
+        // Center by squad count, including a partially filled back row.
+        ahead = ((rows - 1) * (1 - rows * width / (2 * n)) - row) * 5;
       }
       return { i: o.i, x: x + px * side + dx * ahead, z: z + pz * side + dz * ahead, rank: 0 };
     });
+  // A pair of crossing paths gets shorter if the two squads exchange slots.
+  // Bound the work for army-wide orders. Run only when an order is issued.
+  const dist = (i, p) => Math.hypot(from[i][0] - p.x, from[i][1] - p.z);
+  for (let pass = 0; pass < 3; pass++) {
+    let changed = false;
+    for (let i = 0; i < n; i++) for (let j = i+1; j < n; j++) {
+      const a = slots[i], b = slots[j];
+      if (dist(a.i,b) + dist(b.i,a) + .001 >= dist(a.i,a) + dist(b.i,b)) continue;
+      [a.i,b.i] = [b.i,a.i];
+      changed = true;
+    }
+    if (!changed) break;
+  }
+  return slots;
 }
 
 // a drawn line (ground points from where the drag began) made into waypoints: Ramer–Douglas–Peucker at 1.5 m, then no

@@ -175,13 +175,21 @@ export function initUI(actions) {
     if (ui.sel == null || A.phase() === 'over') return null;
     const men = units.filter(u => u.alive && u.grp === ui.sel);
     if (!men.length) return null;
-    const u = men[0], label = u.T.name + ' · ' + men.length + '/' + u.T.squad;
+    const u = men[0], label = u.T.name + ' · ' + men.length + '/' + u.T.squad + (activePlans.get(ui.sel)?.explicitHold ? ' / Holding' : '');
     if ($('sqLabel').textContent !== label) $('sqLabel').textContent = label;
     return [u.x, u.y + 2.6, u.z];
   });
+  $('stance').onclick = () => {
+    if ($('stance').dataset.held==='true' && A.mode()!=='skirmish' && !A.inCamp()) {
+      A.advance(ui.group);
+      say('Advancing',1.2);
+    } else holdSelection();
+    $('stance').blur();
+    updateStance();
+  };
   $('formation').onclick = cycleFormation;
   $('gear').onclick = () => settings($('view').hidden);
-  for (const el of document.querySelectorAll('.panel, #bar, #view, #gear, #formation, #endc')) for (const ev of ['pointerdown', 'wheel', 'contextmenu']) el.addEventListener(ev, e => e.stopPropagation(), { passive: ev !== 'contextmenu' });
+  for (const el of document.querySelectorAll('.panel, #bar, #view, #gear, #stance, #formation, #endc')) for (const ev of ['pointerdown', 'wheel', 'contextmenu']) el.addEventListener(ev, e => e.stopPropagation(), { passive: ev !== 'contextmenu' });
   refresh();
 }
 
@@ -261,13 +269,14 @@ export function refresh() {
   $('touchGroup').hidden = !ui.group.length || ph === 'over';
   $('touchGroup').setAttribute('aria-pressed',String(!!ui.multi));
   $('touchGroup').textContent = ui.multi ? 'Done · ' + ui.group.length : 'Add squad';
+  updateStance();
   $('formation').hidden = ph === 'over' || ui.group.length < 2;
   document.body.toggleAttribute('data-sel', ui.group.length > 0);
   $('plans').classList.toggle('on', A.plansOn());
   $('dir').classList.toggle('on', cam.director);
-  $('fight').disabled = !(alive(0) && alive(1)); $('fight').textContent = sk ? 'START' : 'FIGHT';
+  $('fight').disabled = !(alive(0) && alive(1)); $('fight').textContent = sk ? 'START' : A.breakwater() ? 'LAND' : 'FIGHT';
   if (cs === 'deploy') { const n = A.campCards().filter(c => A.placedCard(c.key)).length; $('fightHint').textContent = n ? `${n} of up to ${A.mission().cap} squads on the table` : 'Set your squads down in the blue zone'; }
-  else $('fightHint').textContent = sk ? 'Each side starts with an HQ, two rifle squads and engineers' : alive(0) && alive(1) ? 'Both armies are ready' : !alive(0) && !alive(1) ? 'Place both armies, or press Auto-fill for each side' : `${TEAMS[alive(0) ? 1 : 0].name} has no army yet`;
+  else $('fightHint').textContent = A.breakwater() && alive(0) ? 'Hold two crossings for 40s' : sk ? 'Each side starts with an HQ, two rifle squads and engineers' : alive(0) && alive(1) ? 'Both armies are ready' : !alive(0) && !alive(1) ? 'Place both armies, or press Auto-fill for each side' : `${TEAMS[alive(0) ? 1 : 0].name} has no army yet`;
 }
 
 // ───────────────────────── the campaign's panels: the Campaign screen (missions, company, requisition), the briefing and
@@ -511,9 +520,19 @@ export function bindBoard(el) {
 }
 // with squads selected, a click on the map adds a waypoint (for a group, one each, fanned out across the march); a building
 // sends infantry in (of a group, the nearest infantry squad; the rest wait outside)
+function updateStance() {
+  const button=$('stance');
+  button.hidden=A.phase()!=='battle' || !ui.group.length;
+  if (button.hidden) return;
+  const held=ui.group.every(g=>activePlans.get(g)?.explicitHold);
+  const canResume=A.mode()!=='skirmish' && !A.inCamp();
+  if (button.dataset.held!==String(held)) button.dataset.held=String(held);
+  const label=held ? (canResume?'Advance':'Holding') : 'Hold';
+  if (button.textContent!==label) button.textContent=label;
+}
 function holdSelection() {
   const held=A.hold(ui.group);
-  say(held ? 'Hold position' : 'Squad unavailable',1.2);
+  say(held ? (held===ui.group.length?'Hold position':'Holding '+held+' of '+ui.group.length+' squads') : 'Squad unavailable',1.2);
   refresh();
 }
 function sendAttack(g,p) {
@@ -545,6 +564,7 @@ function sayRoute(r, drawn, at = null) {   // at: where they were sent, for the 
   else if (r === 'taken') say('One breach per engineer squad', 1.6, at);
   else if (r === 'refused') say("Can't send them there", 1.6, at);
   else if (r === 'busy') say('They are setting a charge: they go once it has blown', 1.8, at);
+  else if (r==='ok' && !drawn && A.phase()==='battle') say('Move',.8,at);
   else if (drawn) say(ui.group.length > 1 ? 'Path drawn: they follow it in file and fan out at the end' : 'Path drawn', 1.4, at);
 }
 // what is under the pointer: the first block the view ray meets (a roof, a wall), else the ground
@@ -689,6 +709,15 @@ function updateMarks() {
 }
 export function drawBattle(time, speed, sk) {
   if (A.phase() === 'battle') { updateMarks(); updateGarrisons(); }
+  if (ui.group.length && A.phase()==='battle') {
+    const ids=new Set();
+    for (const u of units) if (u.alive) ids.add(u.grp);
+    if (ui.group.some(g=>!ids.has(g))) {
+      ui.group=ui.group.filter(g=>ids.has(g));
+      refresh();
+    }
+    updateStance();
+  }
   if (ui.bsel?.dead) refresh();
   if (!sk) $('cap0').hidden = $('cap1').hidden = true;
   if (sk && ui.bsel) {   // the queue on the cards

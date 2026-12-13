@@ -234,6 +234,9 @@
   #fightHint{max-width:min(320px,38vw);right:0;text-align:right}
   #touchGroup,.touchTip{display:none}
   #formation,#touchGroup{right:var(--edge);padding:0 12px;font-weight:700;top:calc(50% - 22px)}
+  #stance{position:fixed;z-index:5;right:var(--edge);top:calc(50% + 28px);min-width:78px;min-height:44px;padding:0 12px;background:#111923ed;color:var(--chalk);border:1px solid #fff3;border-radius:11px;font-weight:700}
+  #stance:hover,#stance[data-held=true]{border-color:var(--gold);color:var(--gold)}
+  body[data-menu] #stance,body:has(#view:not([hidden]),#keys:not([hidden])) #stance{display:none}
   #touchGroup{top:calc(50% - 72px)}
   #endc{max-height:90dvh;overflow:auto}
   #msg:not(.pinned){white-space:normal;max-width:min(540px,80vw);width:max-content;text-align:center}
@@ -388,11 +391,39 @@
     #titleNav{animation:arrive .85s ease-out both}
     @keyframes arrive{from{opacity:0;transform:translateY(14px)}}
   }
+  #landing{position:fixed;left:var(--edge);top:calc(var(--top) + 120px);width:210px;border:1px solid #ffffff28;border-radius:8px;background:linear-gradient(120deg,#0d1722f7,#172432e6);color:#fff;padding:12px;z-index:4;box-shadow:0 4px 18px #0003;line-height:1.2}
+  #landing header,.landGoal{display:flex;align-items:center;justify-content:space-between}
+  #landing strong{font-size:13px;letter-spacing:1.8px;color:var(--gold)}
+  #landTime{font:700 15px monospace}
+  .landGoal{font-size:14px;margin:5px 0 10px}
+  #landBrief{display:none}
+  body[data-phase=battle] #landBrief{display:block}
+  body[data-phase=battle] .landGoal span{display:none}
+  .landRows{display:grid;gap:5px}
+  #landing button{position:relative;display:flex;align-items:center;gap:7px;padding:8px 6px 10px;min-height:41px;background:#ffffff0c;color:white;font-size:13px;line-height:1;border:1px solid #ffffff16;border-radius:4px;overflow:hidden}
+  #landing button:hover,#landing button[aria-pressed=true]{background:#ffffff20;border-color:var(--gold)}
+  #landing button span{display:grid;place-items:center;width:20px;height:20px;background:#9c3b36;font-weight:800;border-radius:3px}
+  #landing button[data-down=true] span{background:#526373}
+  #landing button[data-owner="0"] span{background:#2673b5}
+  #landing small{margin-left:auto;font-size:11px;color:#e4e9ed}
+  #landing i{position:absolute;bottom:0;left:0;height:3px;width:100%;background:linear-gradient(90deg,#63bdff var(--taken),#e46d63 var(--taken))}
+  #landing footer{font-size:12px;color:#c8d2db;margin-top:10px;line-height:1.35}
+  body[data-menu] #landing,body:has(#view:not([hidden]),#keys:not([hidden])) #landing,body[data-camp] #landing,body[data-phase=over] #landing{display:none}
+  @media(max-width:1000px),(max-height:620px){
+    #landing{top:calc(var(--top) + 89px);width:160px;padding:6px}
+    #landing header strong{font-size:11px} #landing button b,#landing footer{display:none}
+    .landRows{grid-template-columns:repeat(3,1fr);gap:3px}
+    #landing button{flex-direction:column;padding:4px 0 7px;gap:3px}
+    #landing small{font-size:9px;margin:0}
+    .landGoal{font-size:12px;margin:2px 0 6px}
+  }
+  @media(max-height:520px){#landing{top:calc(var(--top) + 52px)}#landing header strong{font-size:10px}}
+  @media(max-width:599px){#landing{top:calc(var(--top) + 134px)}body[data-phase=setup] #landing{top:calc(var(--top) + 154px)}}
 </style>
 </head>
 <body data-phase="setup">
 <div class="shade" id="shadeT"></div><div class="shade" id="shadeB"></div><div class="shade" id="shadeL"></div>
-<div id="brand"><b>VOXEL FRONT</b><span>Tilt-shift RTS <i>v0.9.2</i></span></div>
+<div id="brand"><b>VOXEL FRONT</b><span>Tilt-shift RTS <i>v0.10.0</i></span></div>
 
 <div id="screenShade" hidden></div>
 <button id="hub" aria-controls="army" aria-expanded="false"><span aria-hidden="true">☰</span> Menu <small id="currentField"></small></button>
@@ -429,6 +460,7 @@
 <div id="buildbar" class="panel" hidden><h2>Build <small>B</small></h2><div id="bkinds"></div></div>
 
 <button id="formation" hidden title="Cycle group formation (F)">Line · F</button>
+<button id="stance" hidden title="Hold position or resume advancing">Hold</button>
 <button id="touchGroup" hidden aria-pressed="false">Add squad</button>
 <button id="gear" title="Settings" aria-label="Settings" aria-controls="view" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 6h5m4 0h9M3 12h10m4 0h4M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></button>
 <section id="view" class="panel" aria-label="Settings" hidden>
@@ -453,6 +485,16 @@
 
 <div id="msg"></div>
 <div id="box" hidden></div>
+<aside id="landing" aria-label="Operation Breakwater" hidden>
+  <header><strong>BREAKWATER</strong><time id="landTime">4:00</time></header>
+  <div class="landGoal"><span>Hold two crossings for 40s</span><b id="landBrief"></b></div>
+  <div class="landRows">
+    <button data-sector="0" aria-label="View sector A, Quarry"><span>A</span><b>Quarry</b><small></small><i></i></button>
+    <button data-sector="1" aria-label="View sector B, Causeway"><span>B</span><b>Causeway</b><small></small><i></i></button>
+    <button data-sector="2" aria-label="View sector C, Orchard"><span>C</span><b>Orchard</b><small></small><i></i></button>
+  </div>
+  <footer>Infantry capture flags. A disabled turret halves capture time.</footer>
+</aside>
 <div id="stats" hidden></div>
 
 <div id="end" hidden><div id="endc" class="panel" style="position:relative">
@@ -475,7 +517,7 @@
       <a href="?front=grand&amp;start=clash">Street clash <small>546 units</small></a>
       <a href="?front=grand">Iron Junction <small>224²</small></a>
       <a href="?front=grand&amp;map=valley">Pine Valley <small>224²</small></a>
-      <a href="?front=large">Beachhead <small>Bluffs · 160²</small></a>
+      <a href="?front=large">Beachhead <small>Breakwater</small></a>
       <button id="backGrand">Back</button>
     </nav>
   </div>
@@ -483,8 +525,8 @@
 </main>
 <div id="boot"><div><b>VOXEL FRONT</b><span>Setting out the table</span></div></div>
 
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","./js/audio.js":"./js/audio.js?v=23","./js/buildings.js":"./js/buildings.js?v=17","./js/constants.js":"./js/constants.js?v=17","./js/fx.js":"./js/fx.js?v=23","./js/matter.js":"./js/matter.js?v=17","./js/physics.js":"./js/physics.js?v=23","./js/render.js":"./js/render.js?v=21","./js/state.js":"./js/state.js?v=17","./js/world.js":"./js/world.js?v=23","./js/rts/body.js":"./js/rts/body.js?v=23","./js/rts/grenades.js":"./js/rts/grenades.js?v=23","./js/rts/tactics.js":"./js/rts/tactics.js?v=23","./js/rts/config.js":"./js/rts/config.js?v=23","./js/rts/models.js":"./js/rts/models.js?v=23","./js/rts/nav.js":"./js/rts/nav.js?v=23","./js/rts/map.js":"./js/rts/map.js?v=23","./js/rts/post.js":"./js/rts/post.js?v=23","./js/rts/camera.js":"./js/rts/camera.js?v=23","./js/rts/units.js":"./js/rts/units.js?v=23","./js/rts/ui.js":"./js/rts/ui.js?v=23","./js/rts/cover.js":"./js/rts/cover.js?v=23","./js/rts/sites.js":"./js/rts/sites.js?v=23","./js/rts/routes.js":"./js/rts/routes.js?v=23","./js/rts/routedraw.js":"./js/rts/routedraw.js?v=23","./js/rts/terrain.js":"./js/rts/terrain.js?v=23","./js/rts/select.js":"./js/rts/select.js?v=23","./js/rts/smoke.js":"./js/rts/smoke.js?v=23","./js/rts/conditions.js":"./js/rts/conditions.js?v=23","./js/rts/breach.js":"./js/rts/breach.js?v=23","./js/rts/spots.js":"./js/rts/spots.js?v=23","./js/rts/cutaway.js":"./js/rts/cutaway.js?v=23","./js/rts/skirmish.js":"./js/rts/skirmish.js?v=23","./js/rts/bases.js":"./js/rts/bases.js?v=23","./js/rts/flags.js":"./js/rts/flags.js?v=23","./js/rts/footprint.js":"./js/rts/footprint.js?v=23","./js/rts/commander.js":"./js/rts/commander.js?v=23","./js/rts/campaign.js":"./js/rts/campaign.js?v=23","./js/rts/veteran.js":"./js/rts/veteran.js?v=23","./js/rts/objectives.js":"./js/rts/objectives.js?v=23","./js/rts/waves.js":"./js/rts/waves.js?v=23","./js/rts/wavemark.js":"./js/rts/wavemark.js?v=23","./js/rts/pennant.js":"./js/rts/pennant.js?v=23","./js/rts/worldui.js":"./js/rts/worldui.js?v=23"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","./js/audio.js":"./js/audio.js?v=23","./js/buildings.js":"./js/buildings.js?v=17","./js/constants.js":"./js/constants.js?v=17","./js/fx.js":"./js/fx.js?v=23","./js/matter.js":"./js/matter.js?v=17","./js/physics.js":"./js/physics.js?v=23","./js/render.js":"./js/render.js?v=21","./js/state.js":"./js/state.js?v=17","./js/world.js":"./js/world.js?v=23","./js/rts/surf.js":"./js/rts/surf.js?v=24","./js/rts/landing.js":"./js/rts/landing.js?v=24","./js/rts/emplacements.js":"./js/rts/emplacements.js?v=24","./js/rts/body.js":"./js/rts/body.js?v=24","./js/rts/grenades.js":"./js/rts/grenades.js?v=24","./js/rts/tactics.js":"./js/rts/tactics.js?v=24","./js/rts/config.js":"./js/rts/config.js?v=24","./js/rts/models.js":"./js/rts/models.js?v=24","./js/rts/nav.js":"./js/rts/nav.js?v=24","./js/rts/map.js":"./js/rts/map.js?v=24","./js/rts/post.js":"./js/rts/post.js?v=24","./js/rts/camera.js":"./js/rts/camera.js?v=24","./js/rts/units.js":"./js/rts/units.js?v=24","./js/rts/ui.js":"./js/rts/ui.js?v=24","./js/rts/cover.js":"./js/rts/cover.js?v=24","./js/rts/sites.js":"./js/rts/sites.js?v=24","./js/rts/routes.js":"./js/rts/routes.js?v=24","./js/rts/routedraw.js":"./js/rts/routedraw.js?v=24","./js/rts/terrain.js":"./js/rts/terrain.js?v=24","./js/rts/select.js":"./js/rts/select.js?v=24","./js/rts/smoke.js":"./js/rts/smoke.js?v=24","./js/rts/conditions.js":"./js/rts/conditions.js?v=24","./js/rts/breach.js":"./js/rts/breach.js?v=24","./js/rts/spots.js":"./js/rts/spots.js?v=24","./js/rts/cutaway.js":"./js/rts/cutaway.js?v=24","./js/rts/skirmish.js":"./js/rts/skirmish.js?v=24","./js/rts/bases.js":"./js/rts/bases.js?v=24","./js/rts/flags.js":"./js/rts/flags.js?v=24","./js/rts/footprint.js":"./js/rts/footprint.js?v=24","./js/rts/commander.js":"./js/rts/commander.js?v=24","./js/rts/campaign.js":"./js/rts/campaign.js?v=24","./js/rts/veteran.js":"./js/rts/veteran.js?v=24","./js/rts/objectives.js":"./js/rts/objectives.js?v=24","./js/rts/waves.js":"./js/rts/waves.js?v=24","./js/rts/wavemark.js":"./js/rts/wavemark.js?v=24","./js/rts/pennant.js":"./js/rts/pennant.js?v=24","./js/rts/worldui.js":"./js/rts/worldui.js?v=24"}}</script>
 <!-- Every module address carries a version tag. The engine's tags match index.html; the battle simulator's (js/rts/) move together when any of its files change. -->
-<script type="module" src="./js/rts/main.js?v=23"></script>
+<script type="module" src="./js/rts/main.js?v=24"></script>
 </body>
 </html>

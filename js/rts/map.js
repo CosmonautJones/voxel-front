@@ -278,6 +278,8 @@ function shore() {
 // Four headlands, separated by the three roads up from the sand.
 // Keep the roads, the deployment strip and the village foundations level.
 function ease(t) { return t <= 0 ? 0 : t >= 1 ? 1 : t*t*(3-2*t); }
+// Road-cut courtyards keep the traversable floor and voxel grid coincident.
+const courts = [33,87,113];
 function bluffHeight(x, z) {
   if (x<=37 || x>=64) return 0;
   const cut = Math.abs((z+20)%40-20);
@@ -289,7 +291,10 @@ function bluffHeight(x, z) {
   const inland = 56 + 2*Math.cos(z*.26) + .5*bend;
   const end = 63 + Math.sin(z*.47);
   const shoulder = 8 + 3*Math.sin(z*.07 + x*.32);
-  return height * ease((x-front)/(crown-front)) * ease((end-x)/(end-inland)) * ease((cut-3)/shoulder);
+  let nearCourt = Infinity;
+  for (const c of courts) nearCourt = Math.min(nearCourt, Math.abs(z-c));
+  const bank = ease((nearCourt-4.7)/5);
+  return height * bank * ease((x-front)/(crown-front)) * ease((end-x)/(end-inland)) * ease((cut-3)/shoulder);
 }
 function bluffPaint() {
   const {g,k}=paint;
@@ -310,19 +315,124 @@ function bluffPaint() {
 function landingCraft(z) {
   for (let x = 2; x <= 35; x++) for (let a = -7; a <= 7; a++) {
     const rim = Math.abs(a) === 7 || x === 2;
-    for (let y = 0; y < (rim ? 7 : 1); y++)
-      pv(x, y, z+a, STEEL, y === 6 ? 0xb7b9a7 : rim ? 0x46565a : 0x80877c);
+    const h = rim ? (x<10 ? 9 : x<29 ? 7 : 4) : x<9 ? 5 : 1;
+    for (let y = 0; y < h; y++) {
+      const paint = rim ? y===h-1 ? 0xb7b9a7 : x%6===2 ? 0x313d41 : 0x46565a
+        : x<9 ? 0x495a60 : x>=29 ? (x+a+21)%5<2 ? 0x77613d : 0xd0a35a : x%4===0 ? 0x535f60 : 0x80877c;
+      pv(x, y, z+a, STEEL, paint);
+    }
+  }
+}
+
+// Each bunker is a real site with a walkable interior. The roof pad ends at
+// exactly 3.2 m. All trim belongs to the same grid as the shell, so the trim
+// falls away with the masonry when a section breaks loose.
+function bunker(cz, number) {
+  const ox=235, oz=cz*5-20;
+  addSite(ox,oz,ox+40,oz+40,'bunker');
+  for (let x=0;x<40;x++) for (let z=0;z<40;z++) {
+    const west=x<2, east=x>=38, flank=z<2 || z>=38;
+    if (!(west || east || flank)) continue;
+    for (let y=0;y<13;y++) {
+      if (east && z>=15 && z<25 && y<11) continue;
+      if (y>=5 && y<=9 &&
+          ((west && z>=5 && z<35 && z%10!==0) || (flank && x>=13 && x<27))) continue;
+      const color = y===0 || y>=10 ? 0x4f5452 : y===4 ? 0x78776a :
+        (x+z)%11===0 ? 0x68695c : y%4===0 ? 0x868478 : 0x989684;
+      pv(ox+x,y,oz+z,CONC,color,undefined,.24);
+    }
+  }
+  for (let x=-2;x<42;x++) for (let z=-2;z<42;z++) {
+    const edge = Math.min(x,z,39-x,39-z);
+    if (edge<0 && (x<0 || x>=40) && (z<0 || z>=40)) continue;
+    const ring = Math.hypot(x-19.5,z-19.5);
+    const moss = hash3((x+2)>>2,(z+2)>>2,number);
+    const roof = ring<9 ? 0x434b45 : ring<10 ? 0xb1ab83 :
+      moss<.23 ? 0x636839 : moss<.48 ? 0x727349 : 0x858371;
+    for(let y=13;y<=15;y++) {
+      if (y===15 && edge===-2) continue;
+      pv(ox+x,y,oz+z,CONC,y===13 ? 0x545950 : y===14 ? 0xbab5a4 : roof);
+    }
+  }
+  // Numbered roof stencils, raised capstones and vent slats.
+  const stencil = ['010110010010111','111001111100111','111001111001111'][number-1];
+  for(let i=0;i<15;i++) if(stencil[i]==='1')
+    for(let a=0;a<2;a++) for(let b=0;b<2;b++)
+      pv(ox+5+(i%3)*2+a,15,oz+6+Math.floor(i/3)*2+b,CONC,0xffefc0);
+  for(const z of [2,37]) for(let x=2;x<38;x++) {
+    const cap = x%6===0 ? 0x71684d : 0xb2a67e;
+    for(let a=-1;a<=1;a++) pv(ox+x,16,oz+z+a,CONC,cap);
+  }
+  for(const edge of [0,39]) for(let a=0;a<3;a++) for(let y=1;y<13;y++) {
+    const band=y>9 || y<3 ? 0x52574e : 0x777363;
+    pv(ox+2+a,y,oz+edge,CONC,band);
+    pv(ox+34+a,y,oz+edge,CONC,band);
+  }
+  for(let x=31;x<=35;x++) for(let z=14;z<=25;z++)
+    pv(ox+x,16,oz+z,STEEL,z%2 ? 0x343d38 : 0x838878);
+}
+
+// Broken courses rather than long continuous barriers leave gaps between
+// each patch of cover. Alternate seams and weather the top row.
+function bags(x,z,length,across=false) {
+  for(let i=0;i<length;i++) for(let y=0;y<5;y++) {
+    if(y===4 && (i<2 || i>length-3)) continue;
+    const block=Math.floor((i+2*(y%2))/5);
+    const seam=(i+2*(y%2))%5===0;
+    const color=seam ? 0x807358 : hash3(block,y,z)>.4 ? 0xb9a478 : 0xcdba88;
+    for(let d=0;d<3;d++) {
+      pv(x+(across?i:d),y,z+(across?d:i),BRICK,color,32,.16);
+    }
+  }
+}
+function strand() {
+  for(let z=70;z<780;z+=60) landingCraft(z);
+  for(const [a,c] of courts.entries()) {
+    bunker(c,a+1);
+    bags(209,c*5-8,16);
+    bags(213,c*5+(a===1 ? 11 : -14),14,true);
+  }
+  for(const [x,z,len] of [[131,57,19],[133,123,23],[128,212,17],[133,313,24],[128,366,14],
+      [131,484,22],[128,551,18],[132,644,17],[131,718,27]]) bags(x,z,len);
+  for(const z of [58,155,250,330,456,550,657,740]) {
+    wall(182,z,182,z+28,5,0x988976,CONC);
+    wall(182,z,173,z,5,0x988976,CONC);
+  }
+}
+function coastPaths() {
+  const {g,k}=paint;
+  // Worn access ramps crest the headlands. These marks live in the terrain
+  // texture, so the paths follow every slope and crater.
+  for(const [i,z] of [20,60,100,140].entries()) {
+    const dir=i%2 ? -1 : 1;
+    const path=[[30,z-3*dir],[35,z],[40,z+3*dir],[44,z+3*dir],[48,z],[53,z-2*dir],[58,z+dir],[62,z+dir],[68,z+6*dir]];
+    g.save();g.scale(k,k);g.lineJoin=g.lineCap='round';
+    g.beginPath();path.forEach(([x,q],j)=>j ? g.lineTo(x,q) : g.moveTo(x,q));
+    for(const [color,w] of [['#79583373',2.6],['#e1bf87bc',2.15],['#bc915f8c',.8]]) {
+      g.strokeStyle=color;g.lineWidth=w;g.stroke();
+    }
+    g.restore();
+  }
+  for (const c of courts) {
+    const road=c===87?80:c+7;
+    P.plaza(46,c-4.5,56,c+4.5);
+    P.road([[53,road],[58,road],[58,c],[55,c]],1.9,false);
+    P.road([[35,road],[41,road],[45,c],[47,c]],1.6,false);
+    // Wheel tracks from the roads curl up to the numbered loading aprons.
+    g.save(); g.scale(k,k); g.lineWidth=.18; g.setLineDash([.14,.09]);
+    for (const a of [-.6,.6]) {
+      g.beginPath(); g.moveTo(55,road+a);
+      g.bezierCurveTo(61+a,road+a,59+a,c+a,55,c+a);
+      g.strokeStyle='#62553572'; g.stroke();
+    }
+    g.restore();
   }
 }
 function inland(coast) {
   used = []; zonesClear();
   if (coast) {
     claim(185,0,320,800); // leave the ridge free of ground-level props
-    for (let z = 70; z < 780; z += 60) landingCraft(z);
-    for (const z of [58,155,250,330,456,550,657,740]) {
-      wall(182,z,182,z+28,5,0x988976,CONC);
-      wall(182,z,173,z,5,0x988976,CONC);
-    }
+    strand();
   }
   for (const z of [40,80,120]) {
     claimRoad([[0,z],[160,z]], 4);
@@ -351,7 +461,7 @@ function inland(coast) {
 function bigBoard(coast) {
   return {
     name: coast ? 'Beachhead' : 'Heartland',
-    blurb: coast ? 'Climb the chalk bluffs or follow three cuts from the beach into the villages.' : 'Open country, farmsteads and three villages along the highway.',
+    blurb: coast ? 'Follow the sand trails over the chalk bluffs or take the bunker roads to the village.' : 'Open country, farmsteads and three villages along the highway.',
     paint() {
       P.base();
       for (let z = 0; z < 160; z += 40) {
@@ -362,7 +472,7 @@ function bigBoard(coast) {
       }
       if (!coast) for (const z of [26,106]) P.plaza(65,z,94,z+30);
       P.road([[80,0],[80,160]],5,true);
-      if (coast) { shore(); bluffPaint(); }
+      if (coast) { shore(); bluffPaint(); coastPaths(); }
       for (const z of [40,80,120]) P.road([[coast ? 35 : 0,z],[160,z]],4,z===80);
     },
     build() { setHills([],coast ? bluffHeight : null); inland(coast); },

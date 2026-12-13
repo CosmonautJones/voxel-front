@@ -50,4 +50,37 @@ module.exports = async (page, t) => {
     return {before,after:job?.state,mode:R.plans.get(job?.grp)?.mode};
   });
   t.log(abandoned); t.ok(abandoned.before==='go' && abandoned.after==='off' && abandoned.mode==='hunt','abandoned site releases an en-route engineer');
+
+  // Equal groups in parallel lanes. Only the first two are moving together.
+  const rally = await page.evaluate(async () => {
+    const A = RTS.actions, T = await import('./js/rts/tactics.js'), U = await import('./js/rts/units.js');
+    A.edit(); A.setMode(0); A.setMap(2); A.clearSide(0); A.clearSide(1);
+    for (const z of [30,42,54,66]) RTS.place('rifle',0,12,z);
+    RTS.place('rifle',1,86,50);
+    A.fight();
+    const groups = RTS.G.placements.map(p=>RTS.units.filter(u=>u.grp===p.grp));
+    A.hold([groups[3][0].grp]);
+    const enemy=groups[4][0];
+    for(const u of RTS.units) { u.think=99; u.cd=99; }
+    // Keep a contact just beyond reach without a shot or a casualty changing the measurement.
+    for (let i=0;i<3;i++) groups[i].forEach((u,j)=>{
+      u.x=12-(j%3)*2; u.z=[46,50,68][i]+Math.floor(j/3)*2;
+      u.tgt=enemy; u.los=true;
+    });
+    enemy.x=42; enemy.z=50;
+    T.sawEnemy(groups[0][0],enemy); T.sawEnemy(groups[1][0],enemy); T.sawEnemy(groups[2][0],enemy);
+    RTS.tick(1/30,15);
+    const moving=groups.slice(0,3).map(g=>g.filter(u=>u.goal && u.moving>.5).length);
+    for (const i of [0,2]) U.__test.suppress(groups[i][0],1,enemy);
+    RTS.tick(1/30,90);
+    const pinned=groups.slice(0,3).map(g=>g[0].pinned);
+    const ret=A.order([groups[0][0].grp],7,33);
+    RTS.tick(1/30,8);
+    return {moving,pinned,ret,manual:groups[0].every(u=>!u.goal && u.plan?.forced),
+      held:groups[3].every(u=>!u.goal && u.plan?.explicitHold)};
+  });
+  t.log(rally);
+  t.ok(rally.moving[0]>3 && rally.moving[1]>3 && rally.moving[2]<=3,'nearby free squads advance together, isolated squad keeps alternating');
+  t.ok(!rally.pinned[0] && rally.pinned[2],'nearby allies help a squad recover from a pause sooner');
+  t.ok(rally.held && rally.ret==='ok' && rally.manual,'hold and player movement override initiative');
 };
