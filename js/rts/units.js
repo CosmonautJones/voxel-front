@@ -12,7 +12,7 @@ import { soldierGeo, legGeo, headlessGeo, gibParts, makeTank, makeGun, SS } from
 import { flowDir, groundAt, canWalk, navAround, buildField, coverToward, rough, cellOf, door } from './nav.js';
 import { coverAt } from './cover.js';
 import { stepTactics, clearTactics, squadOf, nearestContact, holdRange, sawEnemy, manGoal, actOf, setSight, setPaths, goStuck, setToss } from './tactics.js';
-import { dig } from './terrain.js';
+import { dig, hillHit } from './terrain.js';
 import { scorch, blood } from './map.js';
 import { findCover, claimCell, releaseCell, clearClaims, poseFor, stepDuck } from './cover.js';
 import { clear as directWalk } from './spots.js';
@@ -171,6 +171,7 @@ function los(a, b) {
 function sees(a, b, y) {
   const ox = a.x, oy = a.y + eyeH(a), oz = a.z, dx = b.x - ox, dy = b.y + y - oy, dz = b.z - oz, d = Math.hypot(dx, dy, dz);
   if (d < .5) return true;
+  if (hillHit(ox,oy,oz,dx,dy,dz) <= 1) return false;
   if (clouds.length && smokeBlocks(ox, oy, oz, b.x, b.y + y, b.z)) return false;   // a thick cloud between
   const t = raycast(ox + dx / d * .45, oy + dy / d * .45, oz + dz / d * .45, dx / d, dy / d, dz / d, d - .45, 1600, GLASS);   // you can see through a window
   return t < 0 || t > d - .45 - (b.kind === 'inf' ? BODY_R : b.T.r + .2);
@@ -182,6 +183,7 @@ const PRIO = { rocket: -20, engineer: -18, sniper: -15, rifle: -10 };   // a sni
 // could a man standing at (x, z) see e? (a window he might move to)
 export function seesFrom(x, z, e) {
   const oy = groundAt(x, z) + 1.45, dx = e.x - x, dy = e.y + midH(e) - oy, dz = e.z - z, d = Math.hypot(dx, dy, dz); if (d < .5) return true;
+  if (hillHit(x,oy,z,dx,dy,dz) <= 1) return false;
   if (clouds.length && smokeBlocks(x, oy, z, e.x, e.y + midH(e), e.z)) return false;
   const t = raycast(x + dx / d * .45, oy + dy / d * .45, z + dz / d * .45, dx / d, dy / d, dz / d, d - .45, 1600, GLASS);
   return t < 0 || t > d - .45 - (e.T.r + .2);
@@ -350,13 +352,13 @@ function stepShots(dt) {
     if (s.site) { const b = s.site.box; if (s.x > b[0] && s.x < b[2] && s.z > b[1] && s.z < b[3]) { if (onBlast.into) onBlast.into(s.site, w, s.team); s.site = null; } }
     const x0 = s.x, y0 = s.y, z0 = s.z, x1 = x0 + s.vx * dt, y1 = y0 + s.vy * dt, z1 = z0 + s.vz * dt;
     const L = Math.hypot(x1 - x0, y1 - y0, z1 - z0) || 1e-6;
-    let tv = raycast(x0, y0, z0, (x1 - x0) / L, (y1 - y0) / L, (z1 - z0) / L, L, 200); const tvn = tv >= 0 ? tv / L : 2;
+    let tv = raycast(x0, y0, z0, (x1 - x0) / L, (y1 - y0) / L, (z1 - z0) / L, L, 200); const tvn = Math.min(tv >= 0 ? tv / L : 2, hillHit(x0,y0,z0,x1-x0,y1-y0,z1-z0));
     const uh = unitHit(s, x0, y0, z0, x1, y1, z1);
     if (s.kind === 'rocket') { fx(x0, y0, z0, (Math.random() - .5) * .4, .3, (Math.random() - .5) * .4, .5, 1.4, .18, .5); fx(x0, y0, z0, -s.vx * .03, 0, -s.vz * .03, .25, .1, 1, 0); }
     if (s.kind === 'arty' && Math.random() < .5) fx(x0, y0, z0, 0, .2, 0, .25, .5, .08, .3);
     if (s.kind === 'arty' && s.vy < 0 && !s.whistle) { s.whistle = 1; tone('sine', 1500, 380, Math.min(2.5, -y0 / s.vy * 1.2 + .3), .05, { x: s.x, y: 0, z: s.z }, .01); }
     let hit = null;
-    if (uh && uh[0] <= tvn) hit = uh; else if (tv >= 0) hit = [tvn, null];
+    if (uh && uh[0] <= tvn) hit = uh; else if (tvn <= 1) hit = [tvn, null];
     if (w.splash === 0 && s.t > .02) nearMiss(s, x0, y0, z0, x1, y1, z1, hit ? hit[0] : 1, hit && hit[1]);
     if (hit) {
       const t = hit[0], hx = x0 + (x1 - x0) * t, hy = y0 + (y1 - y0) * t, hz = z0 + (z1 - z0) * t;

@@ -24,9 +24,17 @@ export function startTitle(actions, demolish) {
   };
   update();
   toggle.onclick = () => { paused = !paused; update(); };
+  const large = show => {
+    byId('playNav').hidden = show;
+    byId('largeNav').hidden = !show;
+    (show ? byId('largeNav').firstElementChild : byId('openGrand')).focus();
+  };
+  byId('openGrand').onclick = () => large(true);
+  byId('backGrand').onclick = () => large(false);
   byId('titleSettings').onclick = () => { byId('gear').click(); byId('quality').focus(); };
   addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
+    if (!byId('largeNav').hidden) return large(false);
     if (!byId('keys').hidden) byId('closeKeys').click();
     else if (!byId('view').hidden) byId('closeSettings').click();
     byId('titleSettings').focus();

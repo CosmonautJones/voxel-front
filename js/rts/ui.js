@@ -6,6 +6,7 @@ import { VOXM } from '../fx.js';
 import { TEAMS, TYPES, ORDER, BUDGETS, MAP_M, ZONES, ZZ } from './config.js';
 import { soldierGeo, legGeo, makeTank, makeGun, SS } from './models.js';
 import { MASS } from '../constants.js';
+import { siteAt, sites, capacity } from './sites.js';
 import { MAPS } from './map.js';
 import { cam, groundPick } from './camera.js';
 import { TS } from './post.js';
@@ -16,7 +17,7 @@ import { SK, income, START, HOLD_HQ } from './skirmish.js';
 import { MISSIONS, camp, RANKS, TOP_UP, unlockedTypes, missionOpen } from './campaign.js';
 import { briefLines } from './objectives.js';
 import { makesOf } from './bases.js';
-import { sites } from './sites.js';
+
 import { plans as activePlans } from './routes.js';
 import { pin, unpin } from './worldui.js';
 
@@ -71,16 +72,33 @@ export function initUI(actions) {
   $('cards').innerHTML = palette();
   const scale = $('scale');
   scale.textContent = MAP_M > 96 ? 'Classic maps · 96 × 96' : 'Large maps · 160 × 160';
+  if (MAP_M > 160) $('grand').textContent = 'Large maps · 160 × 160';
+  $('grand').onclick = () => {
+    const url = new URL(location.href);
+    url.searchParams.delete('start'); url.searchParams.delete('map');
+    url.searchParams.set('front',MAP_M > 160 ? 'large' : 'grand');
+    location.assign(url);
+  };
+  $('clash').hidden=MAP_M<=160;
+  const clash=new URL(location.href).searchParams.get('start')==='clash';
+  $('clash').textContent=clash?'Full deployment':'Street clash';
+  $('clash').onclick=()=>{
+    const url=new URL(location.href);
+    url.searchParams.delete('map');
+    if (clash) url.searchParams.delete('start'); else url.searchParams.set('start','clash');
+    location.assign(url);
+  };
   $('mass').hidden = MAP_M === 96;
   $('mass').textContent = MASS ? 'Load 546 units' : 'Load 910 units';
   $('mass').onclick = () => {
     const url = new URL(location.href);
+    if(MAP_M>160) { if(A.map()===1) url.searchParams.set('map','valley'); else url.searchParams.delete('map'); }
     if (MASS) url.searchParams.delete('army'); else url.searchParams.set('army', 'mass');
     location.assign(url);
   };
   scale.onclick = () => {
     const url = new URL(location.href);
-    url.searchParams.delete('army');
+    url.searchParams.delete('army'); url.searchParams.delete('start'); url.searchParams.delete('map');
     if (MAP_M > 96) { url.searchParams.delete('front'); url.searchParams.set('play', A.mode()); } else url.searchParams.set('front', 'large');
     location.assign(url);
   };
@@ -303,14 +321,65 @@ export function say(s, t = 2.2, at = null) {
 
 // ───────────────────────── placing and removing on the board
 const undo = () => { if (ui.group.length && !ui.group.map(g => A.undoPoint(g)).some(Boolean)) ui.group = []; };   // each selected squad's last point; with none left, let go
+// Native SVG cursors keep the hotspot in sync with the board even at low frame rates.
+const cursors = {};
+for (const [action,color,path] of [
+  ['move','#74ffab','M4 15L16 4L28 15M4 25L16 14L28 25'],
+  ['attack','#ff6356','M16 2V10M16 22V30M2 16H10M22 16H30M16 6A10 10 0 1 0 16.01 6M15 16H17'],
+  ['select','#f9f7dc','M4 12V4H12M20 4H28V12M28 20V28H20M12 28H4V20M13 16H19M16 13V19'],
+  ['enter','#7cddff','M4 14L16 4L28 14M8 14V27H24V14M16 15V24M12 20L16 24L20 20'],
+  ['breach','#ffd265','M18 2L6 18H15L13 30L27 12H18Z'],
+  ['rally','#ffe497','M10 29V4L27 10L10 16M5 28H16'],
+  ['build','#7cddff','M6 6H26V26H6ZM16 10V22M10 16H22'],
+  ['blocked','#ff806d','M16 4A12 12 0 1 0 16.01 4M8 8L24 24'],
+]) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" fill="none" stroke-linejoin="round" stroke-linecap="round"><path stroke="#0c1420" stroke-width="5" d="${path}"/><path stroke="${color}" stroke-width="2.5" d="${path}"/></svg>`;
+  cursors[action] = 'url("data:image/svg+xml,'+encodeURIComponent(svg)+'") 16 16, crosshair';
+}
+function cursorFor(p,q) {
+  if (!p) return '';
+  const war = A.phase()==='battle', g=A.groupAt(p.x,p.z);
+  if (ui.build) return 'build';
+  if (g!=null) {
+    if (war && ui.group.length && A.placementOf(g)?.team !== A.placementOf(ui.group[0])?.team)
+      return A.placementOf(g)?.type==='tank' && ui.group.every(id=>A.placementOf(id)?.type==='sniper') ? 'blocked' : 'attack';
+    return A.commandable(g) ? 'select' : 'blocked';
+  }
+  if (war && A.mode()==='skirmish' && A.buildingAt(q.x,q.z)?.team===0) return 'select';
+  if (war && ui.bsel) return 'rally';
+  if (!ui.group.length) return '';
+  const s=sites[siteAt(q.x,q.z)];
+  if (s && !s.dead) {
+    const group=ui.group.map(A.placementOf).filter(Boolean);
+    if(group.some(p=>p.type==='engineer')) return 'breach';
+    if(!group.some(p=>TYPES[p.type].kind==='inf')) return 'blocked';
+    if(war && s.holder[group[0].team]!=null && (capacity(s)<2 || s.upperHolder[group[0].team]!=null)) return 'blocked';
+    return 'enter';
+  }
+  return ui.aim ? 'move' : 'blocked';
+}
 export function bindBoard(el) {
+  let mouse;
+  const cursor = action => {
+    if(el.dataset.action===action) return;
+    el.dataset.action=action; el.style.cursor=cursors[action] || '';
+  };
+  const updateCursor = () => {
+    if(!mouse || A.phase()==='over') return cursor('');
+    const p=groundPick(...mouse);
+    cursor(cursorFor(p,p && (pickWorld(...mouse)||p)));
+  };
+  el.addEventListener('pointerleave',()=>{ mouse=null; cursor(''); });
+  el.addEventListener('pointerup',()=>queueMicrotask(updateCursor));
+  addEventListener('keyup',updateCursor);
   let down = null, path = null; const box = $('box');
   const boxOn = e => down && down[2] === 0 && !down[4] && !path && e.pointerType !== 'touch' && Math.abs(e.clientX - down[0]) + Math.abs(e.clientY - down[1]) > 7;
   // a press on a selected squad (one of its men, or its last waypoint) starts a drawn path instead of the box
   const onSelected = p => units.some(u => u.alive && ui.group.includes(u.grp) && Math.hypot(u.x - p.x, u.z - p.z) < 1.5)
     || ui.group.some(g => { const q = A.placementOf(g)?.route?.at(-1); return q && Math.hypot(q[0] - p.x, q[1] - p.z) < 1.5; });
   el.addEventListener('pointermove', e => {
-    if (A.phase() === 'over' || e.pointerType === 'touch') { box.hidden = true; return; }
+    mouse=e.pointerType==='touch' ? null : [e.clientX,e.clientY];
+    if (A.phase() === 'over' || e.pointerType === 'touch') { cursor(''); box.hidden = true; return; }
     if (!(e.buttons & 1)) { box.hidden = true; if (down && down[2] === 0) down = null; }   // let go somewhere else (over a panel)
     else if (path) {   // drawing a path: the line follows the pointer over the ground
       const g = groundPick(e.clientX, e.clientY), l = path.at(-1);
@@ -322,6 +391,7 @@ export function bindBoard(el) {
     const was = shown(), p = groundPick(e.clientX, e.clientY); ui.hover = p ? [p.x, p.z] : null;
     const q = ui.group.length && !(e.buttons & 1) && (pickWorld(e.clientX, e.clientY) || p);   // the same pick as a click
     ui.aim = ui.build ? null : path ? (path.length > 1 ? A.preview(ui.group, 0, 0, simplify(path)) : null) : q ? A.preview(ui.group, q.x, q.z) : null;   // drawing: at the line's end
+    cursor(e.buttons ? '' : cursorFor(p,q || p));
     if (shown() !== was) cards();
   });
   el.addEventListener('pointerleave', () => { const was = shown(); ui.hover = null; ui.aim = null; if (shown() !== was) cards(); });
@@ -350,13 +420,26 @@ export function bindBoard(el) {
     if (Math.abs(e.clientX - x0) + Math.abs(e.clientY - y0) > 7 || sh) return;
     const p = groundPick(e.clientX, e.clientY), long = performance.now() - t0 > 600;
     const remove = () => { if (!p) return; if (A.inCamp()) { if (A.campScreen() === 'deploy' && removeGroupAt(p.x, p.z, 0)) { A.removed(); refresh(); } return; } if (A.mode() === 'skirmish') { say('In a skirmish your squads stay: more are bought from your buildings once it starts', 2); return; } const k = removeGroupAt(p.x, p.z, 0) ?? removeGroupAt(p.x, p.z, 1); if (k) { A.removed(); refresh(); } };
-    if (long) { if (e.pointerType === 'touch' && !war) remove(); return; }   // on a touch screen, a long press takes a squad back
+    if (long) {
+      if (e.pointerType==='touch') {
+        if (!war) remove();
+        else if (!ui.build && ui.group.length && p && ui.group.includes(A.groupAt(p.x,p.z))) holdSelection();
+      }
+      return;
+    }   // on a touch screen, a long press takes a squad back
     if (war && ui.build) {   // placing a building: a click puts it there, a right-click puts it away
       if (btn === 2) { ui.build = null; refresh(); return; }   // (a building selected: right-click lets go of it, below)
       if (btn !== 0 || !p) return;
       const k = ui.build, r = A.build(engSel(), k, p.x, p.z), n = A.buildingKinds()[k].name;
       say(r === 'ok' ? `${n} begun: it goes up while engineers work beside it` : BUILD_NO[r] || "Can't build there", r === 'ok' ? 2.2 : 1.8, [p.x, p.z]);
       if (r === 'ok') ui.build = null; refresh(); return;
+    }
+    if (war && btn===2 && p && (ui.group.length || ui.bsel)) {
+      const g=A.groupAt(p.x,p.z);
+      if (ui.bsel) { A.setRally(ui.bsel,p.x,p.z); say('Rally point set',1.2,[p.x,p.z]); }
+      else if (g!=null && A.placementOf(g)?.team!==A.placementOf(ui.group[0])?.team) sendAttack(g,p);
+      else routeClick(e.clientX,e.clientY);
+      return;
     }
     if (btn === 2) {   // undo the selected squad's last point (with none left, let go of it); with none selected, take back the squad
       if (war) { ui.group = []; ui.bsel = null; } else if (ui.group.length) undo(); else remove();   // in battle: let go
@@ -365,6 +448,13 @@ export function bindBoard(el) {
     }
     if (btn !== 0) return;
     const g = p && A.groupAt(p.x, p.z);   // a squad, of either side, under the pointer: select it to route it, or let go of it
+    if ((e.ctrlKey || e.metaKey) && g!=null && A.commandable(g)) {
+      if (!ui.group.length || A.placementOf(ui.group[0])?.team===A.placementOf(g)?.team) {
+        ui.group = ui.group.includes(g) ? ui.group.filter(id=>id!==g) : [...ui.group,g];
+        ui.bsel=null; ui.team=A.placementOf(g).team; refresh();
+      }
+      return;
+    }
     if (ui.multi && e.pointerType === 'touch') {
       if (g != null && A.commandable(g) && A.placementOf(g)?.team === A.placementOf(ui.group[0])?.team) {
         ui.group = ui.group.includes(g) ? ui.group.filter(k => k !== g) : [...ui.group, g];
@@ -373,8 +463,7 @@ export function bindBoard(el) {
       ui.multi = false; refresh();
     }
     if (war && g != null && ui.group.length && A.placementOf(ui.group[0])?.team !== A.placementOf(g)?.team) {
-      const sent = A.attack(ui.group, g);
-      say(sent === 'ok' ? 'Attack' : sent === 'incompatible' ? 'Snipers cannot attack tanks' : 'Squad unavailable', 1.2, [p.x, p.z]);
+      sendAttack(g,p);
       return;
     }
     if (g != null && A.commandable(g)) ui.bsel = null;
@@ -390,6 +479,15 @@ export function bindBoard(el) {
 }
 // with squads selected, a click on the map adds a waypoint (for a group, one each, fanned out across the march); a building
 // sends infantry in (of a group, the nearest infantry squad; the rest wait outside)
+function holdSelection() {
+  const held=A.hold(ui.group);
+  say(held ? 'Hold position' : 'Squad unavailable',1.2);
+  refresh();
+}
+function sendAttack(g,p) {
+  const sent = A.attack(ui.group, g);
+  say(sent === 'ok' ? 'Attack' : sent === 'incompatible' ? 'Snipers cannot attack tanks' : 'Squad unavailable', 1.2, [p.x, p.z]);
+}
 function routeClick(cx, cy) {
   ui.aim = null;   // shown again from the new end of the route when the pointer next moves
   const p = pickWorld(cx, cy) || groundPick(cx, cy); if (!p) return;
@@ -482,6 +580,9 @@ export function bindKeys() {
     else if (e.code === 'KeyV') A.toggleCut();
     else if (e.code === 'KeyT') { TS.on = !TS.on; say(TS.on ? 'Tilt-shift on' : 'Tilt-shift off', 1.2); }
     else if (e.code === 'Escape') { if (ph === 'over') { if (A.inCamp()) A.cont(); else A.edit(); } }
+    else if (ph==='battle' && e.code==='KeyH' && ui.group.length) {
+      holdSelection();
+    }
     else if (ph === 'battle' && e.code === 'Digit1') A.setSpeed(.5);
     else if (ph === 'battle' && e.code === 'Digit2') A.setSpeed(1);
     else if (ph === 'battle' && e.code === 'Digit3') A.setSpeed(2);

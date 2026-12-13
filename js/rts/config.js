@@ -1,12 +1,12 @@
 // ───────────────────────── battle simulator: map size, teams, unit types and weapons
-import { LARGE, MASS, VS } from '../constants.js';
+import { GRAND, LARGE, MASS, VS } from '../constants.js';
 
-export const GRID = LARGE ? 800 : 480;   // 160 or 96 metres
+export const GRID = GRAND ? 1120 : LARGE ? 800 : 480;   // 224, 160 or 96 metres
 export const MAP_M = GRID * VS;
 export const CELL = 5;                   // one navigation cell is 5 × 5 voxels, a metre square
 export const NC = GRID / CELL;
 export const ZZ = [6, MAP_M - 6];               // both deployment zones run this far north and south (metres)
-export const ZONES = LARGE ? [[8, 34], [126, 156]] : [[4, 25], [71, 92]];// west for blue, east for red (metres along x)
+export const ZONES = LARGE ? [[8, 34], [MAP_M - 34, MAP_M - 4]] : [[4, 25], [71, 92]];// west for blue, east for red (metres along x)
 
 export const TEAMS = [
   { key: 'blue', name: 'Blue', ui: '#5b9cff', ring: 0x4f8ff7, face: 1,

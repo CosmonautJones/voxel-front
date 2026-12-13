@@ -38,11 +38,12 @@ export const squadOf = g => squads.get(g) || null;
 
 export function stepTactics(dt, units) {
   clock += dt;
-  for (const s of squads.values()) { s.n = 0; s.line = false; s.cx = s.cz = 0; s.on = new Map(); s.men = []; s.pinnedN = 0; }
+  for (const s of squads.values()) { s.n = 0; s.line = false; s.cx = s.cz = 0; s.on.clear(); s.men.length = 0; s.pinnedN = 0; }
   for (const u of units) {
     if (!u.alive || u.kind !== 'inf') continue;
     let s = squads.get(u.grp); if (!s) squads.set(u.grp, s = fresh(u));
     if (!s.men) { s.men = []; s.pinnedN = 0; } s.men.push(u); if (u.pinned) s.pinnedN++;
+    if (u.tgt?.alive && u.los && (u.tgt.x-u.x)**2 + (u.tgt.z-u.z)**2 <= u.T.range**2) s.reached = clock;
     u.fi = s.n; s.n++; s.cx += u.x; s.cz += u.z;   // his place in the order of march
     if (u.tgt) s.on.set(u.tgt, (s.on.get(u.tgt) || 0) + 1);   // how many of them are on each mark
     if (u.tgt && u.tgt.alive && u.los && u.tgt.team !== u.team) s.line = true;
@@ -99,7 +100,7 @@ function choose(s, d) {
   if (outgunned) return 'stay';   // and three to one against, no squad goes forward: each man stays where he is
   if (mePinned >= .5) return 'hold';
   if (s.foes.length && s.n >= 3 && s.n >= 1.5 * s.foes.length) return 'press';   // half as strong again: close in by halves and finish it
-  if (s.lineT >= 5 || d > s.hold + 6) return 'bound';   // lost them, or still out of reach: forward by halves
+  if (s.lineT >= 5 || d > s.hold + 6 || (s.line && clock - (s.reached ?? -10) > 1.5 && d > s.hold)) return 'bound';   // lost them, or still out of reach: forward by halves
   return 'hold';
 }
 // the squad's point: on rings round the contact c, from the side the squad is on; a bound's must see c
@@ -136,10 +137,10 @@ function decide(s, units) {
   const still = act === 'hold' || act === 'stay';
   if (act !== s.act) { s.act = act; s.goal = still ? null : pointFor(s, act, c); s.goalT = clock; s.half = 0; s.c = { x: c.x, z: c.z }; return; }
   if (still) return;
-  // on the way: re-aim if the enemy has moved, and in a bound change over when the movers are there (or 8 s on)
+  // Rotate earlier if everyone is still out of range.
   const byHalves = act === 'bound' || act === 'press';
   const there = s.goal && s.men.every(u => (byHalves && u.fi % 2 !== s.half) || Math.hypot(u.gx - u.x, u.gz - u.z) < 1.5);
-  if (byHalves && (there || clock - s.goalT > 8)) { s.half ^= 1; s.goal = pointFor(s, act, c); s.goalT = clock; s.c = { x: c.x, z: c.z }; }
+  if (byHalves && (there || clock - s.goalT > (s.line && clock - (s.reached ?? -10) > 1.5 ? 3 : 8))) { s.half ^= 1; s.goal = pointFor(s, act, c); s.goalT = clock; s.c = { x: c.x, z: c.z }; }
   else if (!s.goal || act !== 'fallBack' && Math.hypot(c.x - s.c.x, c.z - s.c.z) > 4) { s.goal = pointFor(s, act, c);   // a fall back keeps its point
     s.c = { x: c.x, z: c.z }; }
 }

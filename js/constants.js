@@ -4,9 +4,11 @@ export const INV = 1 / VS;
 export const HALF = VS / 2;
 export const H = 15;                                             // storey height in voxels
 // Large battlefields trade unused vertical space for area. Choose before allocating the world.
-export const LARGE = new URLSearchParams(globalThis.location?.search).get('front') === 'large';
+const front = new URLSearchParams(globalThis.location?.search).get('front');
+export const GRAND = front === 'grand';
+export const LARGE = GRAND || front === 'large';
 export const MASS = LARGE && new URLSearchParams(globalThis.location?.search).get('army') === 'mass';
-export const NY = LARGE ? 112 : 300;
+export const NY = GRAND ? 56 : LARGE ? 112 : 300;
 export const NX0 = 320;
 export const NZ0 = 320;
 export const OX = (NX0 - 180) >> 1;                              // the single-building scenes sit in the middle of the standard grid

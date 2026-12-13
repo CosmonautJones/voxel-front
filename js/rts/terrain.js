@@ -9,6 +9,21 @@ import { W, idx } from '../world.js';
 import { MAP_M } from './config.js';
 
 export const TN = MAP_M / .4 + 1, TS = MAP_M / (TN - 1);   // points a side, metres between them
+// Elevation survives crater resets and rubble settling.
+const relief = MAP_M > 160 ? new Float32Array(TN * TN) : null;
+export function setHills(hills) {
+  if (!relief) return;
+  relief.fill(0);
+  for (const [x,z,w,d,h] of hills) {
+    for (let j=Math.max(0,Math.floor((z-d)/TS)); j<TN && j*TS<z+d; j++)
+      for (let i=Math.max(0,Math.floor((x-w)/TS)); i<TN && i*TS<x+w; i++) {
+        const r = ((i*TS-x)/w)**2 + ((j*TS-z)/d)**2;
+        if (r<1) relief[j*TN+i] += h*(1-r)**2;
+      }
+  }
+  touch(0,0,TN-1,TN-1);
+}
+const surface = k => (relief ? relief[k] : 0) - depth[k];
 export const depth = new Float32Array(TN * TN);
 export const dug = { n: 0 };   // craters dug since the board was last cleared
 const keep = [];   // [x0, z0, x1, z1] in metres: footprints never dug (buildings)
@@ -22,8 +37,25 @@ export function clearKeep() { keep.length = 0; }
 export function heightAt(x, z) {
   const fx = Math.min(TN - 1.001, Math.max(0, x / TS)), fz = Math.min(TN - 1.001, Math.max(0, z / TS));
   const ix = fx | 0, iz = fz | 0, tx = fx - ix, tz = fz - iz, k = iz * TN + ix;
-  const a = depth[k], b = depth[k + 1], c = depth[k + TN], d = depth[k + TN + 1];
-  return -((a + (b - a) * tx) * (1 - tz) + (c + (d - c) * tx) * tz);
+  const a = surface(k), b = surface(k+1), c = surface(k+TN), d = surface(k+TN+1);
+  return ((a + (b - a) * tx) * (1 - tz) + (c + (d - c) * tx) * tz);
+}
+
+// Contact with the painted slopes, measured along a finite segment.
+export function hillHit(x,y,z,dx,dy,dz) {
+  if (!relief || Math.min(y,y+dy)>6) return 2;
+  const steps = Math.max(1,Math.ceil(Math.hypot(dx,dz)));
+  for (let i=1;i<=steps;i++) {
+    const t=i/steps, h=heightAt(x+dx*t,z+dz*t);
+    if (h<=0 || y+dy*t>h) continue;
+    let a=(i-1)/steps,b=t;
+    for (let k=0;k<5;k++) {
+      const m=(a+b)/2;
+      if (y+dy*m>heightAt(x+dx*m,z+dz*m)) a=m; else b=m;
+    }
+    return b;
+  }
+  return 2;
 }
 
 // how churned the ground of a 1 m cell is, 0 to 1
@@ -79,9 +111,9 @@ function touch(i0, j0, i1, j1) {   // refresh the mesh over a range of points (a
   if (!mesh) return;
   i0 = Math.max(0, i0 - 1); j0 = Math.max(0, j0 - 1); i1 = Math.min(TN - 1, i1 + 1); j1 = Math.min(TN - 1, j1 + 1);
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-    const k = j * TN + i, h = -depth[k];
+    const k = j * TN + i, h = surface(k);
     pos.setY(k, h);
-    const hx = -depth[j * TN + Math.min(TN - 1, i + 1)] + depth[j * TN + Math.max(0, i - 1)], hz = -depth[Math.min(TN - 1, j + 1) * TN + i] + depth[Math.max(0, j - 1) * TN + i];
+    const hx = surface(j*TN+Math.min(TN-1,i+1))-surface(j*TN+Math.max(0,i-1)), hz = surface(Math.min(TN-1,j+1)*TN+i)-surface(Math.max(0,j-1)*TN+i);
     const nx = -hx / (2 * TS), nz = -hz / (2 * TS), l = Math.hypot(nx, 1, nz); nrm.setXYZ(k, nx / l, 1 / l, nz / l);
     const f = Math.min(1, Math.max(0, depth[k]) / .35) * .85 + (depth[k] < 0 ? .25 : 0);   // churned earth, and the thrown-up rim
     col.setXYZ(k, 1 + (SOIL[0] - 1) * f, 1 + (SOIL[1] - 1) * f, 1 + (SOIL[2] - 1) * f);

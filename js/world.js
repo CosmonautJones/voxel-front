@@ -1,7 +1,7 @@
 // ───────────────────────── voxel grid, instanced layers, raycast, radial damage
 import * as THREE from 'three';
 import {
-  VS, INV, NY, NX0, NZ0, CX0, CZ0, AIR, CONC, WOOD, GLASS, RUB, FUEL, SAND, WATER, LAVA, LOOSE, HP0, TILE, AO_F, DX, DZ, clampv, hash3,
+  GRAND, VS, INV, NY, NX0, NZ0, CX0, CZ0, AIR, CONC, WOOD, GLASS, RUB, FUEL, SAND, WATER, LAVA, LOOSE, HP0, TILE, AO_F, DX, DZ, clampv, hash3,
 } from './constants.js';
 import { S, hooks } from './state.js';
 import { scene, boxGeo, lsMat, glassMat, waterMat, R } from './render.js';
@@ -101,17 +101,17 @@ export function resizeLayer(L, cap) {
   L.cap = cap; L.cell = cell; L.blk = new Uint8Array((cap >> 10) + 1);
 }
 
-export const LS = makeLayer(lsMat, 720000, true, true);
+export const LS = makeLayer(lsMat, GRAND ? 1050000 : 720000, true, true);
 export const LG = makeLayer(glassMat, 170000, false);
 export const LW = makeLayer(waterMat, 160000, false);
 export const LAYERS = [LS, LG, LW];
 export const layerOf = m => m === GLASS ? LG : m === WATER ? LW : LS;   // which layer draws a material: solids, glass, or water
 
 // Grid changes are tracked per 16 m tile, as the footprint of what changed inside it.
-export const tX0 = new Int16Array(100).fill(NX0);
-export const tX1 = new Int16Array(100).fill(-1);
-export const tZ0 = new Int16Array(100).fill(NZ0);
-export const tZ1 = new Int16Array(100).fill(-1);
+export const tX0 = new Int16Array(14 * 14).fill(NX0);
+export const tX1 = new Int16Array(14 * 14).fill(-1);
+export const tZ0 = new Int16Array(14 * 14).fill(NZ0);
+export const tZ1 = new Int16Array(14 * 14).fill(-1);
 
 export const AO_OFF = [
   1, -1, NX0, -NX0, initNXZ, -initNXZ,

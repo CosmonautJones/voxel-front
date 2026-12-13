@@ -62,38 +62,40 @@ export function groundAt(x, z) {   // standing height, blended between cells so 
   return (a + (b - a) * tx) * (1 - tz) + (c + (d - c) * tx) * tz + heightAt(x, z);
 }
 
-// Dijkstra from every enemy at once, on a binary heap
-const heapK = new Int32Array(NC * NC * 8), heapD = new Float32Array(NC * NC * 8);
+// Dijkstra with one bucket per whole metre of accumulated cost. Every
+// edge costs at least one, so processing an entry can only append to a
+// later bucket. Distances retain their fractional component in F.
+const buckets = [];
 const DX = [1, -1, 0, 0, 1, 1, -1, -1], DZ = [0, 0, 1, -1, 1, -1, 1, -1], DC = [1, 1, 1, 1, 1.414, 1.414, 1.414, 1.414];   // straight steps, then diagonals
 const NODOOR = new Uint8Array(NC * NC);
 const D8 = DX.map((dx, e) => [dx, DZ[e]]);
 export function buildField(t, sources) { fillField(field[t], sources, false); }
 export function fillField(F, sources, doors) {   // sources: flat [x, z, x, z, ...] in metres; doors: doorways count as walkable
   F.fill(1e9); const D = doors ? doorOpen : NODOOR;
-  let n = 0;
-  const push = (k, d) => {
-    let i = n++;
-    while (i > 0) { const p = (i - 1) >> 1; if (heapD[p] <= d) break; heapK[i] = heapK[p]; heapD[i] = heapD[p]; i = p; }
-    heapK[i] = k; heapD[i] = d;
-  };
-  const pop = () => {
-    const k = heapK[0], d = heapD[0], lk = heapK[--n], ld = heapD[n]; let i = 0;
-    for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && heapD[c + 1] < heapD[c]) c++; if (heapD[c] >= ld) break; heapK[i] = heapK[c]; heapD[i] = heapD[c]; i = c; }
-    heapK[i] = lk; heapD[i] = ld; popK = k; return d;
-  };
-  let popK = 0;
-  for (let s = 0; s < sources.length; s += 2) { const k = cellOf(sources[s], sources[s + 1]); if (F[k] > 0) { F[k] = 0; push(k, 0); } }
-  while (n > 0 && n < heapK.length - 8) {
-    const d = pop(), k = popK; if (d > F[k]) continue;
-    const x = k % NC, z = (k / NC) | 0, hk = hgt[k];
-    for (let e = 0; e < 8; e++) {
-      const dx = DX[e], dz = DZ[e], ax = x + dx, az = z + dz; if (ax < 0 || az < 0 || ax >= NC || az >= NC) continue;
-      const j = az * NC + ax; if (F[j] <= d || !(walk[j] | D[j])) continue;
-      if (e > 3) { const a = z * NC + ax, b = az * NC + x; if (!(walk[a] | D[a]) || !(walk[b] | D[b])) continue; }   // no cutting corners of buildings
-      // Compare at the precision stored in both arrays. A double just below its
-      // rounded float otherwise queues the same cell again for an equal route.
-      const nd = Math.fround(d + DC[e] + Math.abs(hgt[j] - hk) * 2 + rough[j] * 2);
-      if (nd < F[j]) { F[j] = nd; push(j, nd); }
+  let end = 0;
+  const first = buckets[0] ||= [];
+  for (let s=0; s<sources.length; s+=2) {
+    const k=cellOf(sources[s],sources[s+1]);
+    if (F[k]>0) { F[k]=0; first.push(k); }
+  }
+  for (let cost=0; cost<=end; cost++) {
+    const queue=buckets[cost];
+    if (!queue) continue;
+    while (queue.length) {
+      const k=queue.pop(), d=F[k];
+      if (d<cost) continue;
+      const x = k % NC, z = (k / NC) | 0, hk = hgt[k];
+      for (let e = 0; e < 8; e++) {
+        const dx = DX[e], dz = DZ[e], ax = x + dx, az = z + dz; if (ax < 0 || az < 0 || ax >= NC || az >= NC) continue;
+        const j = az * NC + ax; if (F[j] <= d || !(walk[j] | D[j])) continue;
+        if (e > 3) { const a = z * NC + ax, b = az * NC + x; if (!(walk[a] | D[a]) || !(walk[b] | D[b])) continue; }   // no cutting corners of buildings
+        const nd = Math.fround(d + DC[e] + Math.abs(hgt[j]-hk)*2 + rough[j]*2);
+        if (nd >= F[j]) continue;
+        const bucket = Math.floor(nd);
+        F[j] = nd;
+        (buckets[bucket] ||= []).push(j);
+        if (bucket > end) end = bucket;
+      }
     }
   }
 }

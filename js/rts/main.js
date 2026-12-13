@@ -75,7 +75,7 @@ function resetWorld() {
   solveAll(); navAll(); scanSites(); findHQs(); resetBuildings(); if (G.mode === 'skirmish') { placePoints(); for (let t = 0; t < 2; t++) registerHQ(t, SK.hqBox[t], SK.hq[t]); } else if (needsPoints(G.mission)) placePoints(); else SK.points = [];
   dressMission();
   G.blocks0 = LS.m.count + LG.m.count;
-  const sc = sun.shadow.camera, ext = LARGE ? 108 : 52; placeSun(); sc.left = sc.bottom = -ext; sc.right = sc.top = ext; sc.far = 260; sc.updateProjectionMatrix();
+  const sc = sun.shadow.camera, ext = LARGE ? MAP_M * .68 : 52; placeSun(); sc.left = sc.bottom = -ext; sc.right = sc.top = ext; sc.far = Math.max(260, MAP_M*1.6); sc.updateProjectionMatrix();
   S.shadowDirty = true;
 }
 
@@ -175,7 +175,7 @@ function dressMission() {
   }
   setPins(pins);
 }
-function respawn() { ui.sel = null; clearUnits(); for (const p of G.placements) { p.grp = (opening ? canStand : canPlace)(p.type, p.team, p.x, p.z) ? placeSquad(p.type, p.team, p.x, p.z) : -1; if (p.vet) setVet(p.grp, p.vet); if (p.men != null && p.grp >= 0) trimGroup(p.grp, p.men); } }
+function respawn() { ui.sel = null; clearUnits(); for (const p of G.placements) { p.grp = ((opening || p.forward) ? canStand : canPlace)(p.type, p.team, p.x, p.z) ? placeSquad(p.type, p.team, p.x, p.z) : -1; if (p.vet) setVet(p.grp, p.vet); if (p.men != null && p.grp >= 0) trimGroup(p.grp, p.men); } }
 function syncPlacements() {   // keep the list of placements in step with what is on the board (squads can be removed)
   const groups = new Set(units.map(u => u.grp)); G.placements = G.placements.filter(p => groups.has(p.grp));
 }
@@ -321,6 +321,19 @@ const actions = {
       sent = true;
     }
     return sent ? 'ok' : incompatible ? 'incompatible' : 'refused';
+  },
+  hold(gs) {
+    if (G.phase !== 'battle') return 0;
+    let count=0;
+    for(const g of gs) {
+      const L=units.find(u=>u.grp===g && u.alive);
+      if (!L || busy(g) || !actions.commandable(g) || L.slot || L.slotQ) continue;
+      const p=actions.placementOf(g);
+      fresh(p); delete p.pending;
+      p.route=[[L.x,L.z]];
+      if(reorder(p,units)==='ok') { const plan=plans.get(g); plan.keep=true; plan.explicitHold=true; count++; }
+    }
+    return count;
   },
   order(gs, x, z, pts) { return G.phase === 'battle' ? command(gs.filter(actions.commandable), x, z, pts, ui.form) : 'refused'; },
   // a skirmish building by an engineer squad of the player's: paid now, put up as the engineers work at it. The engineers
@@ -658,6 +671,8 @@ function follow() {
   }
 }
 const play = new URLSearchParams(location.search).get('play');
+if (MAP_M > 160 && new URLSearchParams(location.search).get('map') === 'valley') G.map=1;
+const clash = MAP_M > 160 && new URLSearchParams(location.search).get('start') === 'clash';
 const opening = !LARGE && !['battle','skirmish','campaign'].includes(play);
 let cinema, stillFrame = false;
 function frame(now) {
@@ -725,14 +740,25 @@ if (LARGE) {
   // An editable opening. The first wave starts on the sand, the second behind it.
   const rows = MASS ? 20 : 12;
   for (let i = 0; i < rows; i++) {
-    const z = MASS ? 12 + i * 7 : 14 + i * 12;
+    const z = MAP_M > 160 ? 14 + Math.round(i*(MAP_M-28)/(rows-1)) : MASS ? 12 + i * 7 : 14 + i * 12;
     for (const [team, x, type] of [
       [0, 30, 'rifle'], [0, 22, 'rifle'], [0, 17, 'rifle'], [0, 12, i % 4 === 1 ? 'tank' : 'rifle'],
       [1, 129, 'rifle'], [1, 136, 'rifle'], [1, 143, 'rifle'], [1, 149, i % 4 === 1 ? 'tank' : 'rifle'],
     ]) {
       const row = z + (x === 17 || x === 143 ? 4 : x === 30 || x === 129 ? -3 : 0);
-      if (!canPlace(type, team, x, row)) continue;
-      actions.place(type, team, x, row);
+      // Forward squads meet in the streets while the main armies approach.
+      if (clash && (x===30 || x===129) && i<5) {
+        const a=team?121:103, b=G.map ? [56,91,112,133,168][i] : 40+i*36;
+        if (canStand(type,team,a,b)) {
+          actions.place(type,team,a,b);
+          G.placements.at(-1).forward=true;
+          continue;
+        }
+      }
+      const at = team ? x + MAP_M - 160 : x;
+      if (!canPlace(type, team, at, row)) continue;
+      actions.place(type, team, at, row);
+      if (MAP_M > 160) continue;
       const p = G.placements.at(-1);
       if (team && x === 136) {
         if (i % (MASS ? 6 : 4) === (MASS ? 3 : 2)) actions.addPoint(p.grp, 96, 33 + Math.floor(i / (MASS ? 6 : 4)) * 40);
@@ -741,21 +767,21 @@ if (LARGE) {
       if (!team && x === 22) actions.addPoint(p.grp, 70, z);
     }
   }
-  refresh(); say('Beachhead · 160 × 160 · Command either side or press Space to simulate', 6);
+  refresh(); say(MAP_M > 160 ? MAPS[G.map].name + ' · 224 × 224 · Space to simulate' : 'Beachhead · 160 × 160 · Command either side or press Space to simulate', 6);
 }
 // A portrait phone sees the battle along its long axis, blue in the foreground.
 function orientBoard() {
   if (innerWidth < innerHeight) {
     cam.gyaw = -Math.PI / 2; cam.gpitch = .65; cam.gdist = MAP_M * 1.87;
   } else {
-    cam.gyaw = LARGE ? -.22 : -.62; cam.gpitch = LARGE ? .78 : .86; cam.gdist = LARGE ? 242 : 92;
+    cam.gyaw = LARGE ? -.22 : -.62; cam.gpitch = LARGE ? .78 : .86; cam.gdist = LARGE ? MAP_M * 1.5125 : 92;
   }
 }
 orientBoard();
 matchMedia('(orientation: portrait)').addEventListener('change', () => { if (G.phase === 'setup') orientBoard(); });
 cam.tx = cam.gx; cam.tz = cam.gz; cam.dist = 160; cam.pitch = 1.2; cam.yaw = -1.4;   // the opening shot sweeps down onto the board
 if (opening) {
-  const { startTitle } = await import('./title.js?v=15');
+  const { startTitle } = await import('./title.js?v=17');
   cinema = startTitle(actions, demolish);
 } else if (play === 'campaign') actions.campaign();
 else if (play === 'skirmish') actions.setMode(1);

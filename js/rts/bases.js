@@ -27,7 +27,7 @@ export function clearBox(x0, z0, x1, z1, top = 32) {
 // where a side's HQ goes: near the middle of its zone, the first clear spot (in voxels, its corner)
 export function hqSpot(team) {
   const [a, b] = ZONES[team], cx = (a + b) / 2;
-  for (const cz of [30, 66, 40, 56, 22, 74, 48, 14, 82]) for (const dx of [0, -4, 4, -6, 6]) {
+  for (const cz of (MAP_M > 160 ? [98,126,84,140,56,168] : [30, 66, 40, 56, 22, 74, 48, 14, 82])) for (const dx of [0, -4, 4, -6, 6]) {
     const x0 = Math.round((cx + dx - 3) / .2), z0 = Math.round((cz - 3) / .2);
     if ((cx + dx - 3) < a + 1 || (cx + dx + 3) > b - 1 || cz - 3 < ZZ[0] + 1 || cz + 3 > ZZ[1] - 1) continue;
     if (clearBox(x0, z0, x0 + HQ, z0 + HQ)) return [x0, z0];
@@ -51,6 +51,8 @@ export function buildHQ(team, x0, z0) {
   }
   for (let z = 0; z < n; z++) for (let x = 0; x < n; x++) { put(x, 13, z, CONC, .8); if (edge(x, z) && (x < 1 || z < 1 || x >= n - 1 || z >= n - 1)) put(x, 14, z, BRICK); }
   B.paint = [.35, .35, .36]; for (let y = 14; y < 34; y++) put(3, y, 3, STEEL);
+  // The solver weighs the banner like its poles. Support both ends on the big boards.
+  if (MAP_M > 160) for (let y=14;y<34;y++) put(12,y,3,STEEL);
   B.paint = rgb(TEAMS[team].ring);
   for (let y = 27; y < 33; y++) for (let x = 4; x < 12; x++) put(x, y, 3, STEEL);
   addSite(x0, z0, x0 + n, z0 + n, 'hq');

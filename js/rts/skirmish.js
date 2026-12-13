@@ -20,7 +20,7 @@ export const income = t => ((hqAlive(t) ? HQ_INCOME : 0) + POINT_INCOME * SK.poi
 
 // five supply points: one in front of each zone, three down the middle; each on the open cell nearest its mark that
 // is outside every building, with open ground round it
-const MARKS = MAP_M > 96 ? [[48,80], [112,80], [80,29], [80,80], [80,131]] : [[31, 48], [65, 48], [48, 18], [48, 48], [48, 78]];
+const MARKS = MAP_M > 160 ? [[62,112],[162,112],[112,40],[112,112],[112,184]] : MAP_M > 96 ? [[48,80], [112,80], [80,29], [80,80], [80,131]] : [[31, 48], [65, 48], [48, 18], [48, 48], [48, 78]];
 export function placePoints() {
   SK.points = [];
   for (const [mx, mz] of MARKS) {

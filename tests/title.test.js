@@ -17,6 +17,9 @@ module.exports = async (page, t) => {
       return panel.scrollWidth <= innerWidth && panel.scrollHeight <= innerHeight && last.right <= innerWidth;
     }), 'menu fits ' + width + 'x' + height);
   }
+  await page.click('#openGrand');
+  t.ok(await page.isVisible('#largeNav') && !(await page.isVisible('#playNav')), 'large battle picker');
+  await page.keyboard.press('Escape');
   await page.click('#titleSettings');
   t.ok(await page.isVisible('#view'), 'settings open');
   await page.keyboard.press('Escape');

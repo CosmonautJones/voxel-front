@@ -8,7 +8,7 @@ import { VOXM } from '../fx.js';
 import { GRID, MAP_M, ZONES, ZZ } from './config.js';
 import { treeGeo } from './models.js';
 import { addSite, clearSites } from './sites.js';
-import { terrainMesh, clearTerrain } from './terrain.js';
+import { terrainMesh, clearTerrain, setHills } from './terrain.js';
 
 // every building a squad could hold is recorded as a site with its footprint (voxels)
 const house = (ox, oz) => { house0(ox, oz); addSite(ox, oz, ox + 32, oz + 32, 'house'); };
@@ -335,7 +335,91 @@ function bigBoard(coast) {
     build() { inland(coast); },
   };
 }
-export const MAPS = MAP_M > 96 ? [bigBoard(true), bigBoard(false)] : [
+// A vaulted road under a timber freight line. The deck and piers are voxels
+// so the same clearance scan handles the intact passage and any fallen spans.
+function underpass(cx,cz) {
+  const X=cx*5,Z=cz*5;
+  claim(X-43,Z-32,X+43,Z+32);
+  for (let x=-38;x<=38;x++) {
+    for (const side of [-1,1]) {
+      const pier = Math.abs(x)%18<3 || Math.abs(x)>=35;
+      for (let y=0;y<18;y++) {
+        pv(X+x,y,Z+side*18,BRICK,y%6===5 ? 0xa49983 : 0x79534a);
+        if (pier) pv(X+x,y,Z+side*17,CONC,0xb6a789);
+        if (y>=14) for(let z=31-y;z<18;z++) pv(X+x,y,Z+side*z,CONC,0x978875);
+      }
+      pv(X+x,19,Z+side*17,CONC,0xe5d8b5);
+    }
+    for(let z=-18;z<=18;z++) pv(X+x,18,Z+z,CONC,0x79776b);
+    if(x%4===0) for(let z=-7;z<=7;z++) pv(X+x,19,Z+z,WOOD,0x604336);
+    for(const z of [-4,4]) pv(X+x,20,Z+z,STEEL,0x484549);
+  }
+}
+function grandBoard(valley) {
+  const lanes = valley ? [56,112,168] : [40,76,112,148,184];
+  const hills = [];
+  for(const x of [53,171]) for(const z of (valley ? [28,84,140,196] : [22,59,165,202]))
+    hills.push([x,z,16,valley?21:14,valley?5.6:3.8]);
+  return {
+    name: valley ? 'Pine Valley' : 'Iron Junction',
+    blurb: valley ? 'Orchards and high ridges around a railway town.' : 'A dense brick district with service alleys, covered crossings and open squares.',
+    paint() {
+      P.base();
+      for (const x of [3,188]) for(let i=0;i<6;i++) P.field(x,4+36*i,x+33,36+36*i,i%3,x===3);
+      for(const [x,z,w,d] of hills) P.field(x-w,z-d,x+w,z+d,valley?1:0,x<112);
+      for(const x of [74,112,150]) P.road([[x,0],[x,224]],x===112?5:3.4,true);
+      for(const z of lanes) P.road([[0,z],[224,z]],z===112?5:4,z===112 || !valley);
+      for (const x of [44,180]) {
+        const f=x===44?1:-1;
+        P.road([[x,0],[x+9*f,26],[x+3*f,56],[x+15*f,82],[x,114],[x+14*f,142],[x+4*f,186],[x+13*f,224]],2.2,false);
+      }
+      for(const x of [88.5,132.5]) P.road([[x,0],[x,224]],1.7,false);
+      P.plaza(101,102,123,122);
+    },
+    build() {
+      used=[]; setHills(hills);
+      for(const [x,z,w,d] of hills) claim((x-w)*5,(z-d)*5,(x+w)*5,(z+d)*5);
+      for(const x of [74,112,150]) claim((x-3)*5,0,(x+3)*5,GRID);
+      for(const z of lanes) claim(0,(z-3)*5,GRID,(z+3)*5);
+      for(const z of [lanes[0],lanes.at(-1)]) underpass(112,z);
+      if(!valley) { underpass(83,112); underpass(141,112); }
+      let n=0;
+      const rows=valley?[13,37,66,91,123,148,177,202]:[10,25,46,61,82,97,119,134,155,170,190,205];
+      for(const z of rows) for (const x of [79,91,122,136]) {
+        const k=n++;
+        if (valley && k%4===Math.floor(k/4)%4) continue;
+        const a=x*5, b=z*5;
+        B.brick=BRICKS[(k*3+z)%BRICKS.length];
+        if(k%5===1) tower(a,b,26,30,3);
+        else if(k%3===0) block(a,b,38,31,2);
+        else H2(a,b,k);
+        claim(a-5,b-5,a+42,b+36);
+        if(k%4===0) car(a+9,b+40,true,CARS[k%CARS.length]);
+      }
+      for (const side of [0,1]) for (const z of [12,87,129,204]) {
+        const x=side?180:38;
+        if(free(x*5,z*5,x*5+32,z*5+32)) H2(x*5,z*5,n++);
+      }
+      for(const x of [70,154]) for(let z=7;z<216;z+=6) {
+        if(lanes.some(l=>Math.abs(z-l)<4)) continue;
+        if(hash3(x,z,46)<.35) tree(x*5,z*5,16,5,x+z);
+        else fir(x*5,z*5,22+Math.floor(hash3(x,z,1)*11),x+z);
+        claim(x*5-9,z*5-9,x*5+9,z*5+9);
+      }
+      for(const z of [106,118]) for(const x of [104,120]) tree(x*5,z*5,18,6,x+z);
+      claim(505,510,615,610);
+      for (const x of [99,121]) for(const z of lanes) {
+        if(z===112) continue;
+        for (const d of [-1,1]) {
+          const a=x*5,b=z*5+d*23;
+          if(free(a-6,b-5,a+7,b+5)) wall(a-6,b,a+6,b,5,0xb2a18b);
+        }
+      }
+      scatterTrees(valley?145:68,190,930,10,1110,89,.55);
+    },
+  };
+}
+export const MAPS = MAP_M > 160 ? [grandBoard(false),grandBoard(true)] : MAP_M > 96 ? [bigBoard(true), bigBoard(false)] : [
   {
     name: 'Village', blurb: 'Crossroads, a chapel and its tower, hedged fields either side.',
     paint() {

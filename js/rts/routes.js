@@ -276,16 +276,30 @@ export function stepPlans(dt, units, t = 0) {
     // 12 m or it has lost half its men (once): the player's route is an order to get on. It goes on after 3 s with
     // nothing in sight and no contact near; a held point is given up
     // for hunting after 20 s with nothing in sight.
-    let sight = false, close = false, alive = 0, pinned = 0;
+    let passing = false, inReach = false, sight = false, close = false, alive = 0, pinned = 0;
     for (const u of units) if (u.grp === plan.grp && u.alive) {
       alive++; if (u.pinned) pinned++; const e = u.tgt;
-      if (e && e.alive && u.los) { sight = true; if (Math.hypot(e.x - u.x, e.z - u.z) < 12) close = true; }
+      if (e && e.alive && u.los) { sight = true;
+        const d = Math.hypot(e.x - u.x, e.z - u.z);
+        if (planOf(e)?.mode === 'move') passing = true;
+        if (d <= u.T.range) inReach = true;
+        if (d < 12) close = true; }
     }
     // Keep the normal 12 m stop tied to this squad's own sight. At very short range an opponent
     // already engaging the squad can also halt a march before the next scan.
     if (!close && plan.mode === 'move') close = units.some(o => o.alive && o.los && o.tgt?.alive &&
       o.tgt.grp === plan.grp && o.team !== plan.team && Math.hypot(o.x - o.tgt.x, o.z - o.tgt.z) < 8);
     plan.quiet = sight ? 0 : plan.quiet + dt;
+    // Seeing a rival beyond reach must not renew a completed waypoint forever.
+    const idle = plan.mode === 'hold' || plan.mode === 'fight';
+    plan.standoff = idle && sight && !passing && !inReach && !pinned ? (plan.standoff || 0) + dt : 0;
+    const autonomous = planOpts.hunt ? !plan.forced : plan.team===1 && L.type==='rifle';
+    if (plan.standoff >= 1.5 && autonomous && !plan.keep && plan.occ < 0 && !plan.breach &&
+        plan.attack == null && L.kind === 'inf' && L.type !== 'sniper') {
+      plan.mode = plan.i < plan.last ? 'move' : 'hunt';
+      plan.standoff = plan.stuck = 0;
+      continue;
+    }
     if (plan.shelter) {
       const stop = plan.shelter;
       if (L.slot && !stop.arrived) { stop.arrived = true; plan.quiet = 0; }
@@ -361,7 +375,7 @@ export function stepPlans(dt, units, t = 0) {
 // snipers come down off their perches to go looking with the rest
 export function releasePlans(team, units) {
   for (const plan of plans.values()) {
-    if (plan.attack != null || plan.team !== team || plan.mode === 'hunt' || plan.leader?.kind === 'gun') continue;   // guns stay where they were put
+    if (plan.explicitHold || plan.attack != null || plan.team !== team || plan.mode === 'hunt' || plan.leader?.kind === 'gun') continue;   // guns stay where they were put
     const b = plan.breach;
     if (b && (b.state === 'plant' || b.state === 'back' || b.state === 'fuse')) continue;   // a charge being set goes off first
     if (b && b.state === 'go') b.state = 'off';

@@ -2,7 +2,13 @@
 
 A tilt-shift real-time strategy game on a destructible voxel engine: a battle simulator, a skirmish against a red commander with supply, bases and production, and a campaign, The Long Week, fought by one company that carries its veterans from mission to mission.
 
-**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.8.2 adds bigger grenade effects, more damage to scenery and a single destination ring for group moves. Fields, windows and fire have a new look, and more of the board stays in focus.
+**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.9.0 adds two Grand maps, Street Clash, context cursors and quicker responses to stalled encounters.
+
+Choose **Large battles** for [Iron Junction](https://travisjohnjones.com/voxel-front/index.html?front=grand) or [Pine Valley](https://travisjohnjones.com/voxel-front/index.html?front=grand&map=valley). Both measure 224 × 224, with rolling ground that blocks sight, destructible railway underpasses, side lanes and five skirmish objectives. Iron Junction has 52 building sites and Pine Valley has 24. The grid trades vertical headroom for area. Larger battles can be demanding on phones.
+
+[Street Clash](https://travisjohnjones.com/voxel-front/index.html?front=grand&start=clash) puts five pairs of squads in the streets at the start. Press Fight to bring in the rest. The [910-unit setup](https://travisjohnjones.com/voxel-front/index.html?front=grand&start=clash&army=mass) is intended for faster hardware.
+
+Click to select, Ctrl-click to add or remove squads and right-click to issue an order in battle. Green chevrons mean move, red crosshairs mean attack and a blue doorway means enter. Right-drag rotates. Left-click and touch orders still work. H holds selected field squads in place. On touchscreens, long-press a selected squad during battle. Free squads advance in alternating groups, and a completed automatic route can now release a squad that sees a stationary rival beyond reach. Explicit holds and occupied buildings are preserved.
 
 The main menu opens on a silent, 46-second orbit over a live Village battle. Pause the scene with the corner button. Reduced motion starts it paused. Choose a mode to start fresh, or link directly with `?play=battle`, `?play=skirmish`, `?play=campaign` or `?front=large`. Settings includes a link back to the main menu.
 

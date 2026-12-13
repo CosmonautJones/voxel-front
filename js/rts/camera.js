@@ -1,6 +1,7 @@
 // ───────────────────────── the commander's camera: orbit a point on the board, pan, zoom, turn; a director that drifts to the fighting
 import * as THREE from 'three';
 import { camera } from '../render.js';
+import { heightAt } from './terrain.js';
 import { MAP_M } from './config.js';
 
 export const cam = {
@@ -8,12 +9,12 @@ export const cam = {
   gx: MAP_M / 2, gz: MAP_M / 2, gyaw: -.62, gpitch: .86, gdist: 92,   // where we are easing to
   keys: {}, drag: null, director: false, dirT: 0, shake: 0, hot: [],
 };
-const MIN_D = 16, MAX_D = MAP_M > 96 ? 320 : 150;
+const MIN_D = 16, MAX_D = MAP_M > 96 ? MAP_M * 2 : 150;
 export const zoomK = () => Math.min(1, (cam.dist - MIN_D) / (MAX_D - MIN_D));
 
 camera.fov = 30; camera.near = .3; camera.far = 2400; camera.updateProjectionMatrix();
 
-export function frameMap() { cam.gx = MAP_M / 2; cam.gz = MAP_M / 2; cam.gdist = MAP_M > 96 ? 220 : 92; cam.gpitch = .86; }
+export function frameMap() { cam.gx = MAP_M / 2; cam.gz = MAP_M / 2; cam.gdist = MAP_M > 96 ? MAP_M * 1.375 : 92; cam.gpitch = .86; }
 export function lookAt(x, z, d) { cam.gx = x; cam.gz = z; if (d) cam.gdist = d; }
 export function shake(s) { cam.shake = Math.min(1.2, cam.shake + s); }
 export function hotspot(x, z, w) { cam.hot.push([x, z, w, 4]); if (cam.hot.length > 40) cam.hot.shift(); }
@@ -46,7 +47,12 @@ export function stepCam(dt, rdt) {
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit = new THREE.Vector3();
 export function groundPick(cx, cy, y = 0) {
   ndc.set(cx / innerWidth * 2 - 1, -(cy / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera); plane.constant = -y;
-  return ray.ray.intersectPlane(plane, hit) ? hit : null;
+  if (!ray.ray.intersectPlane(plane, hit)) return null;
+  if (MAP_M > 160 && !y) for (let i=0;i<4;i++) {
+    plane.constant = -heightAt(hit.x,hit.z);
+    if (!ray.ray.intersectPlane(plane,hit)) return null;
+  }
+  return hit;
 }
 export function bindCam(el) {
   addEventListener('keydown', e => { if (e.target.tagName === 'INPUT') return; cam.keys[e.code] = true; });
