@@ -81,7 +81,7 @@ export function initUI(actions) {
   scale.onclick = () => {
     const url = new URL(location.href);
     url.searchParams.delete('army');
-    if (MAP_M > 96) url.searchParams.delete('front'); else url.searchParams.set('front', 'large');
+    if (MAP_M > 96) { url.searchParams.delete('front'); url.searchParams.set('play', A.mode()); } else url.searchParams.set('front', 'large');
     location.assign(url);
   };
   $('maps').onclick = e => { const b = e.target.closest('button'); if (b) A.setMap(+b.dataset.map); };

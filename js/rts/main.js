@@ -52,6 +52,7 @@ function resize() {
   pxr = quality === 'auto' ? Math.min(pxr, pixelLimit()) : pixelLimit();
   if (renderer.getPixelRatio() !== pxr) renderer.setPixelRatio(pxr);
   renderer.setSize(innerWidth, innerHeight);
+  stillFrame = false;
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
   dustMat.uniforms.uScale.value = renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360));
   resizeTilt();
@@ -174,7 +175,7 @@ function dressMission() {
   }
   setPins(pins);
 }
-function respawn() { ui.sel = null; clearUnits(); for (const p of G.placements) { p.grp = canPlace(p.type, p.team, p.x, p.z) ? placeSquad(p.type, p.team, p.x, p.z) : -1; if (p.vet) setVet(p.grp, p.vet); if (p.men != null && p.grp >= 0) trimGroup(p.grp, p.men); } }
+function respawn() { ui.sel = null; clearUnits(); for (const p of G.placements) { p.grp = (opening ? canStand : canPlace)(p.type, p.team, p.x, p.z) ? placeSquad(p.type, p.team, p.x, p.z) : -1; if (p.vet) setVet(p.grp, p.vet); if (p.men != null && p.grp >= 0) trimGroup(p.grp, p.men); } }
 function syncPlacements() {   // keep the list of placements in step with what is on the board (squads can be removed)
   const groups = new Set(units.map(u => u.grp)); G.placements = G.placements.filter(p => groups.has(p.grp));
 }
@@ -656,25 +657,39 @@ function follow() {
     p.x = L.x; p.z = L.z; p.done = pl ? Math.min(pl.i, (p.route || []).length) : 0;
   }
 }
+const play = new URLSearchParams(location.search).get('play');
+const opening = !LARGE && !['battle','skirmish','campaign'].includes(play);
+let cinema, stillFrame = false;
 function frame(now) {
   requestAnimationFrame(frame);
   const elapsed = Math.max(0, (now - last) / 1000), rdt = Math.min(.05, elapsed); last = now; frameN++;
-  tick(rdt);
-  stepCam(rdt * (G.slowT > 0 ? .6 : 1), rdt);
-  stepGhost(); draw(); stepMsg(rdt); stepWorldUI();
-  stepCut(G.cut); drawFlags(SK.points, now / 1000); drawMarks(now / 1000); drawPins(now / 1000); drawRising(buildings, now / 1000);
-  const fp = G.phase === 'battle' && ui.build && ui.hover; drawFootprint(fp ? ui.build : null, fp && ui.hover[0], fp && ui.hover[1], fp && canBuild(0, ui.build, ui.hover[0], ui.hover[1]) === true);
-  if (G.phase === 'battle') follow();
-  const war = G.phase === 'battle', bs = war && ui.bsel && !ui.bsel.dead ? ui.bsel : null, picked = war && (ui.group.length || bs) && !G.plansOn;   // in battle the selected squads' orders show
-  const rally = bs ? (() => { const [x, z, nx, nz] = doorSpot(bs); return [{ team: bs.team, x, z, grp: -99, route: [bs.rally || [x + nx * 6, z + nz * 6]] }]; })() : [];   // a selected building: the way to its rally point
-  drawRoutes((picked ? G.placements.filter(p => ui.group.includes(p.grp)) : G.cp ? G.placements.filter(p => p.team === 0) : G.placements).concat(rally), bs ? [-99] : ui.group,   // the campaign: red's plans are the enemy's
-    G.phase === 'setup' ? 1 : picked ? .9 : G.plansOn ? .6 : war ? Math.max(0, 1 - G.time / 2) : 0,
-    (G.phase === 'setup' || war) && ui.group.length ? ui.aim : null, G.phase === 'setup' || war ? ui.draft : null, G.phase !== 'setup');   // routes fade out as the battle starts
+  if (document.hidden) return;
+  if (cinema) {
+    const dt = cinema(rdt);
+    if (!dt && stillFrame) return;
+    stillFrame = !dt;
+    if (dt) tick(dt);
+    cam.shake = 0;
+    stepCam(dt, dt);
+    draw();
+  } else {
+    tick(rdt);
+    stepCam(rdt * (G.slowT > 0 ? .6 : 1), rdt);
+    stepGhost(); draw(); stepMsg(rdt); stepWorldUI();
+    stepCut(G.cut); drawFlags(SK.points, now / 1000); drawMarks(now / 1000); drawPins(now / 1000); drawRising(buildings, now / 1000);
+    const fp = G.phase === 'battle' && ui.build && ui.hover; drawFootprint(fp ? ui.build : null, fp && ui.hover[0], fp && ui.hover[1], fp && canBuild(0, ui.build, ui.hover[0], ui.hover[1]) === true);
+    if (G.phase === 'battle') follow();
+    const war = G.phase === 'battle', bs = war && ui.bsel && !ui.bsel.dead ? ui.bsel : null, picked = war && (ui.group.length || bs) && !G.plansOn;   // in battle the selected squads' orders show
+    const rally = bs ? (() => { const [x, z, nx, nz] = doorSpot(bs); return [{ team: bs.team, x, z, grp: -99, route: [bs.rally || [x + nx * 6, z + nz * 6]] }]; })() : [];   // a selected building: the way to its rally point
+    drawRoutes((picked ? G.placements.filter(p => ui.group.includes(p.grp)) : G.cp ? G.placements.filter(p => p.team === 0) : G.placements).concat(rally), bs ? [-99] : ui.group,   // the campaign: red's plans are the enemy's
+      G.phase === 'setup' ? 1 : picked ? .9 : G.plansOn ? .6 : war ? Math.max(0, 1 - G.time / 2) : 0,
+      (G.phase === 'setup' || war) && ui.group.length ? ui.aim : null, G.phase === 'setup' || war ? ui.draft : null, G.phase !== 'setup');   // routes fade out as the battle starts
+  }
   uploadLayers();
   const moving = G.phase === 'battle' || chunks.length > 0 || getPc() > 0;
   if (S.shadowDirty || (moving && frameN % (quality === 'max' ? 1 : quality === 'performance' || fps < 40 ? 3 : 1) === 0)) { renderer.shadowMap.needsUpdate = true; S.shadowDirty = false; }
   renderFrame(zoomK());
-  if (G.phase !== 'setup') drawBattle(G.time, G.speed, G.mode === 'skirmish');
+  if (!cinema && G.phase !== 'setup') drawBattle(G.time, G.speed, G.mode === 'skirmish');
   fpsN++; if ((fpsT += Math.min(1, elapsed)) > .5) {
     fps = Math.round(fpsN / fpsT); fpsT = fpsN = 0;
     if (quality === 'auto' && !document.hidden) {
@@ -698,12 +713,12 @@ let savedQuality;
 try { savedQuality = localStorage.getItem('vf.graphics'); } catch {}
 setQuality(['max','performance'].includes(savedQuality) ? savedQuality : 'auto');
 addEventListener('resize', resize);
-const wake = () => audioInit(); addEventListener('pointerdown', wake, true); addEventListener('keydown', wake, true);
+const wake = () => { if (!opening) audioInit(); }; addEventListener('pointerdown', wake, true); addEventListener('keydown', wake, true);
 groundSetup();
 S.tod = 0; setTod(0); fogFit();
 makeThumbs();
 initUI(actions);
-bindCam(renderer.domElement); bindBoard(renderer.domElement); bindKeys();
+if (!opening) { bindCam(renderer.domElement); bindBoard(renderer.domElement); bindKeys(); }
 resetWorld(); setPhase('setup'); frameMap();
 if (LARGE) {
   ui.budget = 2;
@@ -739,6 +754,11 @@ function orientBoard() {
 orientBoard();
 matchMedia('(orientation: portrait)').addEventListener('change', () => { if (G.phase === 'setup') orientBoard(); });
 cam.tx = cam.gx; cam.tz = cam.gz; cam.dist = 160; cam.pitch = 1.2; cam.yaw = -1.4;   // the opening shot sweeps down onto the board
+if (opening) {
+  const { startTitle } = await import('./title.js?v=15');
+  cinema = startTitle(actions, demolish);
+} else if (play === 'campaign') actions.campaign();
+else if (play === 'skirmish') actions.setMode(1);
 await initTilt();
 requestAnimationFrame(frame);
 document.getElementById('boot').classList.add('gone');
