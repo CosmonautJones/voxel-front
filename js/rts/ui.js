@@ -274,9 +274,9 @@ export function refresh() {
   document.body.toggleAttribute('data-sel', ui.group.length > 0);
   $('plans').classList.toggle('on', A.plansOn());
   $('dir').classList.toggle('on', cam.director);
-  $('fight').disabled = !(alive(0) && alive(1)); $('fight').textContent = sk ? 'START' : A.breakwater() ? 'LAND' : 'FIGHT';
+  $('fight').disabled = !(alive(0) && alive(1)); $('fight').textContent = A.frontlines()?'DEPLOY':sk ? 'START' : A.breakwater() ? 'LAND' : 'FIGHT';
   if (cs === 'deploy') { const n = A.campCards().filter(c => A.placedCard(c.key)).length; $('fightHint').textContent = n ? `${n} of up to ${A.mission().cap} squads on the table` : 'Set your squads down in the blue zone'; }
-  else $('fightHint').textContent = A.breakwater() && alive(0) ? 'Hold two crossings for 40s' : sk ? 'Each side starts with an HQ, two rifle squads and engineers' : alive(0) && alive(1) ? 'Both armies are ready' : !alive(0) && !alive(1) ? 'Place both armies, or press Auto-fill for each side' : `${TEAMS[alive(0) ? 1 : 0].name} has no army yet`;
+  else $('fightHint').textContent = A.frontlines()?'Choose your starting position':A.breakwater() && alive(0) ? 'Hold two crossings for 40s' : sk ? 'Each side starts with an HQ, two rifle squads and engineers' : alive(0) && alive(1) ? 'Both armies are ready' : !alive(0) && !alive(1) ? 'Place both armies, or press Auto-fill for each side' : `${TEAMS[alive(0) ? 1 : 0].name} has no army yet`;
 }
 
 // ───────────────────────── the campaign's panels: the Campaign screen (missions, company, requisition), the briefing and
@@ -419,6 +419,7 @@ export function bindBoard(el) {
   });
   el.addEventListener('pointerleave', () => { const was = shown(); ui.hover = null; ui.aim = null; if (shown() !== was) cards(); });
   el.addEventListener('pointerdown', e => {
+    if(A.frontlines() && A.phase()==='setup') return;
     if (e.pointerType === 'touch' && !e.isPrimary) { cancel(); return; }
     const add = e.ctrlKey || e.metaKey;
     down = [e.clientX, e.clientY, e.button, performance.now(), e.shiftKey, add]; path = null; ui.draft = null;
@@ -593,6 +594,7 @@ function tryPlace(x, z) {   // the zone the unit is dropped in decides its side
   A.place(ui.tool, t, x, z); ui.team = t; refresh();
 }
 export function stepGhost() {
+  if(A.frontlines()) return;
   pollHover();
   if (A.inCamp()) {
     const c = A.campScreen() === 'deploy' && ui.hover && !ui.group.length && ui.card && !A.placedCard(ui.card) && A.campCards().find(c => c.key === ui.card);
@@ -605,6 +607,8 @@ export function stepGhost() {
 // ───────────────────────── keys
 export function bindKeys() {
   addEventListener('keydown', e => {
+    if(A.frontlines()?.cards) return;
+    if(A.frontlines() && A.phase()==='setup' && !['Space','Escape','KeyL','KeyT','KeyV'].includes(e.code)) return;
     // The camera listens first. Reserve F for groups, including held-key repeats.
     if (e.code === 'KeyF' && ui.group.length > 1) cam.keys.KeyF = false;
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.repeat) return;

@@ -2,7 +2,9 @@
 
 A tilt-shift real-time strategy game on a destructible voxel engine: a battle simulator, a skirmish against a red commander with supply, bases and production, and a campaign, The Long Week, fought by one company that carries its veterans from mission to mission.
 
-**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.10.0 adds [Operation Breakwater](https://travisjohnjones.com/voxel-front/index.html?front=large) for 546 units and a [910-unit preset](https://travisjohnjones.com/voxel-front/index.html?front=large&army=mass).
+**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.11.0 adds [Frontlines](https://travisjohnjones.com/voxel-front/index.html?front=waves&op=advance), a five-wave run on the 224 m maps. See [operations, card rules and expansion plan](docs/frontlines.md).
+
+Version 0.10.0 introduced [Operation Breakwater](https://travisjohnjones.com/voxel-front/index.html?front=large) for 546 units and a [910-unit preset](https://travisjohnjones.com/voxel-front/index.html?front=large&army=mass).
 
 Press **Land** to play or watch. Blue must hold two of three crossings together for 40 uninterrupted seconds before the four-minute clock runs out. Red can retake crossings. Elimination also ends the game. A local infantry majority moves each capture bar. Taking down the rooftop turret doubles Blue's capture speed at that crossing. Tap Quarry, Causeway or Orchard to watch a sector, then tap again to see the whole board. Clear Red to return to sandbox rules.
 

@@ -17,6 +17,10 @@ module.exports = async (page, t) => {
       return panel.scrollWidth <= innerWidth && panel.scrollHeight <= innerHeight && last.right <= innerWidth;
     }), 'menu fits ' + width + 'x' + height);
   }
+  await page.click('#openWaves');
+  await page.click('#waveNav [data-army=mass]');
+  t.ok(await page.evaluate(()=>[...document.querySelectorAll('#waveNav a')].filter(a=>a.search.includes('army=mass')).length===3),'all operations accept large armies');
+  await page.keyboard.press('Escape');
   await page.click('#openGrand');
   t.ok(await page.isVisible('#largeNav') && !(await page.isVisible('#playNav')), 'large battle picker');
   await page.keyboard.press('Escape');

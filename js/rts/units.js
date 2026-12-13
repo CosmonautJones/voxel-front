@@ -1,6 +1,6 @@
 // ───────────────────────── the armies: placement, the battle AI, weapons, projectiles, blasts and deaths
 import * as THREE from 'three';
-import { VS, NS, STEEL, GLASS, hash3 } from '../constants.js';
+import { MASS, VS, NS, STEEL, GLASS, hash3 } from '../constants.js';
 import { fuelQ } from '../state.js';
 import { scene, camera } from '../render.js';
 import { W, idx, addVox, delVox, raycast, damageSphere, solidW } from '../world.js';
@@ -31,7 +31,8 @@ let clock = 0, nextId = 1, nextGrp = 1;
 const tmp = { x: 0, z: 0, d: 0 };
 
 // ───────────────────────── instanced infantry: one mesh per side and weapon for bodies, one per side for legs
-const MAXI = 700;
+// In wave mode the fallen remain on the board alongside new arrivals.
+const MAXI = MASS && new URLSearchParams(location.search).get('front')==='waves' ? 1200 : 700;
 const bodyIM = {}, legIM = [];
 for (let t = 0; t < 2; t++) {
   for (const k of ['rifle', 'rocket', 'sniper', 'engineer']) for (const h of ['', 'h', 'd']) { const m = new THREE.InstancedMesh(h === 'h' ? headlessGeo(t, k) : soldierGeo(t, k, h !== 'd'), VOXM, MAXI); m.count = 0; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); bodyIM[t + k + h] = m; }
@@ -1142,7 +1143,7 @@ export function draw() {
     if (u.alive && nr < MAXI * 2) {
       const r = u.T.r + (u.kind === 'inf' ? .12 : .35);
       ringIM.setMatrixAt(nr, M1.compose(V1.set(u.x, u.y + .05, u.z), Q.identity(), S1.set(r, 1, r)));
-      C1.set(TEAMS[u.team].ring); ringIM.setColorAt(nr++, C1);
+      C1.set(u.ally ? 0x36ffa0 : TEAMS[u.team].ring); ringIM.setColorAt(nr++, C1);
     }
     if (u.alive && u.vetRank && !chevSeen.has(u.grp) && nc < 297) {   // the squad's first man alive carries its rank
       chevSeen.add(u.grp); const y0 = u.y + (u.kind === 'inf' ? 2.3 : u.kind === 'tank' ? 3.1 : 2.5);

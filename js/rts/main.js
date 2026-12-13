@@ -1,4 +1,7 @@
 // ───────────────────────── Voxel Front: a tilt-shift battle simulator on the demolition engine
+import { operation } from './frontlines.js';
+import { initWaveUI, drawWaveUI } from './waveui.js';
+import { drawScenery } from './scenery.js';
 import * as THREE from 'three';
 import { LARGE, MASS, STEP, TOD } from '../constants.js';
 import { S, hooks, fuelQ, timers, runTimers } from '../state.js';
@@ -206,11 +209,12 @@ function syncPlacements() {   // keep the list of placements in step with what i
 
 // ───────────────────────── phases
 function setPhase(p) {
-  G.phase = p; zoneMeshes.forEach(m => { m.visible = p === 'setup'; }); setRings(p === 'setup' ? .7 : .42);
+  G.phase = p; zoneMeshes.forEach(m => { m.visible = !run && p === 'setup'; }); setRings(p === 'setup' ? .7 : .42);
   if (p !== 'setup') ui.hover = null;
   refresh();
 }
 const actions = {
+  frontlines:()=>run?.state,
   breakwater: () => landing.points.length>0,
   setQuality, quality: () => quality,
   phase: () => G.phase, map: () => G.map, speed: () => G.speed, mode: () => G.mode,
@@ -389,7 +393,7 @@ const actions = {
   buildTime: t => BUILD_T[t],
   buildingKinds: () => KINDS,
   // whether the player can give this squad orders: any squad in setup, and in battle any squad except the enemy's in a skirmish
-  commandable(g) { const p = actions.placementOf(g); return !!p && p.mount==null && (G.mode !== 'skirmish' && !G.cp || p.team === 0); },   // in a skirmish, setup too: your own only
+  commandable(g) { const p = actions.placementOf(g); return !!p && (!run || !p.team && !p.ally) && p.mount==null && (G.mode !== 'skirmish' && !G.cp || p.team === 0); },   // in a skirmish, setup too: your own only
   toggleCut() { G.cut = !G.cut; say(G.cut ? 'Cutaway on' : 'Cutaway off', 1.2); },
   togglePlans() { G.plansOn = !G.plansOn; say(G.plansOn ? 'Plans shown' : 'Plans hidden', 1); refresh(); },
   plansOn: () => G.plansOn,
@@ -409,11 +413,12 @@ const actions = {
       if (p.crossing && p.autoEnd===p.route?.at(-1) && plans.has(p.grp)) Object.assign(plans.get(p.grp),{forced:true,keep:true});
     }
     if (G.mode === 'skirmish') { setDifficulty(G.diff, 1, !!G.mission?.harder); startSkirmish(); resetCommander(); } setPhase('battle'); setSpeed(1);
-    say(landing.points.length ? 'Hold two crossings for 40s' : 'Battle!', 1.8); hotspot(MAP_M / 2, MAP_M / 2, 1);
+    if(run) run.start();
+    else say(landing.points.length ? 'Hold two crossings for 40s' : 'Battle!', 1.8); hotspot(MAP_M / 2, MAP_M / 2, 1);
   },
   setSpeed,
-  rematch() { actions.edit(); actions.fight(); },
-  edit() { hideEnd(); clearMarks(); if (G.saved) { G.placements = G.saved; G.saved = null; } resetWorld(); respawn(); syncPlacements(); setPhase('setup'); },
+  rematch() { if(run) return location.reload(); actions.edit(); actions.fight(); },
+  edit() { if(run) return location.assign('?'); hideEnd(); clearMarks(); if (G.saved) { G.placements = G.saved; G.saved = null; } resetWorld(); respawn(); syncPlacements(); setPhase('setup'); },
   // conditions: part of the setup, like the map; fixed once the battle starts
   cond: () => cond.i,
   diff: () => G.diff,
@@ -619,6 +624,7 @@ function setQuality(mode) {
 }
 let objOn = false, objT = 0;
 function tick(rdt) {
+  if(run?.state.cards) return;
   if (obj.on !== objOn || obj.on && (objT -= rdt) <= 0) { objOn = obj.on; objT = .25; showObjs(obj.on ? objLines() : null); }   // the objective lines, four times a second
   let sp = G.phase === 'battle' ? G.speed : 1;
   if (G.slowT > 0) { G.slowT -= rdt; sp *= .3; }
@@ -647,6 +653,12 @@ function tick(rdt) {
     const a0 = alive(0), a1 = alive(1), w = G.mode === 'skirmish' && !G.mission && !G.endT ? skirmishWinner(dt, units, buildings) : null;
     if (G.mission) { if (G.mode !== 'skirmish' && SK.points.length) stepPoints(dt, units); const res = stepObjectives(dt); if (res && !G.endT) { G.endT = .01; G.slowT = 1.6; G.win = res.win ? 0 : 1; } }   // a mission: its objectives decide it
     else if (G.mode === 'skirmish') { if (w != null) { G.endT = .01; G.slowT = 1.6; G.win = w; } }   // a skirmish: until a side is out (skirmishWinner), no time limit
+    else if (run) {
+      if (!G.endT) {
+        const winner=run.step(dt);
+        if(winner!=null){ G.endT=.01; G.win=winner; G.slowT=1.6; }
+      }
+    }
     else if (landing.points.length) {
       if (!G.endT) {
         const objective = stepLanding(dt,units);
@@ -656,7 +668,13 @@ function tick(rdt) {
     }
     else if (stalemate(), (!a0 || !a1) && !G.endT) { G.endT = .01; G.slowT = 1.6; G.win = a0 ? 0 : a1 ? 1 : -1; }
     else if (G.time > (LARGE ? 600 : 300) && !G.endT) { const s0 = strength(0), s1 = strength(1); G.endT = .01; G.win = s0 > s1 * 1.05 ? 0 : s1 > s0 * 1.05 ? 1 : -2; }   // five minutes in, the stronger side has it
-    if (G.endT && (G.endT += rdt) > 3.2) { G.phase = 'over'; refresh(); if (G.cp) debrief(); else { showEnd(G.win, G.time, G.blocks0 - LS.m.count - LG.m.count); if (landing.points.length) reportLanding(G.win,!alive(0)||!alive(1)); } }
+    if (G.endT && (G.endT += rdt) > 3.2) { G.phase = 'over'; refresh(); if (G.cp) debrief(); else { showEnd(G.win, G.time, G.blocks0 - LS.m.count - LG.m.count); if(run){
+      const w=run.state;
+      document.getElementById('endT').textContent=G.win===0?'Operation complete':'Line broken';
+      document.getElementById('endP').textContent=w.name+' / Wave '+w.wave+' of 5 / '+w.history.length+' cards played';
+      document.getElementById('edit').textContent='Main menu';
+    }
+    if (landing.points.length) reportLanding(G.win,!alive(0)||!alive(1)); } }
   }
 }
 
@@ -722,8 +740,11 @@ function follow() {
     p.x = L.x; p.z = L.z; p.done = pl ? Math.min(pl.i, (p.route || []).length) : 0;
   }
 }
+const query=new URLSearchParams(location.search);
+const run=query.get('front')==='waves' ? operation(query.get('op'),G,actions) : null;
 const play = new URLSearchParams(location.search).get('play');
 if (MAP_M > 160 && new URLSearchParams(location.search).get('map') === 'valley') G.map=1;
+if(run) G.map=run.map;
 const clash = MAP_M > 160 && new URLSearchParams(location.search).get('start') === 'clash';
 const opening = !LARGE && !['battle','skirmish','campaign'].includes(play);
 let cinema, stillFrame = false;
@@ -744,7 +765,7 @@ function frame(now) {
     stepCam(rdt * (G.slowT > 0 ? .6 : 1), rdt);
     trackMix(cam);
     stepGhost(); draw(); stepMsg(rdt); stepWorldUI();
-    stepCut(G.cut); drawLanding(G.phase,G.time,G.plansOn); drawFlags(landing.points.length ? landing.points : SK.points, now / 1000); drawMarks(now / 1000); drawPins(now / 1000); drawRising(buildings, now / 1000);
+    stepCut(G.cut); drawLanding(G.phase,G.time,G.plansOn); drawFlags(run ? run.state.flags : landing.points.length ? landing.points : SK.points, now / 1000); drawMarks(now / 1000); drawPins(now / 1000); drawRising(buildings, now / 1000);
     const fp = G.phase === 'battle' && ui.build && ui.hover; drawFootprint(fp ? ui.build : null, fp && ui.hover[0], fp && ui.hover[1], fp && canBuild(0, ui.build, ui.hover[0], ui.hover[1]) === true);
     if (G.phase === 'battle') follow();
     const war = G.phase === 'battle', bs = war && ui.bsel && !ui.bsel.dead ? ui.bsel : null, picked = war && (ui.group.length || bs) && !G.plansOn;   // in battle the selected squads' orders show
@@ -752,6 +773,10 @@ function frame(now) {
     drawRoutes((picked ? G.placements.filter(p => ui.group.includes(p.grp)) : G.cp ? G.placements.filter(p => p.team === 0) : G.placements).concat(rally), bs ? [-99] : ui.group,   // the campaign: red's plans are the enemy's
       G.phase === 'setup' ? 1 : picked ? .9 : G.plansOn ? .6 : war ? Math.max(0, 1 - G.time / 2) : 0,
       (G.phase === 'setup' || war) && ui.group.length ? ui.aim : null, G.phase === 'setup' || war ? ui.draft : null, G.phase !== 'setup');   // routes fade out as the battle starts
+  }
+  if (run) {
+    drawWaveUI(G.phase==='over'?null:run.state);
+    drawScenery(G.time,G.map);
   }
   drawSurf(now/1000);
   uploadLayers();
@@ -789,7 +814,7 @@ makeThumbs();
 initUI(actions);
 if (!opening) { bindCam(renderer.domElement); bindBoard(renderer.domElement); bindKeys(); }
 resetWorld(); setPhase('setup'); frameMap();
-if (LARGE) {
+if (LARGE && !run) {
   ui.budget = 2;
   // An editable opening. The first wave starts on the sand, the second behind it.
   const rows = MASS ? 20 : 12;
@@ -879,7 +904,13 @@ function orientBoard() {
   }
 }
 orientBoard();
-matchMedia('(orientation: portrait)').addEventListener('change', () => { if (G.phase === 'setup') orientBoard(); });
+if(run){
+  document.body.dataset.frontlines='';
+  const deploy=i=>{run.deploy(i);refresh();drawWaveUI(run.state);};
+  initWaveUI(id=>{run.pick(id);drawWaveUI(run.state);},deploy);
+  deploy(run.state.role==='Attack'?1:0);
+}
+matchMedia('(orientation: portrait)').addEventListener('change', () => { if (G.phase === 'setup') { orientBoard(); if(run) cam.gdist=innerWidth<innerHeight?204:146; } });
 cam.tx = cam.gx; cam.tz = cam.gz; cam.dist = 160; cam.pitch = 1.2; cam.yaw = -1.4;   // the opening shot sweeps down onto the board
 if (opening) {
   const { startTitle } = await import('./title.js?v=17');
@@ -892,7 +923,7 @@ document.getElementById('boot').classList.add('gone');
 
 // ───────────────────────── console and test hooks
 window.RTS = {
-  G, units, stats, actions, cam, TS, S, ui, landing,
+  G, units, stats, actions, cam, TS, S, ui, landing, frontlines:run?.state,
   camera, toScreen,
   place: (type, team, x, z) => { if (G.mode === 'skirmish' || !canPlace(type, team, x, z)) return false; actions.place(type, team, x, z); refresh(); return true; },
   autofill: t => autofill(t),

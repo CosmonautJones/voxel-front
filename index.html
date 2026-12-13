@@ -387,6 +387,46 @@
     #titleNav header{font-size:11px}
     #titleNav nav{gap:2px}
   }
+  #titleNav #openWaves{gap:10px}
+  #openWaves small{font-size:11px;letter-spacing:.12em;text-transform:uppercase}
+  #titleNav:has(#waveNav:not([hidden])){width:min(85vw,410px)}
+  #titleNav:has(#waveNav:not([hidden]))>:is(h1,header){display:none}
+  #waveNav{padding:clamp(14px,2vw,24px);border:1px solid #f2f5fa30;border-top:3px solid var(--gold);background:linear-gradient(130deg,#192833f7,#09111af2);box-shadow:0 14px 60px #03080b55}
+  #waveNav .waveHeading,#waveNav .waveScale,#backWaves{display:flex;align-items:center;justify-content:space-between;gap:6px}
+  #waveNav h2{color:var(--gold);font-size:clamp(21px,4vh,29px);letter-spacing:.045em;font-weight:800;margin:0}
+  #waveNav button{min-height:44px;font-size:15px;font-weight:700}
+  #waveNav button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  #waveNav #backWaves svg{width:16px}
+  #waveNav p{margin:4px 0 16px;color:#e4ecf6;font-size:15px;line-height:1.4}
+  #waveNav .waveScale{background:#07121c;border:1px solid #ffffff24;padding:3px;margin-bottom:15px;gap:3px}
+  #waveNav .waveScale button{flex:1;color:#c7d4dd}
+  #waveNav .waveScale button[aria-pressed=true]{background:#314655;color:white;box-shadow:inset 0 -2px var(--gold)}
+  #waveNav button:hover{color:var(--gold)}
+  #titleNav #waveNav a{min-height:68px;padding:6px 12px;gap:13px;border-left:3px solid #6fa8cf;box-sizing:border-box;background:#ffffff09;color:white;box-shadow:none;font-size:20px}
+  #titleNav #waveNav a:is(:hover,:focus-visible){border-color:var(--gold);background-color:#ffffff19}
+  #titleNav #waveNav a:first-child{border-color:var(--gold)}
+  #waveNav a svg{color:#99cff5}
+  #waveNav a:first-child svg{color:var(--gold)}
+  #waveNav a small{display:block;font-size:14px;color:#c3d2dd;font-weight:500}
+  @media(orientation:landscape) and (min-height:541px) and (max-height:620px){
+    #titleNav{padding-block:3vh}
+    #titleNav h1{font-size:min(10vw,13vh)}
+  }
+  @media(orientation:landscape) and (max-height:540px){
+    #titleNav:has(#waveNav:not([hidden])){width:min(68vw,420px);padding-block:4px}
+    #waveNav{padding:6px 14px}
+    #waveNav .waveScale,#waveNav p{margin:0 0 5px}
+    #titleNav #waveNav a{min-height:48px;padding-block:3px;font-size:17px}
+    #waveNav button{min-height:38px}
+    #titleNav:has(#playNav:not([hidden])) h1{display:flex;gap:.15em;font-size:min(6vw,11vh);margin:.12em 0 .24em}
+    #titleNav:has(#playNav:not([hidden])) nav>*{min-height:clamp(34px,11vh,44px)}
+    #cinema span{display:none}
+  }
+  @media(orientation:portrait) and (max-height:640px){
+    #titleNav:has(#waveNav:not([hidden])){width:93vw;padding-block:58px max(8px,env(safe-area-inset-bottom))}
+    #waveNav p,#waveNav .waveScale{margin-bottom:8px}
+    #titleNav #waveNav a{min-height:60px;font-size:18px;gap:9px;padding-inline:8px}
+  }
   @media(prefers-reduced-motion:no-preference){
     #titleNav{animation:arrive .85s ease-out both}
     @keyframes arrive{from{opacity:0;transform:translateY(14px)}}
@@ -420,10 +460,14 @@
   @media(max-height:520px){#landing{top:calc(var(--top) + 52px)}#landing header strong{font-size:10px}}
   @media(max-width:599px){#landing{top:calc(var(--top) + 134px)}body[data-phase=setup] #landing{top:calc(var(--top) + 154px)}}
 </style>
-</head>
+<style>
+body[data-frontlines] :is(#deployBox,#hub,#armiesBox,#undo,#army){display:none!important}
+body[data-frontlines] #tray{max-width:95vw}
+body[data-frontlines] #go{align-items:center}
+</style></head>
 <body data-phase="setup">
 <div class="shade" id="shadeT"></div><div class="shade" id="shadeB"></div><div class="shade" id="shadeL"></div>
-<div id="brand"><b>VOXEL FRONT</b><span>Tilt-shift RTS <i>v0.10.0</i></span></div>
+<div id="brand"><b>VOXEL FRONT</b><span>Tilt-shift RTS <i>v0.11.0</i></span></div>
 
 <div id="screenShade" hidden></div>
 <button id="hub" aria-controls="army" aria-expanded="false"><span aria-hidden="true">☰</span> Menu <small id="currentField"></small></button>
@@ -507,12 +551,29 @@
     <header><svg viewBox="0 0 48 24" fill="currentColor" aria-hidden="true"><path d="M24 1l3 7 8 1-6 5 2 8-7-4-7 4 2-8-6-5 8-1zM0 7h12l4 4H4zm4 7h11l-1 4H8zM48 7H36l-4 4h12zm-4 7H33l1 4h6z"/></svg>Miniature warfare</header>
     <h1>VOXEL <span>FRONT</span></h1>
     <nav id="playNav" aria-label="Play Voxel Front">
+      <button id="openWaves" aria-controls="waveNav" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h12v15H4zM8 3h12v14M7 15l3-4 3 4"/></svg>Frontlines <small>5 waves</small></button>
       <a href="?play=battle"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3v18l15-9z"/></svg>Battle sandbox</a>
       <a href="?play=skirmish"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l9-6 9 6M3 18l9-6 9 6"/></svg>Skirmish</a>
       <a href="?play=campaign"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 22V3q4-2 8 0t7 0v11q-4 2-8 0t-7 0"/></svg>Campaign</a>
       <button id="openGrand" aria-controls="largeNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 6l6-3 8 3 6-3v15l-6 3-8-3-6 3zM8 3v15m8 3V6"/></svg>Large battles</button>
       <button id="titleSettings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h5m4 0h9M3 12h10m4 0h4M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg>Settings</button>
     </nav>
+    <section id="waveNav" aria-labelledby="waveTitle" hidden>
+      <div class="waveHeading">
+        <h2 id="waveTitle">Frontlines</h2>
+        <button id="backWaves" aria-label="Back to main menu"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 3l-7 7 7 7M2 10h16"/></svg>Back</button>
+      </div>
+      <p>Lead your army through five waves. Between waves, pick one of three random cards.</p>
+      <div class="waveScale" role="group" aria-label="Army size">
+        <button data-army="regular" aria-pressed="true">Standard</button>
+        <button data-army="mass" aria-pressed="false">Large</button>
+      </div>
+      <nav aria-label="Choose an operation">
+        <a href="?front=waves&amp;op=advance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m3 6 7 6-7 6m9-12 7 6-7 6"/></svg><span>Advance<small>Capture three flags and defend between pushes.</small></span></a>
+        <a href="?front=waves&amp;op=defend"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2 3 5v6q0 7 9 11 9-4 9-11V5zM7 11h10"/></svg><span>Hold the line<small>Protect the village green for five waves.</small></span></a>
+        <a href="?front=waves&amp;op=surround"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m8 2 4 4 4-4M8 22l4-4 4 4M2 8l4 4-4 4m20-8-4 4 4 4"/></svg><span>Surrounded<small>Hold the market with Green allies.</small></span></a>
+      </nav>
+    </section>
     <nav id="largeNav" aria-label="Large battles" hidden>
       <a href="?front=grand&amp;start=clash">Street clash <small>546 units</small></a>
       <a href="?front=grand">Iron Junction <small>224²</small></a>
@@ -523,10 +584,39 @@
   </div>
   <div id="cinema"><span><b>01</b> &nbsp; Village</span><button id="pauseScene" aria-label="Pause scene">Ⅱ</button></div>
 </main>
+<script>
+  (() => {
+    const picker = document.getElementById('waveNav');
+    const start = document.getElementById('openWaves');
+    const sizes = picker.querySelectorAll('[data-army]');
+    const show = open => {
+      document.getElementById('playNav').hidden = open;
+      picker.hidden = !open;
+      start.setAttribute('aria-expanded', String(open));
+      (open ? picker.querySelector('[aria-pressed=true]') : start).focus();
+    };
+    start.onclick = () => show(true);
+    document.getElementById('backWaves').onclick = () => show(false);
+    window.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || picker.hidden) return;
+      e.stopImmediatePropagation();
+      show(false);
+    }, true);
+    for (const button of sizes) button.onclick = () => {
+      for (const b of sizes) b.setAttribute('aria-pressed', String(b === button));
+      for (const link of picker.querySelectorAll('a')) {
+        const query = new URLSearchParams(link.search);
+        if (button.dataset.army === 'mass') query.set('army', 'mass');
+        else query.delete('army');
+        link.setAttribute('href', '?' + query);
+      }
+    };
+  })();
+</script>
 <div id="boot"><div><b>VOXEL FRONT</b><span>Setting out the table</span></div></div>
 
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","./js/audio.js":"./js/audio.js?v=23","./js/buildings.js":"./js/buildings.js?v=17","./js/constants.js":"./js/constants.js?v=17","./js/fx.js":"./js/fx.js?v=23","./js/matter.js":"./js/matter.js?v=17","./js/physics.js":"./js/physics.js?v=23","./js/render.js":"./js/render.js?v=21","./js/state.js":"./js/state.js?v=17","./js/world.js":"./js/world.js?v=23","./js/rts/surf.js":"./js/rts/surf.js?v=24","./js/rts/landing.js":"./js/rts/landing.js?v=24","./js/rts/emplacements.js":"./js/rts/emplacements.js?v=24","./js/rts/body.js":"./js/rts/body.js?v=24","./js/rts/grenades.js":"./js/rts/grenades.js?v=24","./js/rts/tactics.js":"./js/rts/tactics.js?v=24","./js/rts/config.js":"./js/rts/config.js?v=24","./js/rts/models.js":"./js/rts/models.js?v=24","./js/rts/nav.js":"./js/rts/nav.js?v=24","./js/rts/map.js":"./js/rts/map.js?v=24","./js/rts/post.js":"./js/rts/post.js?v=24","./js/rts/camera.js":"./js/rts/camera.js?v=24","./js/rts/units.js":"./js/rts/units.js?v=24","./js/rts/ui.js":"./js/rts/ui.js?v=24","./js/rts/cover.js":"./js/rts/cover.js?v=24","./js/rts/sites.js":"./js/rts/sites.js?v=24","./js/rts/routes.js":"./js/rts/routes.js?v=24","./js/rts/routedraw.js":"./js/rts/routedraw.js?v=24","./js/rts/terrain.js":"./js/rts/terrain.js?v=24","./js/rts/select.js":"./js/rts/select.js?v=24","./js/rts/smoke.js":"./js/rts/smoke.js?v=24","./js/rts/conditions.js":"./js/rts/conditions.js?v=24","./js/rts/breach.js":"./js/rts/breach.js?v=24","./js/rts/spots.js":"./js/rts/spots.js?v=24","./js/rts/cutaway.js":"./js/rts/cutaway.js?v=24","./js/rts/skirmish.js":"./js/rts/skirmish.js?v=24","./js/rts/bases.js":"./js/rts/bases.js?v=24","./js/rts/flags.js":"./js/rts/flags.js?v=24","./js/rts/footprint.js":"./js/rts/footprint.js?v=24","./js/rts/commander.js":"./js/rts/commander.js?v=24","./js/rts/campaign.js":"./js/rts/campaign.js?v=24","./js/rts/veteran.js":"./js/rts/veteran.js?v=24","./js/rts/objectives.js":"./js/rts/objectives.js?v=24","./js/rts/waves.js":"./js/rts/waves.js?v=24","./js/rts/wavemark.js":"./js/rts/wavemark.js?v=24","./js/rts/pennant.js":"./js/rts/pennant.js?v=24","./js/rts/worldui.js":"./js/rts/worldui.js?v=24"}}</script>
+<script type="importmap">{"imports":{"./js/rts/frontlines.js":"./js/rts/frontlines.js?v=25","./js/rts/waveui.js":"./js/rts/waveui.js?v=25","./js/rts/scenery.js":"./js/rts/scenery.js?v=25","three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","./js/audio.js":"./js/audio.js?v=23","./js/buildings.js":"./js/buildings.js?v=17","./js/constants.js":"./js/constants.js?v=25","./js/fx.js":"./js/fx.js?v=23","./js/matter.js":"./js/matter.js?v=17","./js/physics.js":"./js/physics.js?v=23","./js/render.js":"./js/render.js?v=21","./js/state.js":"./js/state.js?v=17","./js/world.js":"./js/world.js?v=23","./js/rts/surf.js":"./js/rts/surf.js?v=25","./js/rts/landing.js":"./js/rts/landing.js?v=25","./js/rts/emplacements.js":"./js/rts/emplacements.js?v=25","./js/rts/body.js":"./js/rts/body.js?v=25","./js/rts/grenades.js":"./js/rts/grenades.js?v=25","./js/rts/tactics.js":"./js/rts/tactics.js?v=25","./js/rts/config.js":"./js/rts/config.js?v=25","./js/rts/models.js":"./js/rts/models.js?v=25","./js/rts/nav.js":"./js/rts/nav.js?v=25","./js/rts/map.js":"./js/rts/map.js?v=25","./js/rts/post.js":"./js/rts/post.js?v=25","./js/rts/camera.js":"./js/rts/camera.js?v=25","./js/rts/units.js":"./js/rts/units.js?v=25","./js/rts/ui.js":"./js/rts/ui.js?v=25","./js/rts/cover.js":"./js/rts/cover.js?v=25","./js/rts/sites.js":"./js/rts/sites.js?v=25","./js/rts/routes.js":"./js/rts/routes.js?v=25","./js/rts/routedraw.js":"./js/rts/routedraw.js?v=25","./js/rts/terrain.js":"./js/rts/terrain.js?v=25","./js/rts/select.js":"./js/rts/select.js?v=25","./js/rts/smoke.js":"./js/rts/smoke.js?v=25","./js/rts/conditions.js":"./js/rts/conditions.js?v=25","./js/rts/breach.js":"./js/rts/breach.js?v=25","./js/rts/spots.js":"./js/rts/spots.js?v=25","./js/rts/cutaway.js":"./js/rts/cutaway.js?v=25","./js/rts/skirmish.js":"./js/rts/skirmish.js?v=25","./js/rts/bases.js":"./js/rts/bases.js?v=25","./js/rts/flags.js":"./js/rts/flags.js?v=25","./js/rts/footprint.js":"./js/rts/footprint.js?v=25","./js/rts/commander.js":"./js/rts/commander.js?v=25","./js/rts/campaign.js":"./js/rts/campaign.js?v=25","./js/rts/veteran.js":"./js/rts/veteran.js?v=25","./js/rts/objectives.js":"./js/rts/objectives.js?v=25","./js/rts/waves.js":"./js/rts/waves.js?v=25","./js/rts/wavemark.js":"./js/rts/wavemark.js?v=25","./js/rts/pennant.js":"./js/rts/pennant.js?v=25","./js/rts/worldui.js":"./js/rts/worldui.js?v=25"}}</script>
 <!-- Every module address carries a version tag. The engine's tags match index.html; the battle simulator's (js/rts/) move together when any of its files change. -->
-<script type="module" src="./js/rts/main.js?v=24"></script>
+<script type="module" src="./js/rts/main.js?v=25"></script>
 </body>
 </html>
