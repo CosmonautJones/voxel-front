@@ -1,7 +1,7 @@
 import { pin } from './worldui.js';
 import { groundAt } from './nav.js';
 import { cam } from './camera.js';
-let current, beacon;
+let current, beacon, relayPin, relief;
 // Frontlines uses the existing battle controls. Only the draft takes focus.
 let hud, draft, choose, deploy, shown, last, committed;
 const style = `
@@ -109,13 +109,30 @@ export function initWaveUI(pick, onDeploy) {
     if(p) Object.assign(cam,{gx:p.x,gz:p.z,gdist:innerWidth<innerHeight?110:85,director:false});
     center.blur();
   };
-  hud.append(center);
+  relief=document.createElement('button');
+  relief.className='centerWave';
+  relief.style.cssText='margin-left:10px;color:#98edc3';
+  relief.textContent='Find allies';
+  relief.hidden=true;
+  relief.onclick=()=>{
+    const r=current?.relay;
+    if(r && !r.used) Object.assign(cam,{gx:r.x,gz:r.z,gdist:innerWidth<innerHeight?110:85,director:false});
+    relief.blur();
+  };
+  hud.append(center,relief);
   beacon=document.createElement('div');
   beacon.id='waveBeacon';
   document.body.append(hud,draft,beacon);
   pin(beacon,()=>{
     const p=current?.flags[0];
     return p && !current.cards?[p.x,groundAt(p.x,p.z)+6,p.z]:null;
+  });
+  relayPin=document.createElement('div');
+  relayPin.style.cssText='position:fixed;top:0;left:0;pointer-events:none;background:#12302ee6;color:#b0ffd8;padding:4px 7px;border:1px solid #72cd9c88;border-radius:4px;font-size:11px;font-weight:700';
+  document.body.append(relayPin);
+  pin(relayPin,()=>{
+    const r=current?.relay;
+    return r && !r.used && !current.cards?[r.x,3,r.z]:null;
   });
   draft.oncancel = e => e.preventDefault();
   window.addEventListener('keydown',e => {
@@ -150,6 +167,11 @@ export function drawWaveUI(state) {
   if (!hud) return;
   current=state;
   if(state && beacon.textContent!==state.task) beacon.textContent=state.task;
+  relief.hidden=!state?.relay || state.relay.used;
+  if(!relief.hidden){
+    const text='Hold '+Math.ceil(5-state.relay.time)+'s · Allies';
+    if(relayPin.textContent!==text) relayPin.textContent=text;
+  }
   if (state?.cards?.length) {
     if (draft.open && shown === state.wave) return;
     hud.hidden = true;
@@ -193,7 +215,14 @@ export function drawWaveUI(state) {
     timer.textContent = Math.floor(time/60) + ':' + String(time%60).padStart(2,'0');
     timer.classList.toggle('urgent',time <= 10);
   }
+  const detail=state.line!=null && state.role==='Defend'?'Incoming · '+state.approach:'';
+  if(detail!==last?.detail){
+    const hint=hud.querySelector('.incoming') || document.createElement('div');
+    hint.className='incoming'; hint.textContent=detail; hint.hidden=!detail;
+    hint.style.cssText='color:#ffd18a;font-size:13px;line-height:1.2';
+    hud.querySelector('p').after(hint);
+  }
   if (last?.objective !== state.objective) hud.querySelector('p').textContent = state.objective;
   if (last?.progress !== progress) hud.querySelector('i').style.transform = 'scaleX(' + progress/100 + ')';
-  last = {label,time,objective:state.objective,progress,setup,name:state.name,starts,start:state.start};
+  last = {label,time,detail,objective:state.objective,progress,setup,name:state.name,starts,start:state.start};
 }

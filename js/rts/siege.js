@@ -7,7 +7,12 @@ const lanes=[
   {gate:[138,112],entry:[179,112],posts:[[138,96],[138,128]],label:'East'},
   {gate:[112,142],entry:[112,183],posts:[[104,142],[120,142]],label:'South'}
 ];
-export function siegeDirector(attack,s,flag) {
+const approaches=[
+  {name:'Main wall',gate:[151,112],entry:[99,112],posts:[[146,102],[146,122]]},
+  {name:'Orchard',gate:[184,71],entry:[184,21],posts:[[176,66],[192,66]]},
+  {name:'Quarry',gate:[184,153],entry:[184,201],posts:[[176,158],[192,158]]}
+];
+export function siegeDirector(attack,s,flag,east=false) {
   const query=new URLSearchParams(location.search);
   const seed=query.has('seed')?Number(query.get('seed'))>>>0:crypto.getRandomValues(new Uint32Array(1))[0];
   s.seed=seed;
@@ -22,7 +27,24 @@ export function siegeDirector(attack,s,flag) {
     if(version===nav.ver) return;
     fillField(distance,[flag.x,flag.z],false); version=nav.ver;
   }
+  function sunSchedule(){
+    const flank=random(9)<.5?1:2;
+    // The wall takes the opening wave. One flank joins at a time, then
+    // both side roads take over before the final three-gate wave.
+    const active=attack?[s.start]:[[0],[flank,0],[3-flank,0],[flank,3-flank],[0,flank,3-flank]][s.wave-1];
+    const phase=attack?Math.floor((s.wave-1)/2):s.line;
+    const approach=approaches[active[0]];
+    const target=[attack?approach.gate:approaches[0].gate,[176,112],[202,112]][phase];
+    [flag.x,flag.z]=target;
+    s.sector=[attack?approach.name:'Main wall','Sun court','Beacon'][phase];
+    s.approach=active.map(i=>approaches[i].name).join(' + ');
+    seats=phase?[]:active.flatMap(i=>approaches[i].posts);
+    cursor=0; version=-1; refresh();
+    if(attack) return [[[176,112]],[[176,112],[195,112]],[[201,112]],[[202,112],[184,86]],[[204,101],[204,123]]][s.wave-1];
+    return active.map(i=>approaches[i].entry);
+  }
   function schedule(){
+    if(east) return sunSchedule();
     const first=attack?s.start:Math.floor(random(1)*4);
     const turn=random(2)>.5?1:3;
     const index=attack ? (first+(s.wave>=4?2:0))%4 : (first+(s.wave-1)*turn)%4;

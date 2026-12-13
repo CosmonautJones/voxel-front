@@ -2,7 +2,9 @@
 
 A tilt-shift real-time strategy game on a destructible voxel engine: a battle simulator, a skirmish against a red commander with supply, bases and production, and a campaign, The Long Week, fought by one company that carries its veterans from mission to mission.
 
-**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.13.0 connects the two wings of every Crownfall gate with a destructible bridge. Order squads to the far wall walk to cross above the road, or right-click beyond the arch to go underneath. [Storm the Keep](https://travisjohnjones.com/voxel-front/index.html?front=waves&op=siege) or [Hold the Keep](https://travisjohnjones.com/voxel-front/index.html?front=waves&op=castle) on a fortress map with destructible towers and stairways.
+**Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.14.0 adds Sunspire. [Defend three lines in Last Light](https://travisjohnjones.com/voxel-front/index.html?front=waves&op=lastlight) or [choose a gate in Take Sunspire](https://travisjohnjones.com/voxel-front/index.html?front=waves&op=spire). Use **Find allies** to locate the active relief circle.
+
+Version 0.13.0 connects the two wings of every Crownfall gate with a destructible bridge. Order squads to the far wall walk to cross above the road, or right-click beyond the arch to go underneath. [Storm the Keep](https://travisjohnjones.com/voxel-front/index.html?front=waves&op=siege) or [Hold the Keep](https://travisjohnjones.com/voxel-front/index.html?front=waves&op=castle) on a fortress map with destructible towers and stairways.
 
 Version 0.11.0 introduced [Frontlines](https://travisjohnjones.com/voxel-front/index.html?front=waves&op=advance), a five-wave run on the 224 m maps. See [operations, card rules and expansion plan](docs/frontlines.md).
 

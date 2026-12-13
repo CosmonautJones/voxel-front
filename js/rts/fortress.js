@@ -3,9 +3,13 @@
 import { CONC, BRICK, STEEL, WOOD, hash3 } from '../constants.js';
 
 export let fortressActive = false;
-export function setFortress(active) { fortressActive = active; }
+let sunspire=false;
+export function setFortress(active, east=false) { fortressActive=active; sunspire=east; }
+const eastDeck=new Uint8Array(80*96), eastSpan=new Uint8Array(80*96);
+const eastIndex=(x,z)=>x>=144 && x<224 && z>=64 && z<160?(z-64)*80+x-144:-1;
 const deck = new Uint8Array(56*64);
 export function deckHeight(cx,cz) {
+  if(sunspire) return eastDeck[eastIndex(cx,cz)] || 0;
   if (!fortressActive || cx<84 || cx>=140 || cz<80 || cz>=144) return 0;
   return deck[(cz-80)*56+cx-84];
 }
@@ -18,6 +22,11 @@ const sides = [
   {x:420,z:400,a:0,b:1,end:56,stair:20},
   {x:420,z:719,a:0,b:-1,end:56,stair:20},
 ];
+const eastSides=[
+  {x:720,z:320,a:1,b:0,end:96,stair:22},
+  {x:720,z:320,a:0,b:1,end:80,stair:23},
+  {x:720,z:799,a:0,b:-1,end:80,stair:23}
+];
 // Leave a three-metre landing between intersecting stair flights.
 function tread(d,a){
   return d<4?30:28-2*(d-4)-(a && d>=9?1:0)-(a && d>=13?1:0);
@@ -26,14 +35,20 @@ function wings({end,stair},fn) {
   fn(6,end/2-4,stair);
   fn(end/2+4,end-6,end-stair-4);
 }
-for (const side of sides) {
+for (const side of [...sides,...eastSides]) {
   const {x,z,a,b}=side;
+  const east=eastSides.includes(side);
+  if(east) for(let u=side.end/2-4;u<side.end/2+4;u++) for(let d=0;d<4;d++){
+    const cx=x/5+a*d+Math.abs(b)*u, cz=Math.floor(z/5)+b*d+Math.abs(a)*u;
+    eastSpan[eastIndex(cx,cz)]=30;
+  }
   wings(side,(lo,hi,s)=>{
     for(let u=lo;u<hi;u++) {
       const stairs=u>=s && u<s+4;
       for(let d=0;d<(stairs?(a?17:18):4);d++){
         const cx=Math.floor(x/5)+a*d+Math.abs(b)*u, cz=Math.floor(z/5)+b*d+Math.abs(a)*u;
-        deck[(cz-80)*56+cx-84]=tread(d,a);
+        if(east) eastDeck[eastIndex(cx,cz)]=tread(d,a);
+        else deck[(cz-80)*56+cx-84]=tread(d,a);
       }
     }
   });
@@ -42,6 +57,7 @@ for (const side of sides) {
 // The gate road continues under a destructible span between the two wings.
 export function spanHeight(cx,cz) {
   if (!fortressActive) return 0;
+  if(sunspire) return eastSpan[eastIndex(cx,cz)] || 0;
   const westEast=cz>=108 && cz<116 && (cx>=84 && cx<88 || cx>=136 && cx<140);
   const northSouth=cx>=108 && cx<116 && (cz>=80 && cz<84 || cz>=140 && cz<144);
   return westEast || northSouth ? 30 : 0;
@@ -146,4 +162,31 @@ export function buildCitadel(pv){
   for(const x of [430,690]) for(const z of [410,710]) bastion(pv,x,z,false);
   // Paired red-roofed lodges frame the courtyard without covering the flag.
   for(const z of [515,605]) bastion(pv,625,z,true);
+}
+
+// Sunspire's open eastern back runs into the board boundary. Paired lodges
+// flank the final standard. Each rib connects to the base.
+export function buildSunspire(pv){
+  const copper=0x317c78;
+  const stone=(x,y,z,m,c)=>pv(x,y,z,m,c===cloth?0x16665e:c===0xa88965?0xb5986d:c);
+  for(const side of eastSides) curtain(stone,side);
+  for(const x of [730,1109]) for(const z of [330,790]) bastion(stone,x,z,false);
+  for(const z of [478,642]){
+    bastion(stone,1040,z,true);
+    bastion(stone,1080,z,true);
+    for(let x=1050;x<=1070;x++) for(let y=0;y<26;y++) for(let d=-4;d<=4;d++)
+      if(y>21 || x<1055 || x>1065) stone(x,y,z+d,CONC,y>24?gold:ivory);
+  }
+  // The beacon has a striped octagonal drum, amber galleries and a stepped cap.
+  for(let x=-20;x<=20;x++) for(let z=-20;z<=20;z++){
+    const r=Math.max(Math.abs(x),Math.abs(z),Math.floor((Math.abs(x)+Math.abs(z))*.71));
+    if(r>20) continue;
+    for(let y=0;y<=53;y++){
+      const radius=y<6?20:y<30?17:y<34?20:y<43?14:Math.max(2,19-(y-43)*2);
+      if(r>radius || r<radius-2 && x && z && ![5,29,33,42,43].includes(y)) continue;
+      const band=[5,12,29,33,42,43,52,53].includes(y);
+      const c=band?gold:y>43?copper:y>=34?(x%6 && z%6?0xffc455:slate):r===17 && y>14 && y<26 && (Math.abs(x)<2 || Math.abs(z)<2)?0x233342:ivory;
+      pv(1080+x,y,560+z,CONC,c);
+    }
+  }
 }

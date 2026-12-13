@@ -9,6 +9,8 @@ import { siteAt } from './sites.js';
 import { cam, hotspot } from './camera.js';
 
 const ops = {
+  spire:{name:'Take Sunspire',map:3,starts:['Main wall','Orchard','Quarry'],bases:[[99,112],[184,21],[184,201]]},
+  lastlight:{name:'Last Light',map:3,starts:['Main wall','North wing','South wing'],bases:[[156,112],[164,94],[164,130]]},
   siege:{name:'Storm the Keep',map:2,starts:['West gate','North gate','East gate'],bases:[[45,112],[112,41],[179,112]]},
   castle:{name:'Hold the Keep',map:2,starts:['Courtyard','West ward','East ward'],bases:[[112,112],[99,111],[125,112]]},
   advance: {name:'Iron Run', map:0, starts:['North road','Main road','South road'], bases:[[44,82],[39,112],[44,142]]},
@@ -38,11 +40,18 @@ export function deal(lost, wounded, random=Math.random) {
 
 export function operation(key,G,A) {
   const op=Object.hasOwn(ops,key)?ops[key]:ops.advance;
-  const attack=op===ops.advance || op===ops.siege, surrounded=op===ops.surround;
+  const attack=op===ops.spire || op===ops.advance || op===ops.siege, surrounded=op===ops.surround;
   const flag={x:112,z:112,holder:0,side:1,prog:0};
   const s={name:op.name,role:attack?'Attack':'Defend',wave:1,total:5,starts:op.starts,start:0,
     cards:null,setup:true,progress:0,flags:[flag],history:[],alive:0,enemy:0};
-  const fort=op.map===2?siegeDirector(attack,s,flag):null;
+  const east=op.map===3;
+  if(east) s.line=0;
+  const fort=op.map>=2?siegeDirector(attack,s,flag,east):null;
+  function briefing(){
+    if(capture) return 'Capture '+s.sector+' for 6s';
+    if(!east) return 'Defend / '+s.approach;
+    return attack?'Hold '+s.sector:'Hold '+s.sector+(s.line===2?' · Last stand':' · '+(3-s.line)+' lines left');
+  }
   const scale=MASS?4:1;
   let base, sources, duration, capture, pressure, strike, lost, rallyAt, alliedAt;
   const spent=new Set(), automated=new Map();
@@ -78,8 +87,13 @@ export function operation(key,G,A) {
     if(fort){
       sources=fort.schedule();
       duration=s.remaining=capture?100:58;
-      if(attack && s.wave>1) base=s.wave<4?op.bases[s.start].map(v=>(v+112)/2):[112,112];
-      s.objective=capture?'Capture '+s.sector+' for 6s':'Defend / '+s.approach;
+      if(east){
+        s.relay={x:172,z:(s.wave+s.seed)%2?94:130,time:0,used:false};
+        if(attack && s.wave>1) base=s.wave<4?[[138,112],[184,60],[184,164]][s.start]:[166,112];
+        if(!attack && s.line) base=[flag.x+5,112];
+        s.task=(capture?'Take ':'Hold ')+s.sector;
+      } else if(attack && s.wave>1) base=s.wave<4?op.bases[s.start].map(v=>(v+112)/2):[112,112];
+      s.objective=briefing();
       return;
     }
     if(attack && s.wave>1) base=[x-(capture?46:18),112];
@@ -102,6 +116,7 @@ export function operation(key,G,A) {
   }
   function deploy(i){
     if(!s.setup || !op.bases[i]) return;
+    if(east) s.line=0;
     clearUnits(); G.placements=[]; s.start=i; base=op.bases[i];
     schedule();
     for(let j=0;j<10*scale;j++){
@@ -109,14 +124,19 @@ export function operation(key,G,A) {
       add(0,j%10===8?'rocket':j%10===9?'engineer':'rifle',post||base);
     }
     if(fort){
-      add(0,'arty',attack?base:[112,116]);
-      add(1,'arty',attack?[121,112]:sources[0]);
+      add(0,'arty',attack?base:east?[176,117]:[112,116]);
+      add(1,'arty',attack?(east?[193,112]:[121,112]):sources[0]);
     }
     enemies(); counts();
+    if(east){
+      Object.assign(cam,{gx:attack?(base[0]+flag.x)/2:157,gz:attack?(base[1]+flag.z)/2:112,
+        gyaw:-1.35,gpitch:.93,gdist:innerWidth<innerHeight?235:177});
+      return;
+    }
     Object.assign(cam,{gx:fort?(attack?(base[0]+112)/2:112):attack?67:112,gz:fort && attack?(base[1]+112)/2:112,gdist:innerWidth<innerHeight?204:146});
   }
-  function allies(n){
-    const origin=[flag.x-23,flag.z+(s.wave%2?20:-20)];
+  function allies(n,from){
+    const origin=from || (east?base:[flag.x-23,flag.z+(s.wave%2?20:-20)]);
     for(let j=0;j<n;j++){
       const p=add(0,'rifle',origin);
       if(!p) continue;
@@ -231,6 +251,20 @@ export function operation(key,G,A) {
       if(!capture || pressure>0) rally(1);
       rallyAt=6;
     }
+    // One relief column per wave. Allies cannot summon their own replacements.
+    const relay=s.relay;
+    if(relay && !relay.used){
+      let friendly=false, contested=false;
+      for(const u of units){
+        if(!u.alive || u.ally || (u.x-relay.x)**2+(u.z-relay.z)**2>25) continue;
+        if(u.team) contested=true; else friendly=true;
+      }
+      relay.time=friendly && !contested?relay.time+dt:0;
+      if(relay.time>=5){
+        relay.used=true;
+        allies(2*scale,[relay.x,relay.z]);
+      }
+    }
     let edge=0;
     for(const u of units) if(u.alive && (u.x-flag.x)**2+(u.z-flag.z)**2<36) edge+=u.team?-1:1;
     const gaining=capture?edge>0:edge<0;
@@ -239,8 +273,20 @@ export function operation(key,G,A) {
     if(pressure>0) flag.holder=-1; else flag.holder=capture?1:0;
     s.progress=capture?flag.prog:1-s.remaining/duration;
     s.objective=strike?'Air strike in '+Math.ceil(strike.delay)+'s':capture?(pressure>0?'Capturing in '+Math.ceil(6-pressure)+'s':'Capture the flag for 6s'):pressure>0?'Losing flag in '+Math.ceil(10-pressure)+'s':'Defend the flag';
-    if(fort && !strike && !pressure) s.objective=capture?'Capture '+s.sector+' for 6s':'Defend / '+s.approach;
-    if(!capture && pressure>=10) return 1;
+    if(fort && !strike && !pressure) s.objective=briefing();
+    if(!capture && pressure>=10){
+      if(!east || attack || s.line>=2) return 1;
+      // The same wave continues. Survivors, player orders, damage and the
+      // remaining clock carry across. No free draft for conceding a line.
+      s.line++; pressure=0;
+      fort.schedule();
+      base=[flag.x+5,112];
+      flag.prog=0; flag.holder=0;
+      s.task='Hold '+s.sector;
+      s.objective=briefing();
+      orders();
+      if(!cam.director) Object.assign(cam,{gx:flag.x,gz:flag.z});
+    }
     if(capture && !s.remaining && pressure<6 && s.enemy) return 1;
     if(s.enemy && (capture?pressure<6:s.remaining>0)) return null;
     if(s.wave===s.total){flag.holder=0;return 0;}

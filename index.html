@@ -495,10 +495,23 @@
 body[data-frontlines] :is(#deployBox,#hub,#armiesBox,#undo,#army){display:none!important}
 body[data-frontlines] #tray{max-width:95vw}
 body[data-frontlines] #go{align-items:center}
-</style></head>
+</style><style>
+  #titleNav #waveNav .skyline{height:42px}
+  #titleNav #waveNav a[href*="spire"],#titleNav #waveNav a[href*="lastlight"]{border-color:#6fddc9;background:#54cbb812}
+  #titleNav #waveNav a[href*="spire"] svg,#titleNav #waveNav a[href*="lastlight"] svg{color:#6fddc9}
+  @media(max-height:720px),(max-width:550px){#titleNav #waveNav .skyline{display:none}}
+  @media(max-width:550px) and (max-height:690px), (max-height:420px){
+    #titleNav #waveNav a small,#waveNav p{display:none}
+    #titleNav #waveNav nav a{min-height:37px;padding:2px 6px;font-size:16px}
+    #waveNav button{min-height:32px}
+    #waveNav .waveScale{margin-bottom:4px}
+    #waveNav .theaters{gap:6px}
+  }
+</style>
+</head>
 <body data-phase="setup">
 <div class="shade" id="shadeT"></div><div class="shade" id="shadeB"></div><div class="shade" id="shadeL"></div>
-<div id="brand"><b>VOXEL FRONT</b><span>Tilt-shift RTS <i>v0.13.0</i></span></div>
+<div id="brand"><b>VOXEL FRONT</b><span>Tilt-shift RTS <i>v0.14.0</i></span></div>
 
 <div id="screenShade" hidden></div>
 <button id="hub" aria-controls="army" aria-expanded="false"><span aria-hidden="true">☰</span> Menu <small id="currentField"></small></button>
@@ -614,6 +627,8 @@ body[data-frontlines] #go{align-items:center}
             <path fill="#111924" d="M0 64l97 7 49-5 57 4 73-11 60-15v32H0z"/>
           </svg>
           <nav aria-labelledby="keepHeading">
+            <a href="?front=waves&amp;op=spire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21V5h4v4h3V5h4v4h3V5h4v16h-6v-5a3 3 0 0 0-6 0v5z"/></svg><span>Take Sunspire<small>Choose a gate. Take the beacon.</small></span></a>
+            <a href="?front=waves&amp;op=lastlight"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2 3 5v6q0 7 9 11 9-4 9-11V5zM9 8v6h6V8m-3 0v6"/></svg><span>Last Light<small>Three fronts. Two fallbacks.</small></span></a>
             <a href="?front=waves&amp;op=siege"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21V5h4v4h3V5h4v4h3V5h4v16h-6v-5a3 3 0 0 0-6 0v5z"/></svg><span>Storm the Keep<small>Attack the courtyard.</small></span></a>
             <a href="?front=waves&amp;op=castle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2 3 5v6q0 7 9 11 9-4 9-11V5zM9 8v6h6V8m-3 0v6"/></svg><span>Hold the Keep<small>Defend the fortress.</small></span></a>
           </nav>
@@ -669,8 +684,8 @@ body[data-frontlines] #go{align-items:center}
 </script>
 <div id="boot"><div><b>VOXEL FRONT</b><span>Setting out the table</span></div></div>
 
-<script type="importmap">{"imports":{"./js/rts/fortress.js":"./js/rts/fortress.js?v=27","./js/rts/siege.js":"./js/rts/siege.js?v=27","./js/rts/frontlines.js":"./js/rts/frontlines.js?v=27","./js/rts/waveui.js":"./js/rts/waveui.js?v=27","./js/rts/scenery.js":"./js/rts/scenery.js?v=27","three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","./js/audio.js":"./js/audio.js?v=23","./js/buildings.js":"./js/buildings.js?v=17","./js/constants.js":"./js/constants.js?v=27","./js/fx.js":"./js/fx.js?v=23","./js/matter.js":"./js/matter.js?v=17","./js/physics.js":"./js/physics.js?v=23","./js/render.js":"./js/render.js?v=21","./js/state.js":"./js/state.js?v=17","./js/world.js":"./js/world.js?v=23","./js/rts/surf.js":"./js/rts/surf.js?v=27","./js/rts/landing.js":"./js/rts/landing.js?v=27","./js/rts/emplacements.js":"./js/rts/emplacements.js?v=27","./js/rts/body.js":"./js/rts/body.js?v=27","./js/rts/grenades.js":"./js/rts/grenades.js?v=27","./js/rts/tactics.js":"./js/rts/tactics.js?v=27","./js/rts/config.js":"./js/rts/config.js?v=27","./js/rts/models.js":"./js/rts/models.js?v=27","./js/rts/nav.js":"./js/rts/nav.js?v=27","./js/rts/map.js":"./js/rts/map.js?v=27","./js/rts/post.js":"./js/rts/post.js?v=27","./js/rts/camera.js":"./js/rts/camera.js?v=27","./js/rts/units.js":"./js/rts/units.js?v=27","./js/rts/ui.js":"./js/rts/ui.js?v=27","./js/rts/cover.js":"./js/rts/cover.js?v=27","./js/rts/sites.js":"./js/rts/sites.js?v=27","./js/rts/routes.js":"./js/rts/routes.js?v=27","./js/rts/routedraw.js":"./js/rts/routedraw.js?v=27","./js/rts/terrain.js":"./js/rts/terrain.js?v=27","./js/rts/select.js":"./js/rts/select.js?v=27","./js/rts/smoke.js":"./js/rts/smoke.js?v=27","./js/rts/conditions.js":"./js/rts/conditions.js?v=27","./js/rts/breach.js":"./js/rts/breach.js?v=27","./js/rts/spots.js":"./js/rts/spots.js?v=27","./js/rts/cutaway.js":"./js/rts/cutaway.js?v=27","./js/rts/skirmish.js":"./js/rts/skirmish.js?v=27","./js/rts/bases.js":"./js/rts/bases.js?v=27","./js/rts/flags.js":"./js/rts/flags.js?v=27","./js/rts/footprint.js":"./js/rts/footprint.js?v=27","./js/rts/commander.js":"./js/rts/commander.js?v=27","./js/rts/campaign.js":"./js/rts/campaign.js?v=27","./js/rts/veteran.js":"./js/rts/veteran.js?v=27","./js/rts/objectives.js":"./js/rts/objectives.js?v=27","./js/rts/waves.js":"./js/rts/waves.js?v=27","./js/rts/wavemark.js":"./js/rts/wavemark.js?v=27","./js/rts/pennant.js":"./js/rts/pennant.js?v=27","./js/rts/worldui.js":"./js/rts/worldui.js?v=27"}}</script>
+<script type="importmap">{"imports":{"./js/rts/fortress.js":"./js/rts/fortress.js?v=28","./js/rts/siege.js":"./js/rts/siege.js?v=28","./js/rts/frontlines.js":"./js/rts/frontlines.js?v=28","./js/rts/waveui.js":"./js/rts/waveui.js?v=28","./js/rts/scenery.js":"./js/rts/scenery.js?v=28","three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","./js/audio.js":"./js/audio.js?v=23","./js/buildings.js":"./js/buildings.js?v=17","./js/constants.js":"./js/constants.js?v=28","./js/fx.js":"./js/fx.js?v=23","./js/matter.js":"./js/matter.js?v=17","./js/physics.js":"./js/physics.js?v=23","./js/render.js":"./js/render.js?v=21","./js/state.js":"./js/state.js?v=17","./js/world.js":"./js/world.js?v=23","./js/rts/surf.js":"./js/rts/surf.js?v=28","./js/rts/landing.js":"./js/rts/landing.js?v=28","./js/rts/emplacements.js":"./js/rts/emplacements.js?v=28","./js/rts/body.js":"./js/rts/body.js?v=28","./js/rts/grenades.js":"./js/rts/grenades.js?v=28","./js/rts/tactics.js":"./js/rts/tactics.js?v=28","./js/rts/config.js":"./js/rts/config.js?v=28","./js/rts/models.js":"./js/rts/models.js?v=28","./js/rts/nav.js":"./js/rts/nav.js?v=28","./js/rts/map.js":"./js/rts/map.js?v=28","./js/rts/post.js":"./js/rts/post.js?v=28","./js/rts/camera.js":"./js/rts/camera.js?v=28","./js/rts/units.js":"./js/rts/units.js?v=28","./js/rts/ui.js":"./js/rts/ui.js?v=28","./js/rts/cover.js":"./js/rts/cover.js?v=28","./js/rts/sites.js":"./js/rts/sites.js?v=28","./js/rts/routes.js":"./js/rts/routes.js?v=28","./js/rts/routedraw.js":"./js/rts/routedraw.js?v=28","./js/rts/terrain.js":"./js/rts/terrain.js?v=28","./js/rts/select.js":"./js/rts/select.js?v=28","./js/rts/smoke.js":"./js/rts/smoke.js?v=28","./js/rts/conditions.js":"./js/rts/conditions.js?v=28","./js/rts/breach.js":"./js/rts/breach.js?v=28","./js/rts/spots.js":"./js/rts/spots.js?v=28","./js/rts/cutaway.js":"./js/rts/cutaway.js?v=28","./js/rts/skirmish.js":"./js/rts/skirmish.js?v=28","./js/rts/bases.js":"./js/rts/bases.js?v=28","./js/rts/flags.js":"./js/rts/flags.js?v=28","./js/rts/footprint.js":"./js/rts/footprint.js?v=28","./js/rts/commander.js":"./js/rts/commander.js?v=28","./js/rts/campaign.js":"./js/rts/campaign.js?v=28","./js/rts/veteran.js":"./js/rts/veteran.js?v=28","./js/rts/objectives.js":"./js/rts/objectives.js?v=28","./js/rts/waves.js":"./js/rts/waves.js?v=28","./js/rts/wavemark.js":"./js/rts/wavemark.js?v=28","./js/rts/pennant.js":"./js/rts/pennant.js?v=28","./js/rts/worldui.js":"./js/rts/worldui.js?v=28"}}</script>
 <!-- Every module address carries a version tag. The engine's tags match index.html; the battle simulator's (js/rts/) move together when any of its files change. -->
-<script type="module" src="./js/rts/main.js?v=27"></script>
+<script type="module" src="./js/rts/main.js?v=28"></script>
 </body>
 </html>

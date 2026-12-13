@@ -7,10 +7,16 @@ Choose Frontlines on the title screen, select Standard or Large and pick an oper
 | Advance / Iron Run | Capture, defend, capture, defend, capture | North, main or south road |
 | Hold the line / Valley Guard | Defend the village green from five waves | Green, west fields or north lane |
 | Surrounded / Last Junction | Defend the market as the number of incoming directions grows from two to four. Green arrives 12 seconds into each wave. | Market, north or south blocks |
+| Last Light / Sunspire | Defend the wall, fall back to Sun Court, then hold the beacon | Main wall, north wing or south wing |
+| Take Sunspire / Sunspire | Capture a gate, hold it, take the court, defend it, capture the beacon | Main wall, orchard or quarry |
 | Storm the Keep / Crownfall | Capture the first gate, hold it, take the courtyard, defend it and capture the far gate | West, north or east gate |
 | Hold the Keep / Crownfall | Defend the courtyard as waves arrive from one, two and eventually three directions | Courtyard, west ward or east ward |
 
-Crownfall gives you 100 seconds to capture or 58 seconds to defend. Both sides start with artillery. Use the stairs to reach the battlements. Infantry above their opponents gain up to 8 m of sight and 4 m of range. Destroyed steps can disconnect a route. Each gate has two independent routes. To cross on top, right-click the opposite wall walk. To take the road, right-click the street beyond the arch. A destination directly in the overlap defaults to the road.
+Sunspire occupies the eastern edge. In Last Light, a ten-second loss of control moves the flag to the next line. The same wave continues with its remaining time, surviving units and damage. Conceded lines stay lost between waves. Losing the beacon or the entire army ends the run. The fifth wave arrives from all three gates.
+
+In both Sunspire operations, **Find allies** centers the camera on the marked green circle. Keep a Blue unit inside without Red for five uninterrupted seconds to bring in two Green squads on Standard or eight on Large. The active circle changes sides each wave. Green cannot trigger it again.
+
+Sunspire and Crownfall give you 100 seconds to capture or 58 seconds to defend. Both sides start with artillery. Use the stairs to reach the battlements. Infantry above their opponents gain up to 8 m of sight and 4 m of range. Destroyed steps can disconnect a route. Each gate has two independent routes. To cross on top, right-click the opposite wall walk. To take the road, right-click the street beyond the arch. A destination directly in the overlap defaults to the road.
 
 The four spans add 128 elevated nodes to the flow field. A blocked road leaves the deck usable. If the deck breaks, squads can take the stairs and regroup on the far wing. Soldiers caught on a collapsing section fall. House garrisons still use designated floor positions.
 

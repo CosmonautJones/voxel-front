@@ -1,5 +1,5 @@
 // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ the board: painted ground, three battlefields built from voxels, and scenery beyond the edge
-import { buildCitadel, setFortress } from './fortress.js';
+import { buildCitadel, buildSunspire, setFortress } from './fortress.js';
 import * as THREE from 'three';
 import { VS, H, CONC, BRICK, WOOD, GLASS, STEEL, HP0, BRICKS, CARS, hash3 } from '../constants.js';
 import { scene, roads, R } from '../render.js';
@@ -662,7 +662,72 @@ function crownfall() {
   };
 }
 
-export const MAPS = MAP_M > 160 ? [grandBoard(false),grandBoard(true),crownfall()] : MAP_M > 96 ? [bigBoard(true), bigBoard(false)] : [
+function sunspire(){
+  const hills=[[52,53,42,36,9],[85,160,33,30,6],[120,29,21,23,5],[137,195,20,22,8],[210,17,14,26,4]];
+  const village=[[61,91],[74,98],[81,120],[54,128],[115,82],[124,130],[139,48],[157,41],[197,177],[205,189],[74,191],[96,203]];
+  return {
+    name:'Sunspire',blurb:'Three gates, one wall and a last stand beneath the lantern.',
+    paint(){
+      P.base();
+      for(const [x,z,w,h] of [[4,6,40,61],[72,8,25,46],[17,132,30,45],[122,6,24,32],[88,60,39,18],[83,134,32,39],[6,183,55,35],[168,180,26,36],[195,27,23,28]])
+        P.field(x,z,x+w,z+h,w%3,h%2);
+      for(const [x,z] of village) P.plaza(x-1,z-1,x+8,z+8);
+      P.plaza(144,64,224,160);
+      P.field(163,31,203,60,0,1);
+      P.plaza(162,165,205,190);
+      for(const pts of [[[0,95],[53,106],[98,112],[148,112],[212,112]],[[110,0],[151,39],[184,44],[184,112]],[[198,224],[184,186],[184,112]]]) P.road(pts,7,false);
+      for(const pts of [[[76,102],[96,84],[126,81],[158,43]],[[72,198],[108,195],[133,135],[144,124]],[[105,111],[125,141],[184,183]],[[184,89],[202,89],[202,136],[184,136]]]) P.road(pts,2,false);
+      const {g,k}=paint;
+      g.save(); g.scale(k,k);
+      for(const z of [94,130]){
+        for(const [r,c] of [[5,'#295555'],[4.6,'#9cd9ac'],[4.2,'#39736c'],[1.6,'#caead4']]){
+          g.fillStyle=c;g.beginPath();g.arc(172,z,r,0,Math.PI*2);g.fill();
+        }
+        g.fillStyle='#31564c';g.fillRect(171,z-.32,2,.64);g.fillRect(171.68,z-1,.64,2);
+      }
+      for(const [x,r] of [[151,5],[176,10],[202,7]]){
+        g.save();g.translate(x,112);
+        for(const [scale,c] of [[1,'#6c573d'],[.94,'#e1be77'],[.86,'#346564'],[.74,'#284347'],[.29,'#f7c761']]){
+          g.fillStyle=c;g.beginPath();g.arc(0,0,r*scale,0,Math.PI*2);g.fill();
+        }
+        for(let i=0;i<16;i++){
+          g.rotate(Math.PI/8);g.fillStyle=i%2?'#f3ca76':'#d8903d';
+          g.beginPath();g.moveTo(-r*.09,r*.32);g.lineTo(0,r*(i%2?.55:.82));g.lineTo(r*.09,r*.32);g.fill();
+        }
+        g.restore();
+      }
+      g.restore();
+    },
+    build(){
+      used=[];setHills(hills);buildSunspire(pv);
+      for(const x of [165,171,177,191,197,203]) for(const z of [34,40,50,56])
+        tree(5*x,5*z,13+(x+z)%4,5.4,x*z);
+      // Cut limestone blocks form broken terraces, with a broad street between them.
+      for(const [x,z,w,h] of [[166,168,8,11],[162,175,10,7],[174,181,6,9],[193,168,10,8],[190,174,5,12],[194,186,6,6]]){
+        for(let a=0;a<w*5;a++) for(let b=0;b<11;b++) for(let y=0;y<h-(b>>2)*2;y++){
+          if(a%10===9 && y>h-5) continue;
+          pv(x*5+a,y,z*5+b,CONC,y%4?0xc9b898:0xa39179);
+        }
+      }
+      for(const z of [94,130]){
+        for(const sign of [-1,1]){
+          statue(172*5,(z+sign*6)*5);
+          wall(168*5,(z+sign*6)*5,171*5,(z+sign*6)*5,5,0xcdbe99);
+        }
+      }
+      claim(690,305,1119,815);
+      for(const [x,z] of [[154,76],[161,76],[155,147],[161,147],[198,92],[198,133],[204,92],[204,133],[160,101],[160,123],[190,99],[190,125]])
+        fir(x*5,z*5,22+(x+z)%10,x+z*5);
+      for(const [x,z] of [[135,95],[135,127],[168,53],[175,51],[131,148],[159,175],[163,178],[199,166],[121,95],[128,90]])
+        tree(x*5,z*5,21,7,x+z*5);
+      for(const [i,[x,z]] of village.entries()) H2(x*5,z*5,i);
+      for(const {pts,w} of roadLines) claimRoad(pts,w);
+      claim(430,480,715,635);claim(850,40,970,1060);
+      scatterTrees(145,12,655,12,1080,414,.6);
+    }
+  };
+}
+export const MAPS = MAP_M > 160 ? [grandBoard(false),grandBoard(true),crownfall(),sunspire()] : MAP_M > 96 ? [bigBoard(true), bigBoard(false)] : [
   {
     name: 'Village', blurb: 'Crossroads, a chapel and its tower, hedged fields either side.',
     paint() {
@@ -754,7 +819,7 @@ export const MAPS = MAP_M > 160 ? [grandBoard(false),grandBoard(true),crownfall(
 
 export function buildMap(i) {
   const M = MAPS[i];
-  setFortress(MAP_M>160 && i===2);
+  setFortress(MAP_M>160 && (i===2 || i===3),MAP_M>160 && i===3);
   if (ocean) ocean.visible = false;
   paint.g.setTransform(1, 0, 0, 1, 0, 0); roadLines.length = 0; M.paint(); paint.tex.needsUpdate = true;
   clearScorch(); clearTerrain(); clearSites(); M.build();

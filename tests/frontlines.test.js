@@ -4,7 +4,7 @@ module.exports=async(page,t)=>{
   await page.waitForFunction(()=>window.RTS,null,{timeout:30000});
   const first=await page.evaluate(()=>RTS.info());
   t.log(first);
-  t.ok(first.blue===(mass?216:54)+(['castle','siege'].includes(op)?1:0) && first.red>0,'both armies present');
+  t.ok(first.blue===(mass?216:54)+(['castle','siege','spire','lastlight'].includes(op)?1:0) && first.red>0,'both armies present');
   await page.click('#waveHUD [data-start="2"]');
   t.ok(await page.evaluate(()=>RTS.frontlines.start===2),'redeploy');
   await page.click('#waveHUD [data-start="1"]');
