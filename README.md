@@ -36,7 +36,10 @@ the fight you can plan each squad's route, mark where it throws smoke, send infa
 engineers to blow new ways in, and choose to fight by day, at dusk, at night or in fog.
 
 **Firefights.** Squads move in groups, duck behind cover between shots and react to nearby impacts.
-Watch the gaps in a squad's firing rhythm as individual soldiers reload. Misses throw up dust, and a
+Every rifle shot leaves a short streak, with a brighter trace every fourth round. The muzzle and
+trace use the same aim direction. Hits use the animated body pose and resolve at first contact,
+including in the first frame. Legs share one volume and equipment is excluded. Riflemen now
+react sooner and fire faster, with a reload after eight rounds. Misses throw up dust, and a
 fallen soldier drops his rifle. Select one or more squads and click an enemy squad to attack. A red
 triangle tracks the target. A new move order cancels the attack. When the last target falls, the
 attackers hold their position. In Battle, deselect first if you want to control the other army.

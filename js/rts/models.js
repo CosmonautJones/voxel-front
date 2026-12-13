@@ -41,6 +41,8 @@ export function soldierGeo(team, kind, armed = true) {
       [-4, 13, 0, 2, 2, 5, 1, 1],          // forearms brought forward
       [-2, 13, 5, 1, 2, 2, 3], [1, 13, 5, 1, 2, 2, 3],
       [0, 14, -3, 1, 2, 13, 5], [0, 13, 1, 1, 1, 3, 5]);  // rifle and magazine
+    // Raise the held model and forearms to shoulder height.
+    if (armed && kind !== 'rocket') for (const part of L.slice(kind === 'sniper' ? -7 : -5)) part[1] += 3;
     return voxGeo(SS, pal, L, 0, 0, 0);
   });
 }

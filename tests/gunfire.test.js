@@ -28,19 +28,19 @@ module.exports = async (page, t) => {
   }`;
   const gaps = rs => rs.slice(1).map((r, i) => r[0] - rs[i][0]);
 
-  // clipsAndReloads and fireRhythm at 22 m: 8 rounds 0.7-1 s apart, then a pause of 2 s or more
+  // clipsAndReloads and fireRhythm at 22 m: 8 rounds 0.42-0.56 s apart, then a pause of 2 s or more
   let g = await fresh([['rifle', 0, 12, 50], ['rifle', 1, 88, 86, [[88, 86]]]], 0);
   const far = await page.evaluate(async ([g, D]) => eval(D)(g, 22), [g, DUEL]);
   const fg = gaps(far), long = fg.map((x, i) => x >= 2 ? i : -1).filter(i => i >= 0), inClip = fg.filter(x => x < 2);
   t.ok(far.length >= 10 && long.length >= 1 && long[0] === 7 && long.every((x, i) => !i || x - long[i - 1] === 8),
     `clipsAndReloads: ${far.length} rounds in 20 s, pauses of 2 s+ after rounds ${long.map(i => i + 1)} (${fg.map(x => x.toFixed(1)).join(' ')})`);
-  t.ok(inClip.length && Math.min(...inClip) >= .7 && Math.max(...inClip) <= 1 && far.length >= 18, `fireRhythm (22 m): rounds in a clip ${Math.min(...inClip).toFixed(2)}-${Math.max(...inClip).toFixed(2)} s apart`);
+  t.ok(inClip.length && Math.min(...inClip) >= .4 && Math.max(...inClip) <= .57 && far.length >= 27, `fireRhythm (22 m): rounds in a clip ${Math.min(...inClip).toFixed(2)}-${Math.max(...inClip).toFixed(2)} s apart`);
 
   // fireRhythm close in: at 9 m the rounds in a clip come 0.4 s apart or quicker (the median)
   g = await fresh([['rifle', 0, 12, 50], ['rifle', 1, 88, 86, [[88, 86]]]], 0);
   const near = await page.evaluate(async ([g, D]) => eval(D)(g, 9), [g, DUEL]);
   const ng = gaps(near).filter(x => x < 2).sort((a, b) => a - b), med = ng[ng.length >> 1];
-  t.ok(ng.length >= 6 && med <= .4, `fireRhythm (9 m): ${near.length} rounds in 20 s, median ${med?.toFixed(2)} s apart in a clip`);
+  t.ok(ng.length >= 6 && med <= .26, `fireRhythm (9 m): ${near.length} rounds in 20 s, median ${med?.toFixed(2)} s apart in a clip`);
 
   // tracersAndStrikes: every 4th of his rounds is a tracer; ten rounds into the ground raise ten puffs of dust
   const tr = far.map(r => r[1]), every4 = tr.every((x, i) => x === (i % 4 === 3));

@@ -1,7 +1,5 @@
-// ───────────────────────── a man's body as rounds see it: a capsule around the toy soldier as he is drawn (0.42 m
-// across the chest, 0.7 m with his arms, 1.68 m to the crown), lowered while ducking. Vehicles and guns keep their own
-// boxes in units.js.
-export const BODY_R = .27, BODY_A = BODY_R, BODY_B = 1.68 - BODY_R;   // radius, and the axis from ankle to crown
+// Local-space hit volumes for the voxel infantry model.
+export const BODY_R = .21;
 // the heights a shooter tries, best first: chest, head, belly, legs
 export const AIM_YS = [1.2, 1.5, .85, .45];
 
@@ -19,10 +17,29 @@ export function segSeg(p0x, p0y, p0z, p1x, p1y, p1z, q0x, q0y, q0z, q1x, q1y, q1
   return [Math.hypot(dx, dy, dz), s, t];
 }
 
-// does the segment pass through the man standing at (x, y, z)? [along the segment 0..1, height on him] or null
-export function hitsBody(x, y, z, x0, y0, z0, x1, y1, z1, duck = 0) {
-  const [d, s, t] = segSeg(x0, y0, z0, x1, y1, z1, x, y + BODY_A, z, x, y + BODY_B - duck, z);
-  return d < BODY_R ? [s, BODY_A + (BODY_B - duck - BODY_A) * t] : null;
+// Clip the finite segment against a box, returning entry rather than closest approach.
+export function entry(x, y, z, dx, dy, dz, w, h, d) {
+  let lo = 0, hi = 1;
+  if (!dx) { if (Math.abs(x) > w) return 2; }
+  else { const a = (-w-x)/dx, b = (w-x)/dx; lo = Math.max(lo, Math.min(a,b)); hi = Math.min(hi, Math.max(a,b)); }
+  if (!dy) { if (Math.abs(y) > h) return 2; }
+  else { const a = (-h-y)/dy, b = (h-y)/dy; lo = Math.max(lo, Math.min(a,b)); hi = Math.min(hi, Math.max(a,b)); }
+  if (!dz) { if (Math.abs(z) > d) return 2; }
+  else { const a = (-d-z)/dz, b = (d-z)/dz; lo = Math.max(lo, Math.min(a,b)); hi = Math.min(hi, Math.max(a,b)); }
+  return lo <= hi ? lo : 2;
+}
+
+// Endpoints in the same coordinates used by soldierGeo. Equipment is scenery.
+export function hitsBody(a, b) {
+  const x = a.x, y = a.y, z = a.z, dx = b.x-x, dy = b.y-y, dz = b.z-z;
+  const t = Math.min(
+    entry(x,y-1.645,z,dx,dy,dz,.14,.035,.14),
+    entry(x,y-1.54,z,dx,dy,dz,.21,.07,.21),
+    entry(x,y-1.4,z,dx,dy,dz,.14,.07,.14),
+    entry(x,y-1.015,z,dx,dy,dz,.21,.315,.14),
+    entry(x,y-1.19,z-.035,dx,dy,dz,.35,.14,.105),
+    entry(x,y-.35,z+.035,dx,dy,dz,.175,.35,.105));
+  return t <= 1 ? [t, y+dy*t] : null;
 }
 
 // would a round from (x0, y0, z0) to (x1, y1, z1) pass within 0.5 m of a friend in the first 90% of its way?

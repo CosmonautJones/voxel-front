@@ -21,7 +21,7 @@ import { shake, hotspot, cam } from './camera.js';
 import { clouds, smokeBlocks } from './smoke.js';
 import { sightOf, night, shotUnseen } from './conditions.js';
 import { vetOf, creditKill } from './veteran.js';
-import { BODY_R, AIM_YS, hitsBody, friendInLine } from './body.js';
+import { BODY_R, AIM_YS, entry, hitsBody, friendInLine } from './body.js';
 import { nades, lob, windowAim, onNade, stepNades, clearNades } from './grenades.js';
 
 export const units = [];
@@ -110,7 +110,7 @@ export function placeSquad(type, team, x, z) {
 function spawn(type, team, x, z, grp) {
   const T = TYPES[type], h = TEAMS[team].face > 0 ? Math.PI / 2 : -Math.PI / 2;
   const u = { id: nextId++, grp, team, type, T, kind: T.kind, x, z, y: groundAt(x, z), h, aim: h, pitch: 0, hp: T.hp, alive: true, deadT: 0,
-    vet: vetOf(0), vetRank: 0, tgt: null, los: false, think: Math.random() * .4, cd: .5 + Math.random() * T.rof, walkT: Math.random() * 6, moving: 0, spotT: -99, recoil: 0,
+    vet: vetOf(0), vetRank: 0, tgt: null, los: false, think: Math.random() * .15, cd: type === 'rifle' ? .08 + Math.random() * .18 : .5 + Math.random() * T.rof, walkT: Math.random() * 6, moving: 0, spotT: -99, recoil: 0,
     vx: 0, vz: 0, fall: 0, fx: 0, fy: 0, fz: 0, spin: 0, stuck: 0, mgCd: 0, mgN: 0, burst: 0, hold: 0, model: null, V: null, dmgT: 0, sup: 0, supT: 9, pinned: false, flashT: -9, blindF: false };
   if (u.kind === 'tank') { u.model = makeTank(team); scene.add(u.model.g); u.V = { g: u.model.g, hp: 20, hitT: 0, parked: true, u }; vehicles.push(u.V); }
   if (u.kind === 'gun') { u.model = makeGun(team); scene.add(u.model.g); u.V = { g: u.model.g, hp: 20, hitT: 0, parked: false, u }; vehicles.push(u.V); }
@@ -135,7 +135,7 @@ function dropUnit(i) {
   if (u.V) { const k = vehicles.indexOf(u.V); if (k >= 0) vehicles.splice(k, 1); }
   units.splice(i, 1);
 }
-export function clearUnits(team) { clearPlans(); if (team == null) { clearTactics(); clearNades(); } for (let i = units.length - 1; i >= 0; i--) if (team == null || units[i].team === team) { releaseCell(units[i]); dropUnit(i); } if (team == null) clearClaims(); for (let i = gibs.length - 1; i >= 0; i--) if (team == null || gibs[i].team === team) gibs.splice(i, 1); if (team == null) { shots.length = 0; stats.feed.length = 0; } }
+export function clearUnits(team) { clearPlans(); if (team == null) { clearTactics(); clearNades(); } for (let i = units.length - 1; i >= 0; i--) if (team == null || units[i].team === team) { releaseCell(units[i]); dropUnit(i); } if (team == null) clearClaims(); for (let i = gibs.length - 1; i >= 0; i--) if (team == null || gibs[i].team === team) gibs.splice(i, 1); if (team == null) { shots.length = ends.length = tracerIM.count = slugIM.count = 0; stats.feed.length = 0; } }
 export function resetStats() { stats.lost = [0, 0]; stats.value = [0, 0]; stats.shots = 0; stats.kills = [0, 0]; stats.feed.length = 0; stats.seenT = -1; clock = 0; }
 export const alive = t => units.reduce((n, u) => n + (u.alive && u.team === t ? 1 : 0), 0);
 export const strength = t => units.reduce((n, u) => n + (u.alive && u.team === t ? u.T.cost / u.T.squad * (u.hp / u.T.hp) : 0), 0);
@@ -232,7 +232,7 @@ function acquire(u) {
     }
     if (u.type === 'sniper') { if (e.kind !== 'tank') cand.push([d + (PRIO[e.type] ?? 0), e, d]); continue; }   // a sniper picks his mark, and leaves tanks alone
     const on = (sq?.on.get(e) || 0) - (u.tgt === e ? 1 : 0);   // squadmates already on him: spread the fire
-    cand.push([d - (u.type === 'rocket' && e.kind !== 'inf' ? 10 : 0) + (sq && on >= Math.ceil(sq.n / 2) ? 12 : on * 1.5), e, d]);
+    cand.push([d - (u.lastMark === e && clock < u.markUntil ? 5 : 0) - (u.type === 'rocket' && e.kind !== 'inf' ? 10 : 0) + (sq && on >= Math.ceil(sq.n / 2) ? 12 : on * 1.5), e, d]);
   }
   if (u.kind === 'gun') { u.tgt = best || (attack == null ? siegePost(u) : null); u.los = !!best; return; }
   cand.sort((a, b) => a[0] - b[0]);
@@ -246,7 +246,7 @@ function acquire(u) {
     if (los(u, e)) { e.spotT = clock; best = e; break; }
     if (!blind && cand[i][2] <= T.range && clock - e.spotT < 3) { blind = e; bbd = cand[i][2]; }
   }
-  if (best) { u.tgt = best; u.los = true; stats.seenT = clock; if (u.kind === 'inf') sawEnemy(u, best); }
+  if (best) { u.tgt = best; u.lastMark = best; u.markUntil = clock + 2; u.los = true; stats.seenT = clock; if (u.kind === 'inf') sawEnemy(u, best); }
   else if (blind && u.kind !== 'inf' || blind && u.type === 'rocket' && bbd < T.range * .8) { u.tgt = blind; u.los = false; }   // a tank, or a rocket man, will fire into the wall a seen enemy is behind
   else if (flash) { u.tgt = flash; u.los = false; u.blindF = true; }   // at the flash, never a sighting
   else { u.tgt = attack == null ? siegePost(u) : null; u.los = false; }   // no one to shoot: an enemy building, if one is in reach
@@ -254,6 +254,7 @@ function acquire(u) {
 
 // ───────────────────────── projectiles
 export const shots = [];
+const ends = [];
 const PCOL = [[1.6, 2.2, 3.2], [3.4, 1.7, .6]];
 function fire(kind, team, ox, oy, oz, tx, ty, tz, spread, src) {
   const w = WPN[kind], dx = tx - ox, dy = ty - oy, dz = tz - oz, d = Math.hypot(dx, dy, dz) || 1;
@@ -272,19 +273,51 @@ function fire(kind, team, ox, oy, oz, tx, ty, tz, spread, src) {
   stats.shots++;
 }
 
-function unitHit(s, x0, y0, z0, x1, y1, z1) {   // the first unit the segment passes through: [t, unit]
-  const sx = x1 - x0, sy = y1 - y0, sz = z1 - z0, L2 = sx * sx + sy * sy + sz * sz || 1e-6;
-  let bt = 2, bu = null;
-  for (const u of units) {
-    if (!u.alive || u.team === s.team) continue;   // nothing hits its own side directly: the blast still can
-    const ex = u.x - x0, ez = u.z - z0; if (ex * ex + ez * ez > L2 + 16) continue;
-    if (u.kind === 'inf') { const h = hitsBody(u.x, u.y, u.z, x0, y0, z0, x1, y1, z1, u.duck); if (h && h[0] < bt) { bt = h[0]; bu = u; } continue; }   // where he is drawn
-    const r = u.T.r * .85, ih = .9, cy = u.y + ih, hy = 1;
-    let t = (ex * sx + (cy - y0) * sy + ez * sz) / L2; t = t < 0 ? 0 : t > 1 ? 1 : t;
-    const px = x0 + sx * t - u.x, py = y0 + sy * t - cy, pz = z0 + sz * t - u.z;
-    if (px * px + pz * pz < r * r && Math.abs(py) < hy && t < bt) { bt = t; bu = u; }
+const muzzle = new THREE.Vector3();
+const inverse = new THREE.Matrix4(), tilt = new THREE.Matrix4(), localA = new THREE.Vector3(), localB = new THREE.Vector3();
+function pose(u, m) {
+  const firing = clock < u.aimUntil;
+  const bob = Math.abs(Math.sin(u.walkT * 2.6)) * .045 * u.moving;
+  const y = u.y + bob - (u.planting ? .5 * (u.kn || 0) : u.duck || 0);
+  const jolt = firing ? 0 : Math.max(0,u.flinch || 0);
+  m.makeRotationY(firing ? u.fireYaw : u.h + (u.flinchS || 0) * jolt * 1.2).setPosition(u.x,y,u.z);
+  if (firing) {
+    m.elements[13] += u.pivotY;
+    m.multiply(tilt.makeRotationX(u.firePitch)).multiply(tilt.makeTranslation(0,-u.pivotY,0));
+  } else if (jolt || u.type === 'rocket') {
+    m.elements[13] += .85;
+    m.multiply(tilt.makeRotationX(-jolt*.7 - u.recoil*.12)).multiply(tilt.makeTranslation(0,-.85,0));
   }
-  return bu ? [bt, bu] : null;
+  return m;
+}
+
+function unitHit(s, x0, y0, z0, x1, y1, z1) {
+  const sx = x1 - x0, sy = y1 - y0, sz = z1 - z0;
+  let bt = 2, bu = null, height;
+  for (const u of units) {
+    if (!u.alive || u.team === s.team) continue;
+    const ex = u.x - x0, ez = u.z - z0;
+    const pad = u.kind === 'inf' ? 1 : 2.1;
+    if (ex < Math.min(0,sx)-pad || ex > Math.max(0,sx)+pad || ez < Math.min(0,sz)-pad || ez > Math.max(0,sz)+pad) continue;
+    if (u.kind === 'inf') {
+      pose(u,inverse).invert();
+      const h = hitsBody(localA.set(x0,y0,z0).applyMatrix4(inverse),localB.set(x1,y1,z1).applyMatrix4(inverse));
+      if (h && h[0] < bt) { bt = h[0]; bu = u; height = h[1]; }
+      continue;
+    }
+    // Hull and turret turn independently. Only the occupied volume counts.
+    const box = (angle, ox, oy, oz, w, h, d) => {
+      const c = Math.cos(angle), v = Math.sin(angle);
+      return entry(-ex*c + ez*v - ox, y0-u.y-oy, -ex*v - ez*c - oz,
+        sx*c-sz*v, sy, sx*v+sz*c, w,h,d);
+    };
+    const t = u.kind === 'tank'
+      ? Math.min(box(u.h,0,.5,0,1.1,.5,1.6),box(u.aim,0,1.3,-.1,.7,.3,.85))
+      : Math.min(box(u.h,0,.34,0,.88,.34,.48),box(u.h,0,.85,.28,.64,.27,.04),
+          box(u.h,-.44,.2,-1.12,.16,.14,.8),box(u.h,.44,.2,-1.12,.16,.14,.8));
+    if (t < bt) { bt = t; bu = u; }
+  }
+  return bu ? [bt, bu, height] : null;
 }
 
 // a round that passes within 1.5 m of a man without hitting him: he feels it (once a round)
@@ -308,31 +341,37 @@ function stepShots(dt) {
     const x0 = s.x, y0 = s.y, z0 = s.z, x1 = x0 + s.vx * dt, y1 = y0 + s.vy * dt, z1 = z0 + s.vz * dt;
     const L = Math.hypot(x1 - x0, y1 - y0, z1 - z0) || 1e-6;
     let tv = raycast(x0, y0, z0, (x1 - x0) / L, (y1 - y0) / L, (z1 - z0) / L, L, 200); const tvn = tv >= 0 ? tv / L : 2;
-    const uh = s.t > .02 ? unitHit(s, x0, y0, z0, x1, y1, z1) : null;
+    const uh = unitHit(s, x0, y0, z0, x1, y1, z1);
     if (s.kind === 'rocket') { fx(x0, y0, z0, (Math.random() - .5) * .4, .3, (Math.random() - .5) * .4, .5, 1.4, .18, .5); fx(x0, y0, z0, -s.vx * .03, 0, -s.vz * .03, .25, .1, 1, 0); }
     if (s.kind === 'arty' && Math.random() < .5) fx(x0, y0, z0, 0, .2, 0, .25, .5, .08, .3);
     if (s.kind === 'arty' && s.vy < 0 && !s.whistle) { s.whistle = 1; tone('sine', 1500, 380, Math.min(2.5, -y0 / s.vy * 1.2 + .3), .05, { x: s.x, y: 0, z: s.z }, .01); }
     let hit = null;
-    if (uh && uh[0] <= tvn) hit = [uh[0], uh[1]]; else if (tv >= 0) hit = [tvn, null];
+    if (uh && uh[0] <= tvn) hit = uh; else if (tv >= 0) hit = [tvn, null];
     if (w.splash === 0 && s.t > .02) nearMiss(s, x0, y0, z0, x1, y1, z1, hit ? hit[0] : 1, hit && hit[1]);
     if (hit) {
       const t = hit[0], hx = x0 + (x1 - x0) * t, hy = y0 + (y1 - y0) * t, hz = z0 + (z1 - z0) * t;
+      s.hitHeight = hit[2];
+      if (s.kind === 'bullet' || s.kind === 'mg' || s.kind === 'snipe') {
+        s.x = hx; s.y = hy; s.z = hz; s.t -= dt * (1-t);
+        s.until = clock + .045; ends.push(s);
+      }
       impact(s, hx, Math.max(0, hy), hz, hit[1]); shots.splice(i, 1); continue;
     }
     s.x = x1; s.y = y1; s.z = z1;
     if (s.t > 6 || s.y < -1 || s.x < -20 || s.z < -20 || s.x > GRID * VS + 20 || s.z > GRID * VS + 20) shots.splice(i, 1);
   }
-  // draw them
+  while (ends.length && ends[0].until <= clock) ends.shift();
   let nt = 0, ns = 0;
-  for (const s of shots) {
+  for (let i = 0; i < shots.length + ends.length; i++) {
+    const s = i < shots.length ? shots[i] : ends[i-shots.length];
     const sp = Math.hypot(s.vx, s.vy, s.vz) || 1;
     Q.setFromUnitVectors(ZAX, V2.set(s.vx / sp, s.vy / sp, s.vz / sp));
-    if (s.kind === 'bullet' && !s.tracer) continue;   // a ball round: heard, and seen where it strikes
-    if (s.kind === 'bullet' || s.kind === 'mg' || s.kind === 'shell') {
+    const dim = s.kind === 'bullet' && !s.tracer;
+    if (s.kind === 'bullet' || s.kind === 'snipe' || s.kind === 'mg' || s.kind === 'shell') {
       if (nt >= MAXT) continue;
-      const big = s.kind === 'shell', len = Math.min(big ? 4 : 2.4, s.t * sp);
+      const big = s.kind === 'shell', len = Math.min(big ? 4 : dim ? 1.6 : 3, s.t * sp);
       tracerIM.setMatrixAt(nt, M1.compose(V1.set(s.x, s.y, s.z), Q, S1.set(big ? 2.4 : 1, big ? 2.4 : 1, len)));
-      const c = big ? [3.5, 2.6, 1.4] : PCOL[s.team]; C1.setRGB(c[0], c[1], c[2]); tracerIM.setColorAt(nt++, C1);
+      const c = big ? [3.5, 2.6, 1.4] : PCOL[s.team]; C1.setRGB(c[0], c[1], c[2]); if (dim) C1.multiplyScalar(.52); tracerIM.setColorAt(nt++, C1);
     } else if (ns < 200) slugIM.setMatrixAt(ns++, M1.compose(V1.set(s.x, s.y, s.z), Q, S1.set(1, 1, s.kind === 'arty' ? 1.3 : 1)));
   }
   tracerIM.count = nt; slugIM.count = ns; tracerIM.instanceMatrix.needsUpdate = true; if (nt) tracerIM.instanceColor.needsUpdate = true; slugIM.instanceMatrix.needsUpdate = true;
@@ -340,7 +379,7 @@ function stepShots(dt) {
 
 function impact(s, x, y, z, u) {
   const w = s.w;
-  if (u && u.kind === 'inf') { const l = Math.hypot(s.vx, s.vz) || 1; u.hitY = y - u.y + (u.duck || 0); u.hitD = [s.vx / l, s.vz / l]; }   // where on him, and which way the round was going
+  if (u && u.kind === 'inf') { const l = Math.hypot(s.vx, s.vz) || 1; u.hitY = s.hitHeight ?? (y - u.y + (u.duck || 0)); u.hitD = [s.vx / l, s.vz / l]; }   // where on him, and which way the round was going
   if (s.kind === 'bullet' || s.kind === 'mg' || s.kind === 'snipe') {
     if (u && s.kind === 'snipe') {
       hurt(u, w.dmg * (w.vs[u.kind] ?? 1) * (u.team === s.team ? .6 : 1), s.vx * .05, 1.2, s.vz * .05, s.src, 'shot');
@@ -398,7 +437,7 @@ function unseenFire(u, src) {
 function hurt(u, dmg, kx, ky, kz, src, why = 'fire', sev = 0) {
   if (!u.alive || dmg <= 0) return;
   u.hp -= dmg; u.dmgT = 3; if (src) u.hitBy = src; unseenFire(u, src);
-  if (src && src.alive && !u.tgt) { u.tgt = src; u.think = .4; }
+  if (src && src.alive && !u.tgt) { u.tgt = src; u.think = 0; }
   if (u.hp <= 0) { if (src) { stats.kills[src.team]++; creditKill(src, u); } kill(u, kx, ky, kz, why, sev); }
   else if (u.kind === 'inf') { u.flinch = .3; u.flinchS = Math.random() < .5 ? -1 : 1; }   // hit and still up: a jolt, and he fights on
 }
@@ -571,7 +610,7 @@ function thinkCover(u) {
   const c = findCover(u, e.x, e.z); if (!c) return;
   claimCell(u, c.x, c.z); u.cv = { ...c, ...poseFor() }; u.cvFoe = e;
 }
-export const __test = { clock: () => clock, suppress: (u, a, src) => suppress(u, a, src), move: (u, dt, e) => moveUnit(u, dt, e), los: (a, b) => los(a, b), sees: (a, b, y) => sees(a, b, y), fire: (...a) => fire(...a), stepShots: dt => stepShots(dt), midH: u => midH(u), kill: u => kill(u, 0, 1, 0), gibs: () => gibs };
+export const __test = { clock: () => clock, suppress: (u, a, src) => suppress(u, a, src), move: (u, dt, e) => moveUnit(u, dt, e), los: (a, b) => los(a, b), sees: (a, b, y) => sees(a, b, y), fire: (...a) => fire(...a), stepShots: dt => stepShots(dt), midH: u => midH(u), kill: u => kill(u, 0, 1, 0), gibs: () => gibs, launchRound, pose: u => pose(u,new THREE.Matrix4()), ends: () => ends };
 
 // a friend in the way: hold fire (the turn comes back next frame)
 const blocked = (u, ox, oy, oz, e) => friendInLine(units, u, ox, oy, oz, e.x, e.y + aimY(u, e), e.z);
@@ -583,23 +622,39 @@ function rifleShot(u, e, d, spread) {
 // a round into the spot c where an enemy was last seen, to keep his head down: slower, and not aimed at anyone
 function spotShot(u, c) { roundAt(u, c.x, groundAt(c.x, c.z) + 1, c.z, aimSpread(u, .06), 1.35 + Math.random() * .4); }
 // one round from u's rifle at (x, y, z); the next comes after rof x pace, or once the clip of 8 is out, after a reload
-// of 2.5-3.1 s. Every 4th round is a tracer
+// of 2.05-2.4 s. Every 4th round is a tracer
 function roundAt(u, x, y, z, spread, pace) {
-  const ox = u.x + Math.sin(u.h) * .55, oz = u.z + Math.cos(u.h) * .55, oy = u.y + 1.32 - (u.duck || 0);
-  if (friendInLine(units, u, ox, oy, oz, x, y, z)) return;   // a friend in the way: hold fire
-  u.cd = u.T.rof * pace * .72;   // brisker volleys, same reload break
-  if ((u.mag = (u.mag ?? 8) - 1) <= 0) { u.mag = 8; u.cd = 2.5 + Math.random() * .6; }
-  fire('bullet', u.team, ox, oy, oz, x, y, z, spread, u); shots.at(-1).tracer = (u.rounds = (u.rounds || 0) + 1) % 4 === 0;
-  fx(ox, oy, oz, 0, .2, 0, .35, .05, 1, 0);
-  sample('rifle', .3, { x: ox, y: oy, z: oz }, .02, 1.05 + Math.random() * .2, 30);
+  if (!launchRound(u, 'bullet', x,y,z,spread)) return;
+  u.cd = u.T.rof * pace * .4;   // brisker volleys, same reload break
+  if ((u.mag = (u.mag ?? 8) - 1) <= 0) { u.mag = 8; u.cd = 2.05 + Math.random() * .35; }
+  shots.at(-1).tracer = (u.rounds = (u.rounds || 0) + 1) % 4 === 0;
 }
 function sniperShot(u, e, d) {
-  const ox = u.x + Math.sin(u.h) * .75, oz = u.z + Math.cos(u.h) * .75, oy = u.y + 1.32 - (u.duck || 0);
-  if (blocked(u, ox, oy, oz, e)) return;
+  if (!launchRound(u,'snipe',e.x,e.y+aimY(u,e),e.z,aimSpread(u,.004+d*.00005)*(u.blindF ? 3 : 1))) return;
   u.cd = u.T.rof * (.85 + Math.random() * .3);
-  fire('snipe', u.team, ox, oy, oz, e.x, e.y + aimY(u, e), e.z, aimSpread(u, .004 + d * .00005) * (u.blindF ? 3 : 1), u);
-  fx(ox, oy, oz, 0, .2, 0, .5, .08, 1, 0);
-  sample('rifle', .55, { x: ox, y: oy, z: oz }, .012, .72 + Math.random() * .08, 60);   // a heavier crack, heard further off
+}
+
+// Derive both the rendered pose and the start of the trace from one sampled direction.
+function launchRound(u,kind,x,y,z,spread) {
+  const long = kind === 'snipe', forward = (long ? 15 : 10)*SS;
+  const pivot = (long ? 18.5 : 18)*SS;
+  const py = u.y + pivot - (u.duck || 0) + Math.abs(Math.sin(u.walkT*2.6))*.045*u.moving;
+  if (friendInLine(units,u,u.x,py,u.z,x,y,z)) return false;
+  fire(kind,u.team,u.x,py,u.z,x,y,z,spread,u);
+  const s = shots.at(-1);
+  u.fireYaw = Math.atan2(s.vx,s.vz);
+  u.firePitch = -Math.atan2(s.vy,Math.hypot(s.vx,s.vz));
+  u.aimUntil = clock + .13; u.pivotY = pivot;
+  const tip = muzzle.set(.5*SS,pivot,forward).applyMatrix4(pose(u,inverse));
+  const delta = localB.copy(tip).sub(V1.set(u.x,py,u.z)), len = delta.length();
+  delta.normalize();
+  // If the held model clips a wall or a nearby opponent, resolve the short segment too.
+  if (raycast(u.x,py,u.z,delta.x,delta.y,delta.z,len,200) < 0 && !unitHit(s,u.x,py,u.z,tip.x,tip.y,tip.z)) {
+    s.x = tip.x; s.y = tip.y; s.z = tip.z;
+  }
+  fx(s.x,s.y,s.z,0,.2,0,long ? .5 : .35,.05,1,0);
+  sample('rifle',long ? .55 : .3,{x:s.x,y:s.y,z:s.z},long ? .012 : .02,(long ? .72 : 1.05)+Math.random()*(long ? .08 : .2),long ? 60 : 30);
+  return true;
 }
 const shotAt = (u, e, d, spread) => u.type === 'rocket' ? rocketShot(u, e) : u.type === 'sniper' ? sniperShot(u, e, d) : rifleShot(u, e, d, spread);
 // where a shot at e goes in: a building to bring down (a post with a box) is hit at the point of its walls nearest the
@@ -640,7 +695,7 @@ function stepUnit(u, dt) {
     if (u.pinned && u.sup < .3) u.pinned = false;
   }
   if (u.flee && !u.slot?.y && runFrom(u, dt)) return;
-  if ((u.think -= dt) <= 0 || (u.tgt && !u.tgt.alive)) { u.think = .3 + Math.random() * .25; acquire(u); if (u.kind === 'inf') thinkCover(u); }
+  if ((u.think -= dt) <= 0 || (u.tgt && !u.tgt.alive)) { u.think = u.kind === 'inf' && !u.los ? .14 + Math.random() * .1 : .3 + Math.random() * .25; acquire(u); if (u.kind === 'inf') thinkCover(u); }
   const e = u.tgt;
   const dx = e ? e.x - u.x : 0, dz = e ? e.z - u.z : 0, d = Math.hypot(dx, dz);
   const inRange = e && d <= T.range;
@@ -673,7 +728,7 @@ function stepUnit(u, dt) {
     }
     if (push || go) {} else if (u.slot && !shoot) { move = false; turnTo(u, Math.atan2(u.slot.dx, u.slot.dz), 4, dt); }   // at his window, watching out of it
     else if (shoot) {
-      move = false; turnTo(u, bear, 9, dt);
+      move = false; turnTo(u, bear, 12, dt);
       if (u.cd <= 0 && Math.abs(wrap(bear - u.h)) < .25) shotAt(u, e, d, spr);
     }
   } else if (u.kind === 'tank') {
@@ -964,14 +1019,15 @@ export function draw() {
       if (u.gibbed) continue;
       const key = u.team + u.type + (u.head === false ? 'h' : u.armed === false ? 'd' : ''), im = bodyIM[key], k = cnt[key]++;
       if (k >= im.instanceMatrix.count) continue;
-      const bob = u.alive ? Math.abs(Math.sin(u.walkT * 2.6)) * .045 * u.moving : 0;
       const kneel = u.alive && u.planting ? .5 : 0;
       u.kn = !u.alive ? 0 : kneel ? (u.kn || 0) * .75 + .25 : (u.duck || 0) / .55;
       const dk = u.alive ? 0 : (u.dk || 0) * Math.max(0, Math.cos(u.rx));   // dropped to his knees (gone as he goes flat)
-      M1.makeRotationY(u.h + (u.flinch > 0 ? u.flinchS * u.flinch * 1.2 : 0)).setPosition(u.x, u.y + bob - (kneel ? kneel * u.kn : u.alive ? u.duck || 0 : 0) - dk * .42, u.z);
-      if (!u.alive) { M2.makeRotationX(u.rx); M1.multiply(M2); if (u.piv) { M2.makeTranslation(0, -u.piv, 0); M1.multiply(M2); } }
-      else if (u.flinch > 0) { M2.makeRotationX(-u.flinch * .7); M1.multiply(M2); }   // the jolt of a round: rocked back and turned away
-      else if (u.type === 'rocket' && u.recoil > 0) { M2.makeRotationX(-u.recoil * .12); M1.multiply(M2); }
+      if (u.alive) pose(u,M1);
+      else {
+        M1.makeRotationY(u.h).setPosition(u.x,u.y-dk*.42,u.z);
+        M1.multiply(M2.makeRotationX(u.rx));
+        if (u.piv) M1.multiply(M2.makeTranslation(0,-u.piv,0));
+      }
       im.setMatrixAt(k, M1);
       const sw = u.alive ? Math.sin(u.walkT * 2.6) * .7 * u.moving * (1 - u.kn) + 1.1 * u.kn : (u.fall * .3) + dk * 1.3;
       for (let s = 0; s < 2; s++) {
