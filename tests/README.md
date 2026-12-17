@@ -2,7 +2,7 @@
 
 In-browser tests that drive the real game in headless Chromium through Playwright.
 
-    node tests/run.js attack autofill bases battle bodies buildings campaign commander conditions cover craters cutaway deaths difficulty dots engineers firefight fixes formation glass grenades gunfire hud levels longweek maneuver missions nav objectives occupy orders pathfix paths perf points production push review6 review7 routes sites skirmish skirmishwin smoke sniper spots squads stalemate suppress takecover tankwall traffic ui veterancy waves windows
+    node tests/run.js armor attack autofill bases battle bluffs bodies buildings campaign clash commander conditions contact cover craters crownfall cursors cutaway deaths debris difficulty dots emplacements engineers fallpose fieldcost firefight fixes formation formationflow forts front frontlines glass grand graphics grenades gunfire hud initiative landing levels longweek maneuver missions mix mobile mouse nav objectives occupy orders overpass pace pathfix paths perf points production push review6 review7 routes shelter sites skirmish skirmishwin smoke sniper spots squads stairs stalemate sunspire suppress surf takecover tankwall title traces traffic ui veterancy wavecards waves windows
 
 The traffic checks follow every soldier through hedge gaps and a doorway. The levels checks cover both floors, recall and partial collapse. The HUD checks cover world labels, production, campaign layout and the controls sheet. The attack checks use real pointer clicks. Skirmish victory checks cover interruption, elimination, HQ destruction and the capture bar.
 
@@ -16,4 +16,16 @@ page error.
 - On Windows, set `ANGLE_BACKEND=d3d11` for hardware WebGL. Set `CHROMIUM_PATH` to use a specific Chromium executable.
 - `VERBOSE=1` echoes the page's console.
 
-Software WebGL is slow: a full run takes about an hour.
+Software WebGL is slow: a full run takes about two hours.
+
+On a 4-core machine with software WebGL (SwiftShader), the big maps draw at about one frame every 1 to 5 seconds.
+Crownfall alone has about 805,000 blocks. Ten checks then fail on time, not on game logic:
+
+- Clicks and taps wait for the button to hold still across animation frames and run past their timeouts: crownfall,
+  frontlines, sunspire, graphics, landing, levels, mobile.
+- `title` waits for 4.3 s of game time.
+- `mix` measures the stereo signal in real time.
+- `perf`'s absolute budget was recorded on a faster machine. On this machine 0.14.0 and the pre-0.14 code both run
+  about 1.06 ms a step, so the gap is the machine, not the code.
+
+Run those on a GPU (`ANGLE_BACKEND=d3d11` on Windows) or a fast machine.

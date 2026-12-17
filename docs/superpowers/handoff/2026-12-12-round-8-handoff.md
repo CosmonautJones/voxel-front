@@ -1,114 +1,61 @@
-# Round 8 handoff (paused 2026-12-12)
+# Round 8 handoff (updated 2026-12-17)
 
-Branch `round-8` (worktree `/home/user/vf-hud`); everything is committed and pushed. Round 8 ships as **v0.8.0**,
-draft PR #5 (`round-8` → `round-7`), not opened yet. PRs #1–#4 are open drafts, merged by the user in order.
+**Superseded.** The 2026-12-12 version of this note listed Tasks 9, 9b and 6, HUD Tasks 4–6 and the v0.8.0 release as
+open. All of them shipped in "Round eight: skirmish victories, attack orders, cover poses and war table HUD (v0.8.0)"
+(`8a8c0bf`). Branch `round-8` has since moved on to **Voxel Front 0.14.0** (`7b0b940`).
 
-## The player's steering for this round
+0.9–0.14 added:
 
-"Keep it simple where you can; the main things are solid firefights, good death animations, and amazing graphics and
-physics. Let's not spaghetti code ourselves." The order agreed:
+- Beachhead and Heartland;
+- the Grand battlefields and Street Clash;
+- Operation Breakwater;
+- the Frontlines wave operations (see `docs/frontlines.md`);
+- the Crownfall sieges;
+- Sunspire.
 
-1. Task 4 fire and movement
-2. Task 5 grenades
-3. Task 8 gunfire
-4. Task 9 deaths
-5. Task 9b skirmish win
-6. Task 6, cut to the Attack order only
+Nothing from the old next-steps list is left. The Task 9b drafts were removed: `tests/skirmishwin.test.js` is the real
+test now, and the patch script would overwrite the shipped skirmish code. The two plan ledgers are kept here as
+history only.
 
-Moved past v0.8.0: sandbags (Task 7), the Cover order, formation facing (Task 9c), bigger maps.
+## Health pass on 0.14.0 (2026-12-17)
 
-## Where each plan stands
+Full suite, all 86 test files, run alone: **590 passed, 10 failed**. The ten failures are all this machine's speed, not
+game logic. The machine has 4 cores and uses software WebGL (SwiftShader).
 
-**Firefight plan** (`docs/superpowers/plans/2026-12-12-firefight.md`, spec `…/specs/2026-12-12-firefight-design.md`)
+| Test | Failure | Cause |
+|---|---|---|
+| crownfall, frontlines, sunspire, landing | `click` timed out (30 s) | Big maps draw about one frame every 4.5 s (Crownfall: 805k blocks). A click needs the button to hold still across frames: 71 s measured. |
+| graphics, levels, mobile | `click` or `tap` timed out (30, 4 and 3 s) | The Village setup page draws one frame every 1.2–1.8 s. The settings click took 29–39 s. |
+| title | 60 s wait for 4.3 s of game time | Same frame rate |
+| mix | stereo check | Measures audio in real time while frames block |
+| perf | mean step 1.23 ms (1.06 alone) against a 0.896 ms budget | The budget was recorded on a faster machine. The pre-0.14 code (`181aa57`) gives 1.07 / 1.06 ms here. 0.14.0 gives 1.06 ms. No regression. |
 
-| Task | State |
-|---|---|
-| 1–5 | Complete (ledger lines) |
-| 6 | Not started; cut to the Attack order only |
-| 7 | Moved past v0.8.0 (sandbags) |
-| 8, gunfire | Complete: 35 passed, 0 failed |
-| 9, deaths by hit zone | Code done and pushed (`c534797`, `adb1d50`, `7aa44f3`); **task-done 9 not yet recorded** |
-| 9b, skirmish win | Not started; test and patch drafted in `handoff/drafts/` |
-| 9c | Moved past v0.8.0 |
-| 10 | Not started: full suite and README |
+How each was checked:
 
-On Task 9: the last full run gave 57 of 58. The one miss (route-fight range) was ruled and fixed in `7aa44f3`. Rerun:
+- A CPU profile of the Crownfall page: JS is idle and all the time is in the GPU process.
+- The old commit shows the same frame times and click delays on this machine.
 
-```
-task-done PLAN 9 ce30c4d3d870fc1d1fe154b92c31683e4d8d5ba5 -- node tests/run.js deaths gunfire maneuver suppress takecover firefight battle perf
-```
+Nothing was changed in the game or in the tests. Run those ten on a GPU (`ANGLE_BACKEND=d3d11`) or a fast machine.
+`tests/README.md` now lists all 86 test files; it had listed 51.
 
-**HUD plan** (`docs/superpowers/plans/2026-12-11-war-table-hud.md`)
+Settled since the old note:
 
-- Tasks 1–3: complete.
-- Left: Task 4 (production over the building, the build tray, the squad label), 4b (the keys sheet), 5 (the campaign
-  on the edges), 6 (release v0.8.0).
+- **Cover is honest now.** The cover poses give 35/200 hits behind a waist-high wall against 58/200 in the open
+  (0.60×). `coverIsHonest` passes.
 
-Ledgers for both plans are copied here: `ledger-2026-12-12-firefight.md` and `ledger-2026-12-11-war-table-hud.md`. The
-live ones live in `.superpowers/sdd/<plan>/progress.md`, which git ignores. Copy them back there to resume with the
-executing-plans scripts.
+## Worth considering next
 
-## Next steps, in order
-
-1. **Task 9: record it.** Rerun task-done 9 (above).
-2. **Task 9b: skirmish win.**
-   - `cp docs/superpowers/handoff/drafts/skirmishwin.test.js tests/`, then run it and watch it fail.
-   - `python3 docs/superpowers/handoff/drafts/t9bpatch.py` from the repo root. It changes:
-     - `skirmish.js`: `SK.cap` and `SK.broke`, HQ hold 20 s, broke 30 s;
-     - `main.js`: passes `units` to `skirmishWinner`;
-     - `ui.js` and `index.html`: the `#cap0` / `#cap1` bars.
-   - Run `skirmishwin skirmish commander ui perf`.
-3. **Task 6: the Attack order only.** Click an enemy squad: a red mark floats over it, and the selected squads move
-   through cover to fight it. When it's dead, the mark goes and they hold. Spec section "Attack".
-4. **HUD Tasks 4, 4b, 5.**
-5. **Task 10:** the whole suite and the README Firefights paragraph.
-6. **Release v0.8.0.**
-   - Module tags go to `?v=10`.
-   - Final whole-branch review: a fresh reviewer, per executing-plans.
-   - Portfolio ship: `npm test` and `npm run build` must pass, and tags must be whole numbers.
-   - Open draft PR #5.
-
-## Decisions the player should hear about
-
-- **Cover is weak against rifles.** Men stand upright behind cover (earlier design), so a waist-high wall hides only
-  the legs: measured 0.88× the hits in the open. Ducking between shots would make cover count, but it's a design
-  change, so it was left for the player to decide. `cover.test`'s `coverIsHonest` (≤ 0.75) fails until then, so the
-  cover test is left out of the task-done runs.
-- **Fights are much more decisive now.** Free 6 v 6 fights settle in about 50–100 s; before, they stalled at 120 s.
-
-## Fight behaviour changed in Tasks 8–9
-
-- **Spot fire:** a man fires on the spot where an enemy was last seen.
-- **Rounds into cover:** a round striking a man's cover in front of him always keeps his head down. The near-miss
-  cull was frame-dependent.
-- **Falling back:** a fall-back keeps its point.
-- **Pinned in cover:**
-  - a pinned squad with half its men in cover stays down;
-  - a pinned man whose own spot hides half of him stays there.
-- **Outnumbered:** a squad 3:1 down takes the new act `stay` and never walks in.
-- **Walking in:** a man who sees his mark just past his reach walks in. This fixed the 27 m stare-downs.
-- **Pressing:** a squad 1.5× the enemy it knows of presses in to 10 m.
-- **Rate of fire:** quicker close in.
-- **Hit zones:**
-  - a head shot kills any man (+100 damage);
-  - chest ×1.25, legs ×0.6;
-  - a head-shot man drops where he stood;
-  - a chest-shot man is carried a step onto his back;
-  - a leg-shot man goes to his knees, then onto his face;
-  - his rifle falls away;
-  - a wounded man flinches.
-
-All rulings, each with its cost if wrong, are in the firefight ledger (`Ruling:` lines). Deferred minor: `unitHit`'s
-cull can miss a sniper round striking a tank at the end of its frame step.
+- **Interior voxels are drawn.** Every solid voxel is its own instance (`world.js`), even one buried inside a wall or a
+  rampart. Crownfall sends all 805k to the GPU, twice when shadows update. Skipping voxels with all six neighbours
+  solid, and showing them when a neighbour is destroyed, would cut the draw cost a lot. It would help laptops with
+  integrated graphics, and it would let the software-WebGL test runs pass. This is a real change to `world.js`'s add
+  and remove paths, so it wants its own plan.
+- **A machine-independent perf check.** `perf` compares absolute milliseconds with a number recorded on another
+  machine. One fix: time a fixed calibration loop in the same page, and record and compare the ratio.
 
 ## Working notes
 
-- Tests: `THREE_DIR=<three@0.160.0 package dir> node tests/run.js <names>`. Get three with `npm pack three@0.160.0` and
-  unpack it.
-- Never run two browser test runs at once. Overlapping runs corrupted a log and pushed perf over budget; that cost
-  an hour this round.
-- Before every run, `node --check` the test files (`node --input-type=module --check < file` for modules). Two edits
-  this round put a `//` comment in the middle of a one-line block.
-- Perf: the mean step alone is about 0.81–0.85 ms against a 0.896 ms budget (1.3 × 0.6895). The spec says the budget
-  stands, so no re-baselining. If it gets tight: raising the flow-field rebuild age in `routes.js` from 3 s to 6 s gave
-  0.77 ms.
+- Run tests from the repo root: `THREE_DIR=<three@0.160.0 package dir> node tests/run.js <names>`. Get three with
+  `npm pack three@0.160.0` and unpack it.
+- Never run two browser test runs at once: they corrupt logs and inflate perf.
+- Before a run, `node --check` the test files, and use `node --input-type=module --check < file` for modules.
