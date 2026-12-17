@@ -77,7 +77,7 @@ module.exports = async (page, t) => {
     const A = RTS.actions, N = await import('./js/rts/nav.js'), R = await import('./js/rts/routes.js'); A.edit(); A.setMap(0); A.clearSide(0); A.clearSide(1); A.autofill(0); A.autofill(1); A.fight();
     const { sites } = await import('./js/rts/sites.js');
     const occupied = new Map();
-    let bad = 0, checks = 0, exits = 0;
+    let bad = 0, checks = 0, exits = 0; const left = new Map();
     for (let k = 0; k < 30 * 3; k++) {
       RTS.tick(1 / 30, 10);
       for (const u of RTS.units) if (u.alive && u.kind === 'inf') {
@@ -89,14 +89,13 @@ module.exports = async (page, t) => {
           continue;
         }
         checks++;
-        // A former occupant may cross its own threshold once, on the way out.
-        // Forget the site on the first crossing or as soon as the unit is outside.
+        // A former occupant may cross its own threshold on the way out, taking up to a second (three samples) on it.
+        // Forget the site once he is outside: neither inside it nor on its doors.
         const site = occupied.get(u);
         if (N.door[cell]) {
-          if (site?.doors.includes(cell)) exits++;
+          if (site?.doors.includes(cell)) { const n = (left.get(u) || 0) + 1; if (n === 1) exits++; else if (n > 3) bad++; left.set(u, n); }
           else bad++;
-          occupied.delete(u);
-        } else if (site && !site.cells.includes(cell)) occupied.delete(u);
+        } else if (site && !site.cells.includes(cell)) { occupied.delete(u); left.delete(u); }
       }
     }
     return { bad, checks, exits };

@@ -517,8 +517,11 @@ function kill(u, kx, ky, kz, why, sev = 0) {
       const zone = hitZone(u, u.hitY ?? 1.1), [dx, dz] = u.hitD || [Math.sin(u.h + Math.PI), Math.cos(u.h + Math.PI)];
       const behind = dx * Math.sin(u.h) + dz * Math.cos(u.h) > 0;   // shot from behind: the round's way is the way he faces
       u.fx = u.fz = u.fy = 0; u.spin = 0; u.zone = zone;
-      if (zone === 'head') {   // down where he stood: his knees go, then he folds either way
-        u.kneel = .12; u.dkR = 9;
+      if (zone === 'head') {   // down where he stood, one of three ways
+        const hf = Math.random();
+        if (hf < .4) { u.kneel = .12; u.dkR = 9; }   // his knees go, then he folds either way
+        else if (hf < .7) { u.kneel = 0; u.fdir = behind ? 1 : -1; }   // snapped back: stiff, straight over away from the round
+        else { u.kneel = .3; u.dkR = 4; u.twist = (Math.random() < .5 ? -1 : 1) * 4.5; }   // spun half round by the round, then down
         if (Math.random() < .35) { u.head = false; spawnGibs(u, kx * .35, 2.5, kz * .35, 1, ['head']); bleed(u.x, u.y + 1.35, u.z, 8, kx, 2, kz, .5); sample('flesh', .45, pos, .04, 1.1, 40); }
         else bleed(u.x, u.y + 1.45, u.z, 4, kx, 1, kz, .4);
       } else if (zone === 'chest') {   // knocked a step back along the round's line, onto his back (onto his face if shot from behind)
@@ -1114,7 +1117,7 @@ export function stepDead(dt) {
           u.y = g; u.fy = 0; u.fx *= .3; u.fz *= .3; u.spin = 0; u.wx = 0; if (Math.abs(u.fx) + Math.abs(u.fz) < .2) { u.fx = u.fz = 0; }
         }
       }
-      if (u.kneel > 0) { u.kneel -= dt; u.dk = Math.min(1, (u.dk || 0) + dt * u.dkR); }   // on his knees first
+      if (u.kneel > 0) { u.kneel -= dt; u.dk = Math.min(1, (u.dk || 0) + dt * u.dkR); if (u.twist) u.h += u.twist * dt; }   // on his knees first (turning, if the round spun him)
       else if (!u.wx) {   // tip over, or finish the somersault, flat on his front or back
         if (u.rxT == null) u.rxT = u.rx === 0 ? u.fdir * Math.PI / 2 * .98 : Math.round((u.rx - Math.PI / 2) / Math.PI) * Math.PI + Math.PI / 2;
         const d = u.rxT - u.rx; u.rx += Math.abs(d) < dt * 5 ? d : Math.sign(d) * dt * 5;

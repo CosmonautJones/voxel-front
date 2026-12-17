@@ -42,6 +42,34 @@ module.exports = async (page, t) => {
   // gunFalls: the chest-shot man's rifle lies apart from him (0.4-4 m), and his body no longer carries it
   t.ok(c.gun >= .4 && !c.armed, `gunFalls: ${JSON.stringify(c)}`);
 
+  // headShotsVary: a head shot has three falls, all where he stood (≤ 0.5 m). With every random draw pinned:
+  // 0.1 folds at the knees first; 0.5 goes stiff straight onto his back, away from the shooter, never kneeling; 0.9 is
+  // spun round by the round (heading turned > 0.6 rad) before he drops
+  const head = async rc => page.evaluate(async ([g, rc]) => {
+    const U = await import('./js/rts/units.js');
+    const blue = RTS.units.filter(u => u.grp === g[0]), red = RTS.units.filter(u => u.grp === g[1]);
+    blue.forEach((u, i) => { u.x = 10; u.z = 20 + i * 3; u.cd = 99; }); red.forEach((u, i) => { u.x = 80; u.z = 20 + i * 3; u.cd = 99; });
+    const s = blue[0], v = red[0]; s.x = 28; s.z = 50; s.cd = 99; v.x = 40; v.z = 50; v.h = -Math.PI / 2; v.hp = 1; v.cd = 99; v.tgt = s;
+    const x0 = v.x, z0 = v.z, R = Math.random;
+    U.__test.fire('bullet', 0, s.x + .7, s.y + 1.32, s.z, v.x, v.y + 1.58, v.z, 0, s);
+    Math.random = () => rc;
+    let dk = 0, turn = 0, hd = null;
+    try {
+      for (let k = 0; k < 3 * 30; k++) {
+        for (const u of RTS.units) if (u.alive) u.cd = Math.max(u.cd, 5);
+        RTS.tick(1 / 30, 1);
+        if (!v.alive && hd == null) hd = v.h;   // the twist counts from the moment he dies
+        dk = Math.max(dk, v.dk || 0); if (hd != null) turn = Math.max(turn, Math.abs(v.h - hd));
+      }
+    } finally { Math.random = R; }
+    return { alive: v.alive, zone: v.zone, moved: +Math.hypot(v.x - x0, v.z - z0).toFixed(2), dk: +dk.toFixed(2), turn: +turn.toFixed(2), rx: +(v.rx ?? 0).toFixed(2) };
+  }, [await fresh(), rc]);
+  const [fold, stiff, spun] = [await head(.1), await head(.5), await head(.9)];
+  const inPlace = r => !r.alive && r.zone === 'head' && r.moved <= .5;
+  t.ok(inPlace(fold) && fold.dk > .8, `headShotsVary fold: ${JSON.stringify(fold)}`);
+  t.ok(inPlace(stiff) && stiff.dk < .1 && stiff.rx < -1.2, `headShotsVary stiff: ${JSON.stringify(stiff)}`);
+  t.ok(inPlace(spun) && spun.turn > .6, `headShotsVary spun: ${JSON.stringify(spun)}`);
+
   // flinch: a man with 1000 hp hit in the chest flinches (flinch > 0) and is alive and still on his mark after
   const f = await shot(1.15, 1000);
   t.ok(f.alive && f.flinch > 0, `flinch: ${JSON.stringify(f)}`);
