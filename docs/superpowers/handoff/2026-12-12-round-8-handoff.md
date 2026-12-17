@@ -45,11 +45,15 @@ Settled since the old note:
 
 ## Worth considering next
 
-- **Interior voxels are drawn.** Every solid voxel is its own instance (`world.js`), even one buried inside a wall or a
-  rampart. Crownfall sends all 805k to the GPU, twice when shadows update. Skipping voxels with all six neighbours
-  solid, and showing them when a neighbour is destroyed, would cut the draw cost a lot. It would help laptops with
-  integrated graphics, and it would let the software-WebGL test runs pass. This is a real change to `world.js`'s add
-  and remove paths, so it wants its own plan.
+- **Interior voxels are drawn, but hiding them is a modest win.** Every solid voxel is its own instance (`world.js`).
+  Measured on Crownfall in software WebGL:
+  - 312,703 of 798,084 voxels (39%) have all six neighbours solid;
+  - a frame takes 4.9 s with every voxel, 2.2 s with a quarter of them, and 1.0 s with none;
+  - so hiding the enclosed ones would save roughly 1.5 s a frame, about 30%.
+
+  That would not make the slow test runs pass. On the D3D11 backend 600k voxels cost about 3 ms a frame (the comment
+  on `resizeLayer`). The change would touch every path that uses `inst()`: damage colour, stress and collapse. So it
+  is only worth doing if players on integrated graphics report slow big maps.
 - **A machine-independent perf check.** `perf` compares absolute milliseconds with a number recorded on another
   machine. One fix: time a fixed calibration loop in the same page, and record and compare the ratio.
 
