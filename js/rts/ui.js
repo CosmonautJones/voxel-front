@@ -761,9 +761,21 @@ export function drawBattle(time, speed, sk) {
 function highlights() {
   const B = stats.best, who = q => `<small>${TEAMS[q.team].name} ${TYPES[q.type]?.name || q.type}</small>`;
   let top = null; for (const q of B.squads.values()) if (!top || q.n > top.n) top = q;
-  return (B.far ? `<div><span>Longest shot ${who(B.far)}</span><b>${Math.round(B.far.d)} m</b></div>` : '') +
-    (top ? `<div><span>Deadliest squad ${who(top)}</span><b>${top.n} kill${top.n === 1 ? '' : 's'}</b></div>` : '') +
-    (B.blast ? `<div><span>Deadliest blast ${who(B.blast)}</span><b>${B.blast.n} at once</b></div>` : '');
+  const beat = noteRecords({ far: B.far?.d || 0, squad: top?.n || 0, blast: B.blast?.n || 0 }), tag = k => beat.has(k) ? ' <em class="rec">record</em>' : '';
+  return (B.far ? `<div><span>Longest shot ${who(B.far)}</span><b>${Math.round(B.far.d)} m${tag('far')}</b></div>` : '') +
+    (top ? `<div><span>Deadliest squad ${who(top)}</span><b>${top.n} kill${top.n === 1 ? '' : 's'}${tag('squad')}</b></div>` : '') +
+    (B.blast ? `<div><span>Deadliest blast ${who(B.blast)}</span><b>${B.blast.n} at once${tag('blast')}</b></div>` : '');
+}
+// the bests across every battle played here (localStorage 'vf.records': far m, squad kills, blast kills, battles).
+// Returns the highlights that beat an old best; the first time each is set it is not called a record.
+function noteRecords(cur) {
+  let R = null; try { R = JSON.parse(localStorage.getItem('vf.records')); } catch { R = null; }
+  R = { far: 0, squad: 0, blast: 0, battles: 0, ...(R || {}) };
+  const beat = new Set();
+  for (const k of ['far', 'squad', 'blast']) if (cur[k] > R[k]) { if (R[k] > 0) beat.add(k); R[k] = cur[k]; }
+  R.battles++;
+  try { localStorage.setItem('vf.records', JSON.stringify(R)); } catch { /* private mode: no records */ }
+  return beat;
 }
 export function showEnd(win, time, blocks) {
   $('endP').textContent = 'Battle report';
