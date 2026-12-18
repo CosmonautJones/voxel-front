@@ -110,6 +110,48 @@ module.exports = async (page, t) => {
   t.ok(s.funds[0] === 5000 && s.units.every(u => u[1] !== 0 || !u[5]), `blue is paid and its units are ready again (${s.funds[0]})`);
   t.eq(await same(), '', 'the board shows what the rules hold');
   await look(8, 8, 150); await shot('tac-day2');
+
+  // ── by hand: Fire, the preview, Confirm
+  const fight = await page.evaluate(() => {
+    const R = TAC.rules, g = R.newGame(); g.units = []; let id = 1;
+    const put = (type, team, x, y, hp = 100) => { g.units.push({ id: id++, type, team, x, y, hp, done: false }); return id - 1; };
+    const tank = put('tank', 0, 3, 3), foe = put('rifle', 1, 5, 3); put('rifle', 0, 0, 15); put('rifle', 1, 15, 0); g.nextId = id;
+    TAC.use(g, '2p'); TAC.fast = 8;
+    return { tank, foe, want: R.preview(g, g.units[0], 4, 3, 5, 3) };
+  });
+  await look(4, 3, 50); await page.waitForTimeout(300);
+  await tap(3, 3); await tap(4, 3); await idle(); s = await ui();
+  t.ok(s.mode === 'moved' && await page.isVisible('#bFire') && !(await page.isVisible('#bConfirm')), 'beside an enemy, Fire is offered');
+  await tap(5, 3); s = await ui();
+  const card = await page.textContent('#card');
+  t.ok(s.mode === 'aim' && await page.isVisible('#bConfirm') && /10 → 3/.test(card) && /scratch|→/.test(card), `tapping the target shows what the attack will do before anything happens ("${card}")`);
+  t.ok(await page.evaluate(id => TAC.state.units.find(u => u.id === id).hp === 100, fight.foe), 'and nothing has happened yet');
+  await shot('tac-preview');
+  await tap(4, 3); s = await ui();
+  t.ok(s.mode === 'moved' && !(await page.isVisible('#bConfirm')) && await page.isVisible('#bWait'), `tapping its own square takes the preview down again (${s.mode})`);
+  await tap(5, 3); await page.click('#bConfirm'); await idle(); s = await ui();
+  const after = await page.evaluate(f => [TAC.state.units.find(u => u.id === f.foe).hp, TAC.state.units.find(u => u.id === f.tank).hp], fight);
+  t.ok(after[0] === fight.want.left && after[1] === fight.want.mine && s.mode === 'idle', `Confirm does exactly what the card said (${after} against ${fight.want.left}, ${fight.want.mine})`);
+
+  // ── the computer's turn cannot be interfered with, and a new game can be started in the middle of it
+  await page.evaluate(() => { TAC.newGame('ai'); TAC.fast = 1; });
+  await look(8, 8, 150);
+  await page.evaluate(() => { TAC.endTurn(); });
+  await page.waitForFunction(() => TAC.G.thinking && TAC.view.busy(), null, { timeout: 30000 });
+  const mid2 = await page.evaluate(() => JSON.stringify(TAC.state.units.filter(u => u.team === 0)));
+  await page.mouse.click(400, 420); await page.mouse.click(500, 380);
+  s = await ui();
+  t.ok(s.locked && s.mode === 'idle' && await page.evaluate(m => JSON.stringify(TAC.state.units.filter(u => u.team === 0)) === m, mid2), 'taps during the computer\'s turn select and change nothing');
+  t.ok(!(await page.isVisible('#bEnd')) && !(await page.isVisible('#bWait')), 'and no action button is offered');
+  await page.click('#menuB'); await page.click('#mAI');
+  t.ok(await page.isVisible('#ask'), 'New game asks before throwing away a game in progress');
+  await page.click('#askYes');
+  await page.waitForFunction(() => TAC.state.day === 1 && TAC.state.turn === 0 && TAC.state.units.length === 4 && !TAC.ui.locked && !TAC.view.busy() && !TAC.G.thinking, null, { timeout: 60000 });
+  t.eq(await same(), '', 'a new game started during the computer\'s turn is set out cleanly');
+  await page.evaluate(() => { TAC.fast = 8; }); await look(3, 12, 62); await page.waitForTimeout(400);
+  await tap(2, 13); s = await ui();
+  t.ok(s.mode === 'unit', `and can be played at once (${s.mode}, locked ${s.locked})`);
+  t.ok(!(await page.isVisible('#end')) && !(await page.isVisible('#ask')), 'with no sheet left over from the old game');
 };
 module.exports.page = 'tactics.html';
 module.exports.ready = 'TAC';

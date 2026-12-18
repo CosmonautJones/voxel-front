@@ -203,8 +203,11 @@ export function bringDown(x, y) {
   };
   for (let i = 0; i < 4; i++) later(i * .12, () => blast(x0 + w * (.14 + .24 * i), .8, z0 + d * (i & 1 ? .3 : .7), 1.9, 420, true));
   later(.9, () => { for (let i = 0; i < 3; i++) blast(x0 + w * (.2 + .3 * i), 1.6, z0 + d * .5, 2.1, 380, false); });
-  later(1.9, () => {   // whatever is still up: walls that kept their footing
-    for (let i = 0; i < 4; i++) for (const py of [1.2, 2.8]) damageSphere(x0 + w * (.12 + .25 * i), py, z0 + d * .5, 2.2, 500, 0, 0, 0, 1, true);
+  // Whatever is still up, or has come down in one piece: walls that kept their footing, a roof that landed whole.
+  // Three passes, because pieces are still landing after the first; each clears from knee height up and leaves the
+  // heap on the ground alone.
+  for (const at of [1.9, 3, 4.2]) later(at, () => {
+    for (let i = 0; i < 4; i++) damageSphere(x0 + w * (.12 + .25 * i), 2.5, z0 + d * .5, 2.2, 500, 0, 0, 0, 1, true);
     navAround(x0 + w / 2, z0 + d / 2, 6);
   });
   later(.05, () => { if (!sample('collapse', .9, { x: x0 + w / 2, y: 2, z: z0 + d / 2 }, .012)) boom(.8, 700, 1.8, { x: x0 + w / 2, y: 2, z: z0 + d / 2 }, .012); });

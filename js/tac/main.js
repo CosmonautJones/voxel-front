@@ -21,9 +21,11 @@ const { nextAction } = ai;
 import { KEY, pack, unpack } from './store.js';
 import { ui, initUI, bindBoard, stepUI, lock, reset as resetUI, onEvents, openMenu, say } from './ui.js';
 
-const G = { state: rules.newGame(), mode: 'ai', hot: 3, blocks0: 0, fast: 1 };   // mode: 'ai' (red is the computer) or '2p'
+// mode: 'ai' (red is the computer) or '2p'. touched: something has been done in this game. rush: whatever is playing
+// is being hurried to its end because a new game is waiting. abandon: the computer is to stop after its current action.
+const G = { state: rules.newGame(), mode: 'ai', hot: 3, blocks0: 0, fast: 1, touched: false, rush: false, abandon: false, thinking: false, hurry: false };
 const saved = kept();   // a game left unfinished last time
-if (saved && saved.state.winner == null) { G.state = saved.state; G.mode = saved.mode; }
+if (saved && saved.state.winner == null) { G.state = saved.state; G.mode = saved.mode; G.touched = true; }
 const resuming = G.state === saved?.state;
 
 // ───────────────────────── hooks the engine calls upward. There are no soldiers for falling blocks to land on: who
@@ -79,21 +81,34 @@ function loadSettings() {
 }
 
 // Start playing this game: the board is rebuilt to match it.
-export function use(state, mode = G.mode) { G.state = state; G.mode = mode; resetWorld(state); resetUI(); keep(); }
-export function newGame(mode = 'ai') {
-  use(rules.newGame(), mode);
-  onEvents([{ e: 'turn', team: 0, day: 1, income: G.state.funds[0], repaired: [] }]);
-  setTimeout(() => { if (G.state.day === 1 && ui.mode === 'idle') say('Tap one of your squads to move it', 4); }, 1900);
+export function use(state, mode = G.mode) { G.state = state; G.mode = mode; G.touched = true; resetWorld(state); resetUI(); keep(); }
+// A new game. If something is still playing (the computer's turn, an attack), it is hurried to its end first, never
+// torn down under itself: a shell in the air belongs to the old board.
+let starting = false;
+export async function newGame(mode = 'ai') {
+  if (starting) return; starting = true;
+  try {
+    G.abandon = G.rush = true;
+    for (const t0 = performance.now(); (ui.locked || view.busy()) && performance.now() - t0 < 8000;) { wake(); await new Promise(r => setTimeout(r, 40)); }
+    G.abandon = G.rush = false;
+    const fresh = rules.newGame();
+    if (!G.touched && rules.save(fresh) === rules.save(G.state)) { G.mode = mode; resetUI(); keep(); }   // the board is already set out for exactly this
+    else use(fresh, mode);
+    G.touched = false;
+    onEvents([{ e: 'turn', team: 0, day: 1, income: fresh.funds[0], repaired: [] }]);
+    const game = G.state; setTimeout(() => { if (G.state === game && game.day === 1 && ui.mode === 'idle' && !ui.locked) say('Tap one of your squads to move it', 4); }, 1900);
+  } finally { starting = false; G.abandon = G.rush = false; }
 }
 // Carry out one action: the rules change the game, the board plays what happened, the interface is told.
 // While it plays nothing else can be started. Throws if the rules refuse the action.
 export async function act(action, opts = {}) {
-  const events = rules.apply(G.state, action);
-  keep();   // at once: closing the page while it plays loses nothing
+  const game = G.state, events = rules.apply(game, action);
+  G.touched = true; keep();   // at once: closing the page while it plays loses nothing
   const mine = !ui.locked; if (mine) lock(true);
   try { wake(2); await view.play(events, G.state, { ...opts, current: () => G.state }); }   // current: a new game may be started while this plays
   finally { if (mine) lock(false); }
-  onEvents(events); wake(1.5);
+  if (G.state === game) onEvents(events);
+  wake(events.some(e => e.e === 'fire' || e.e === 'die' || e.e === 'collapse') ? 8 : 1.5);   // smoke and fires outlast the playing
   return events;
 }
 // Against the computer, red plays its whole turn before the board is handed back. (Also how a game that was closed
@@ -101,7 +116,7 @@ export async function act(action, opts = {}) {
 async function computerPlays() {
   if (G.mode !== 'ai') return;
   const game = G.state, was = G.fast; G.hurry = false; G.thinking = true;
-  try { while (G.state === game && game.winner == null && game.turn === 1) { G.fast = Math.max(was, G.hurry ? 7 : 2.2); await act(nextAction(game), { follow: !G.hurry }); } }
+  try { while (!G.abandon && G.state === game && game.winner == null && game.turn === 1) { G.fast = Math.max(was, G.hurry ? 7 : 2.2); await act(nextAction(game), { follow: !G.hurry }); } }
   finally { G.fast = was; G.thinking = false; }
 }
 // a tap during the computer's turn: play the rest of it quickly
@@ -143,7 +158,7 @@ function frame(now) {
   G.hot -= rdt; frameN++;
   tick(rdt);
   stepCam(rdt, rdt);
-  const playing = view.step(rdt * G.fast); if (stepUI(rdt)) wake(.3);
+  const playing = view.step(rdt * G.fast * (G.rush ? 12 : 1)); if (stepUI(rdt)) wake(.3);
   uploadLayers();
   const moving = playing || chunks.length > 0 || getPc() > 0;
   if (S.shadowDirty || (moving && frameN % (fps < 40 ? 3 : 1) === 0)) { renderer.shadowMap.needsUpdate = true; S.shadowDirty = false; }
@@ -167,7 +182,7 @@ groundSetup();
 S.tod = 0; setTod(0); scene.fog.near = 170; scene.fog.far = 900;
 bindCam(renderer.domElement); bindBoard(renderer.domElement);
 loadSettings();
-initUI({ state: () => G.state, mode: () => G.mode, act, endTurn, newGame, resume, hurry, wake, saveSettings });
+initUI({ state: () => G.state, mode: () => G.mode, inProgress: () => G.touched && G.state.winner == null, act, endTurn, newGame, resume, hurry, wake, saveSettings });
 resetWorld(G.state); resetUI();
 // the table from the south, blue's corner nearest
 // (an upright phone starts close in on blue's corner, so a square is big enough for a thumb)

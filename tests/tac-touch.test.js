@@ -37,8 +37,10 @@ module.exports = async (page, t) => {
 
   // the factory sheet fits an upright phone
   await look(2, 12, 90); await page.waitForTimeout(300);
-  await tap(3, 14);
+  const f0 = await page.evaluate(() => [TAC.state.funds[0], TAC.state.units.length]);
+  await tap(3, 14); await page.waitForTimeout(400);
   t.ok(await page.isVisible('#build'), 'a tap on the factory opens the build sheet');
+  t.ok(await page.evaluate(f => TAC.state.funds[0] === f[0] && TAC.state.units.length === f[1], f0), 'and the same tap buys nothing through it');
   await check('the build sheet');
   if (process.env.SHOT_DIR) await page.screenshot({ path: `${process.env.SHOT_DIR}/tac-phone-build.png` });
   await page.tap('#build [data-type=rifle]'); await idle();

@@ -138,7 +138,7 @@ function tapSquare(x, y) {
   if (on && ui.mode === 'moved') {
     const t = ui.targets.find(t => t.x === x && t.y === y);
     if (t) return aimAt(t);
-    if (ui.at[0] === x && ui.at[1] === y) return;   // its own square: the buttons are the choice
+    if (ui.at[0] === x && ui.at[1] === y) return void refresh();   // its own square: the buttons are the choice (and a preview that was up comes down)
     return back();
   }
   if (on && ui.mode === 'unit') {
@@ -186,6 +186,9 @@ export function bindBoard(el) {
     const q = squareUnder(e.clientX, e.clientY); if (q) tapSquare(q[0], q[1]);
   };
   el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+  // A tap is acted on here, on pointerup. Without this the browser would follow it with a click at the same spot,
+  // which would land on whatever the tap has just put under the finger: a card of the build sheet, or Confirm.
+  el.addEventListener('touchend', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });
 }
 
 export function initUI(actions) {
@@ -202,10 +205,10 @@ export function initUI(actions) {
     if (ui.mode !== 'idle') { idle(); refresh(); }
     const s = S(), n = s.units.filter(u => u.team === s.turn && !u.done).length;
     if (!n) return void A.endTurn();
-    $('askT').textContent = n === 1 ? 'One unit has not moved. End the turn?' : `${n} units have not moved. End the turn?`; $('askV').hidden = false;
+    ask(n === 1 ? 'One unit has not moved. End the turn?' : `${n} units have not moved. End the turn?`, 'End turn', () => { if (myTurn()) { idle(); A.endTurn(); } });
   });
-  on('askNo', () => { $('askV').hidden = true; });
-  on('askYes', () => { $('askV').hidden = true; idle(); A.endTurn(); });
+  on('askNo', () => { $('askV').hidden = true; asked = null; });
+  on('askYes', () => { $('askV').hidden = true; const f = asked; asked = null; if (f) f(); });
   on('buildX', closeBuild);
   $('cards').addEventListener('click', e => {
     const b = e.target.closest('[data-type]'); if (!b || b.disabled || !ui.factory || !myTurn()) return;
@@ -213,19 +216,26 @@ export function initUI(actions) {
   });
   on('menuB', () => openMenu());
   on('mResume', closeMenu);
-  on('mAI', () => { $('menuV').hidden = true; A.newGame('ai'); });
-  on('m2P', () => { $('menuV').hidden = true; A.newGame('2p'); });
+  const start = mode => {   // a game being played is not thrown away on one tap
+    $('menuV').hidden = true;
+    if (A.inProgress()) ask('Start a new game? The one being played will be lost.', 'New game', () => A.newGame(mode)); else A.newGame(mode);
+  };
+  on('mAI', () => start('ai'));
+  on('m2P', () => start('2p'));
   on('mSound', () => { settings.mute = !settings.mute; applyVolume(); A.saveSettings(); labels(); });
   on('mTilt', () => { TS.on = !TS.on; A.saveSettings(); labels(); });
   on('endAgain', () => { $('endV').hidden = true; A.newGame(A.mode()); });
   on('endMenu', () => { $('endV').hidden = true; openMenu(); });
   for (const v of ['buildV', 'askV', 'menuV']) $(v).addEventListener('click', e => {   // a tap outside a sheet closes it (the menu only when there is a game to go back to)
     if (e.target !== $(v)) return;
-    if (v === 'menuV') { if (!$('mResume').hidden) closeMenu(); } else { $(v).hidden = true; if (v === 'buildV') ui.factory = null; }
+    if (v === 'menuV') { if (!$('mResume').hidden) closeMenu(); } else { $(v).hidden = true; if (v === 'buildV') ui.factory = null; else asked = null; }
   });
-  addEventListener('keydown', e => { if (e.code === 'Escape') { if (!$('buildV').hidden) closeBuild(); else if (!$('askV').hidden) $('askV').hidden = true; else back(); } });
+  addEventListener('keydown', e => { if (e.code === 'Escape') { if (!$('buildV').hidden) closeBuild(); else if (!$('askV').hidden) { $('askV').hidden = true; asked = null; } else back(); } });
   labels();
 }
+// a question with one thing to agree to; Keep playing always backs out
+let asked = null;
+function ask(text, yes, f) { $('askT').textContent = text; $('askYes').textContent = yes; asked = f; $('askV').hidden = false; }
 function closeMenu() { $('menuV').hidden = true; A.resume(); }   // resume: a game left on the computer's turn carries on
 function labels() { $('mSound').textContent = settings.mute ? 'Sound off' : 'Sound on'; $('mTilt').textContent = TS.on ? 'Miniature on' : 'Miniature off'; A.wake(); }
 // the menu; resume: whether there is a game to go back to
@@ -233,7 +243,7 @@ export function openMenu(resume = true) { $('mResume').hidden = !resume; $('mRes
 
 // ───────────────────────── what main.js tells the interface
 export function lock(v) { ui.locked = v; if (v) { idle(); view.tint(); shownTints = { blue: [], red: [], cursor: -1 }; } refresh(); }
-export function reset() { idle(); for (const v of ['buildV', 'askV', 'endV', 'menuV']) $(v).hidden = true; refresh(); }
+export function reset() { idle(); asked = null; for (const v of ['buildV', 'askV', 'endV', 'menuV']) $(v).hidden = true; refresh(); }
 // events the rules returned have been played
 export function onEvents(events) {
   const s = S();
@@ -246,7 +256,7 @@ export function onEvents(events) {
       const you = A.mode() === 'ai', t = $('endT');
       t.className = e.team ? 'red' : 'blue'; t.textContent = you ? (e.team === 0 ? 'Victory' : 'Defeat') : `${SIDE[e.team]} wins`;
       $('endS').textContent = `${e.why === 'hq' ? `${SIDE[e.team]} took the headquarters` : `${SIDE[1 - e.team]} has nothing left to fight with`} on day ${s.day}.`;
-      setTimeout(() => { $('endV').hidden = false; }, 900);
+      setTimeout(() => { if (S() === s && s.winner != null) $('endV').hidden = false; }, 900);   // unless another game has been started meanwhile
     }
   }
   refresh();

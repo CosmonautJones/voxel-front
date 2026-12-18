@@ -254,8 +254,9 @@ async function fire(e, shelled) {
     for (let k = 0; k < a.n; k++) {
       figureAt(a, k, fp); const from = [fp.x + Math.sin(face) * .6, ay + 1.3, fp.z + Math.cos(face) * .6];
       if (a.type === 'rocket') {
+        const each = wall == null ? null : wall * .5;   // up to three rockets land: between them they do a tank round's work on a wall, not three times it
         all.push(wait(k * .14).then(() => { sample('rocket', .55, { x: from[0], y: 1, z: from[2] }, .012, 1, 60); a.recoil = 1; return shoot('slug', a.team, from, [tx + jig(1.4), ty, tz + jig(1.4)], Math.min(.9, Math.max(.3, dist / 24)), .5, true); })
-          .then(() => land(tx + jig(1.2), ty, tz + jig(1.2), .75, wall)));
+          .then(() => land(tx + jig(1.2), ty, tz + jig(1.2), .75, each)));
       } else {
         const n = a.type === 'sniper' ? 1 : 2;
         for (let j = 0; j < n; j++) all.push(wait(k * .06 + j * .2 + Math.random() * .05).then(() => {

@@ -57,7 +57,8 @@ export function targets(s, unit, x, y) {
   const [r0, r1] = U.range;
   for (let ty = y - r1; ty <= y + r1; ty++) for (let tx = x - r1; tx <= x + r1; tx++) {
     const d = Math.abs(tx - x) + Math.abs(ty - y); if (d < r0 || d > r1 || !inside(tx, ty)) continue;
-    const o = unitAt(s, tx, ty), q = s.tiles[I(tx, ty)];
+    const q = s.tiles[I(tx, ty)]; let o = unitAt(s, tx, ty);
+    if (o === unit && (x !== unit.x || y !== unit.y)) o = null;   // the square it would have just left is empty
     if (o && o !== unit) { if (o.team !== unit.team && BASE[unit.type][o.type] > 0) out.push({ x: tx, y: ty, id: o.id }); }
     else if (!o && q.t === 'town' && q.owner !== unit.team && SHELL[unit.type]) out.push({ x: tx, y: ty, id: null });
   }
@@ -71,7 +72,7 @@ const hit = (a, d, aHp, dHp, cover) => Math.round(BASE[a][d] * shown(aHp) * (100
 // collapse), back (taken in return), mine (the attacker's afterwards), shell and st (structure taken and left),
 // collapse (the town falls), extra (what the fall costs whoever is in it).
 export function preview(s, unit, x, y, tx, ty) {
-  const q = s.tiles[I(tx, ty)], d = unitAt(s, tx, ty), out = { dmg: 0, left: 0, back: 0, mine: unit.hp, shell: 0, st: q.st, collapse: false, extra: 0 };
+  const q = s.tiles[I(tx, ty)], there = unitAt(s, tx, ty), d = there === unit ? null : there, out = { dmg: 0, left: 0, back: 0, mine: unit.hp, shell: 0, st: q.st, collapse: false, extra: 0 };
   if (d) { out.dmg = Math.min(d.hp, hit(unit.type, d.type, unit.hp, d.hp, TERRAIN[q.t].cover)); out.left = d.hp - out.dmg; }
   if (q.t === 'town' && SHELL[unit.type]) { out.shell = Math.min(q.st, SHELL[unit.type]); out.st = q.st - out.shell; out.collapse = out.st === 0; }
   if (out.collapse && out.left > 0) { out.extra = Math.min(out.left, COLLAPSE_DMG); out.left -= out.extra; }
@@ -179,11 +180,23 @@ export function apply(s, act) {
 export const save = s => JSON.stringify(s);
 export function load(text) {
   let s; try { s = JSON.parse(text); } catch { return null; }
-  const num = Number.isInteger;
-  if (!s || typeof s !== 'object' || s.v !== 1 || !MAPS[s.map] || !num(s.day) || (s.turn !== 0 && s.turn !== 1)) return null;
-  if (!Array.isArray(s.funds) || s.funds.length !== 2 || !s.funds.every(num)) return null;
-  if (!Array.isArray(s.tiles) || s.tiles.length !== N * N || !s.tiles.every(q => q && TERRAIN[q.t] && num(q.owner) && num(q.cap) && num(q.st))) return null;
-  if (!Array.isArray(s.units) || !s.units.every(u => u && UNITS[u.type] && num(u.id) && (u.team === 0 || u.team === 1) && inside(u.x, u.y) && num(u.hp) && u.hp > 0 && u.hp <= 100 && typeof u.done === 'boolean')) return null;
-  if (!num(s.nextId) || !Array.isArray(s.built) || !(s.winner === null || s.winner === 0 || s.winner === 1)) return null;
+  const int = Number.isInteger, side = t => t === 0 || t === 1;
+  if (!s || typeof s !== 'object' || s.v !== 1 || !MAPS[s.map] || !int(s.day) || s.day < 1 || !side(s.turn)) return null;
+  if (!Array.isArray(s.funds) || s.funds.length !== 2 || !s.funds.every(f => int(f) && f >= 0)) return null;
+  if (!Array.isArray(s.tiles) || s.tiles.length !== N * N) return null;
+  for (const q of s.tiles) {
+    if (!q || !TERRAIN[q.t] || !(q.owner === -1 || side(q.owner)) || !int(q.cap) || q.cap < 1 || q.cap > CAPTURE) return null;
+    if (!int(q.st) || q.st < 0 || q.st > STRUCTURE || (q.t === 'town' && q.st < 1)) return null;
+  }
+  if (!Array.isArray(s.units)) return null;
+  const ids = new Set(), squares = new Set();
+  for (const u of s.units) {
+    if (!u || !UNITS[u.type] || !int(u.id) || u.id < 1 || !side(u.team) || !int(u.x) || !int(u.y) || !inside(u.x, u.y) || !int(u.hp) || u.hp < 1 || u.hp > 100 || typeof u.done !== 'boolean') return null;
+    if (ids.has(u.id) || squares.has(I(u.x, u.y)) || !TERRAIN[s.tiles[I(u.x, u.y)].t].cost) return null;   // one unit a square, none in the river
+    ids.add(u.id); squares.add(I(u.x, u.y));
+  }
+  if (!int(s.nextId) || s.units.some(u => u.id >= s.nextId)) return null;
+  if (!Array.isArray(s.built) || !s.built.every(k => int(k) && k >= 0 && k < N * N)) return null;
+  if (!(s.winner === null || side(s.winner))) return null;
   return s;
 }

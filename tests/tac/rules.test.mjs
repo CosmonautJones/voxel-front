@@ -332,3 +332,35 @@ test('a game survives saving and loading; anything else loads as nothing', () =>
   for (const junk of ['junk', '{}', '{"v":2}', 'null', '', '[]', JSON.stringify({ ...s, tiles: s.tiles.slice(3) }), JSON.stringify({ ...s, turn: 7 })]) assert.equal(load(junk), null, junk.slice(0, 20));
   assert.equal(load(undefined), null); assert.equal(load(null), null);
 });
+
+test('a tank standing on a town that is not its side\'s can step off and shell it', () => {
+  const s = bare(), u = put(s, 'tank', 0, 5, 0); put(s, 'rifle', 1, 15, 15);
+  assert.deepEqual(targets(s, u, 4, 0), [{ x: 5, y: 0, id: null }], 'from next door, the square it is leaving is an empty town');
+  assert.deepEqual(targets(s, u, 5, 0), [], 'but it cannot shell the town it stands in');
+  apply(s, { a: 'move', id: u.id, x: 4, y: 0, then: 'fire', tx: 5, ty: 0 });
+  assert.equal(tileAt(s, 5, 0).st, 2);
+});
+
+test('a save that reads as a game but could not be one is refused', () => {
+  const ok = () => JSON.parse(save(newGame()));
+  const bad = {
+    'two units on a square': s => { s.units[1].x = s.units[0].x; s.units[1].y = s.units[0].y; },
+    'a unit in the river': s => { s.units[0].x = 7; s.units[0].y = 0; },
+    'a unit between squares': s => { s.units[0].x = 3.5; },
+    'a square as text': s => { s.units[0].x = '3'; },
+    'two units with one number': s => { s.units[1].id = s.units[0].id; },
+    'a next number already used': s => { s.nextId = 1; },
+    'an owner who is not playing': s => { s.tiles[5].owner = 7; },
+    'capture points below nothing': s => { s.tiles[5].cap = -50; },
+    'capture points above the full count': s => { s.tiles[5].cap = 21; },
+    'more structure than a town has': s => { s.tiles[5].st = 99; },
+    'structure below nothing': s => { s.tiles[5].st = -1; },
+    'a factory list of junk': s => { s.built = ['x']; },
+    'a factory list off the board': s => { s.built = [999]; },
+    'money that is not a number of coins': s => { s.funds[0] = -5; },
+    'a day before the first': s => { s.day = 0; },
+    'a unit with no strength': s => { s.units[0].hp = 0; },
+  };
+  assert.notEqual(load(JSON.stringify(ok())), null, 'the untouched save loads');
+  for (const [name, f] of Object.entries(bad)) { const s = ok(); f(s); assert.equal(load(JSON.stringify(s)), null, name); }
+});
