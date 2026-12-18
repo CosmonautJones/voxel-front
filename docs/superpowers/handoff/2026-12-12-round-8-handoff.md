@@ -64,6 +64,12 @@ render-bound ones. `fieldcache` lost 0, `highlights` passed, and `skirmish` got 
 After `623e328` (campaign debrief highlights; New battle button): **617 passed, 8 failed**, all render-bound
 (`landing` got through this time).
 
+After `a34637f` (records in the report): **620 passed, 9 failed**: the eight render-bound ones, plus
+`smoke improvisedSmoke`, which threw no smoke. That check was unseeded. Improvised smoke is only for a squad still on
+its way, the route takes about 7 s to walk, and in 1 of 16 random streams the sniper's first hit landed at 8.2 s, after
+the squad had arrived. That is the design working, not a bug. The check now sets up and replays in one evaluate with
+its own seeded stream, so no real frame runs in between, and gives the same throw (1.2 s) on every run. Putting `smoke` in `run.js`'s seeded list does not work, because the paused clock breaks its screen clicks.
+
 Settled since the old note:
 
 - **Massed battles no longer freeze.** A squad used to weigh only its own men against every enemy it knew of, so in a

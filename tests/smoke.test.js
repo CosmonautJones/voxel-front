@@ -105,9 +105,17 @@ module.exports = async (page, t) => {
   const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
   t.ok(mean(dead[1]) <= .7 * mean(dead[0]) && mean(dead[0]) > 0, `smokeSavesCrossing: blue dead without smoke ${dead[0]} (mean ${mean(dead[0]).toFixed(2)}), with ${dead[1]} (mean ${mean(dead[1]).toFixed(2)})`);
 
-  // improvisedSmoke: a squad on the move, hit by a sniper 38 m off it cannot see, throws toward the threat; once per 15 s
-  g = await fresh([['rifle', 0, 12, 84, [[28, 84], [28, 74]]], ['sniper', 1, 80, 82, [[80, 82]]]]);
-  const im = await page.evaluate(async g => {
+  // improvisedSmoke: a squad on the move, hit by a sniper 38 m off it cannot see, throws toward the threat; once per 15 s.
+  // Seeded: smoke is only for a squad still on its way, and with a stray stream the first hit can come after it arrives.
+  // Setup and replay run in one evaluate, so no real frame steps the battle in between.
+  const im = await page.evaluate(async () => {
+    let s = 7919; Math.random = () => ((s = Math.imul(1664525, s) + 1013904223 >>> 0) / 4294967296);
+    const A = RTS.actions; if (RTS.G.phase !== 'setup') A.edit(); A.setMap(0); A.clearSide(0); A.clearSide(1);
+    for (const [type, team, x, z, route] of [['rifle', 0, 12, 84, [[28, 84], [28, 74]]], ['sniper', 1, 80, 82, [[80, 82]]]]) {
+      if (!RTS.place(type, team, x, z)) throw new Error('cannot place ' + [type, x, z]);
+      RTS.G.placements.at(-1).route = route;
+    }
+    A.fight(); const g = RTS.G.placements.map(p => p.grp);
     const Sm = await import('./js/rts/smoke.js'), R = await import('./js/rts/routes.js'), plan = R.plans.get(g[0]);
     RTS.units.filter(u => u.grp === g[0]).forEach((u, i) => { u.x = 28 + (i % 2) * 1.1; u.z = 92 - (i / 2 | 0) * 1.2; u.y = 0; });
     const sn = RTS.units.filter(u => u.grp === g[1]); sn.forEach((u, i) => { u.hp = 1e9; u.x = 66; u.z = 82 + i * 1.2; u.y = 0; });
@@ -119,7 +127,7 @@ module.exports = async (page, t) => {
       n0 = Sm.clouds.length;
     }
     return { throws, marks: plan.smoke.size, nades: plan.nades };
-  }, g);
+  });
   const t0 = im.throws[0], t1 = im.throws[1];
   t.ok(t0 && t0.t <= 10 && t0.toward > .7 && (!t1 || t1.t - t0.t >= 15), `improvisedSmoke: throws ${JSON.stringify(im.throws.map(x => ({ t: +x.t.toFixed(1), at: x.c.map(v => +v.toFixed(1)), toward: +x.toward.toFixed(2) })))}; grenades left ${im.nades}`);
 
