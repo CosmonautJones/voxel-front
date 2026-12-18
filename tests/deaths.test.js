@@ -73,4 +73,25 @@ module.exports = async (page, t) => {
   // flinch: a man with 1000 hp hit in the chest flinches (flinch > 0) and is alive and still on his mark after
   const f = await shot(1.15, 1000);
   t.ok(f.alive && f.flinch > 0, `flinch: ${JSON.stringify(f)}`);
+
+  // bodiesStay: the fallen lie where they fell for bodyRules.life (120 s): one killed is still there, flat on the ground,
+  // at 100 s, and gone by 126 s. bodiesCapped: past bodyRules.cap lying, the oldest sink first: with the cap at 4 and
+  // six men killed a second apart, 6 s later the two killed first are gone and the four killed last remain.
+  const g = await fresh();
+  const st = await page.evaluate(async g => {
+    const U = await import('./js/rts/units.js');
+    const red = RTS.units.filter(u => u.grp === g[1]), blue = RTS.units.filter(u => u.grp === g[0]);
+    const hold = () => { for (const u of RTS.units) if (u.alive) { u.cd = 99; u.hp = 1e9; } };
+    blue.forEach((u, i) => { u.x = 10; u.z = 20 + i * 3; }); red.forEach((u, i) => { u.x = 80; u.z = 20 + i * 3; });
+    const v = red[0]; v.hp = 1; U.__test.kill(v);
+    const run = s => { for (let k = 0; k < s * 30; k++) { hold(); RTS.tick(1 / 30, 1); } };
+    run(100); const at100 = RTS.units.includes(v), y100 = +(v.y - 0).toFixed(2); run(26); const at126 = RTS.units.includes(v);
+    const cap0 = U.bodyRules.cap; U.bodyRules.cap = 4;
+    const six = blue.slice(0, 6); for (const u of six) { U.__test.kill(u); run(1); }
+    run(6); const kept = six.map(u => RTS.units.includes(u));
+    U.bodyRules.cap = cap0;
+    return { at100, y100, at126, kept, n: six.length };
+  }, g);
+  t.ok(st.at100 && !st.at126, `bodiesStay: ${JSON.stringify(st)}`);
+  t.ok(st.n === 6 && st.kept.join() === 'false,false,true,true,true,true', `bodiesCapped: ${JSON.stringify(st.kept)}`);
 };

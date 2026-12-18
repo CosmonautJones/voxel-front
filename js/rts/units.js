@@ -1101,8 +1101,15 @@ export function afterPhysics(dt) {
   for (const V of vehicles) { if (V.hitT > 0) V.hitT -= dt; if (V.hp < 20) { const u = V.u; if (u.alive) hurt(u, (20 - V.hp) * 70, 0, 0, 0, null); V.hp = 20; } }
 }
 
+// The fallen lie where they fell for `life` seconds, then sink into the ground over the last 4. Past `cap` lying at once,
+// the oldest go first: bodies share their instanced meshes with the living (MAXI each), so they must not crowd them out.
+export const bodyRules = { life: 120, cap: 240 };
+const lying = [];
 export function stepDead(dt) {
   stepGibs(dt);
+  const L = bodyRules.life; lying.length = 0;
+  for (const u of units) if (!u.alive && u.kind === 'inf' && !u.gibbed && u.deadT < L - 4) lying.push(u);
+  if (lying.length > bodyRules.cap) { lying.sort((a, b) => b.deadT - a.deadT); for (let k = lying.length - bodyRules.cap; k-- > 0;) lying[k].deadT = L - 4; }
   for (let i = units.length - 1; i >= 0; i--) {
     const u = units[i]; if (u.alive) continue;
     u.deadT += dt;
@@ -1123,7 +1130,7 @@ export function stepDead(dt) {
         const d = u.rxT - u.rx; u.rx += Math.abs(d) < dt * 5 ? d : Math.sign(d) * dt * 5;
       }
       u.fall = Math.min(1, u.fall + dt * 3.2);
-      if (u.deadT > 40) { u.y -= dt * .3; if (u.deadT > 44) units.splice(i, 1); }
+      if (u.deadT > L - 4) { u.y -= dt * .3; if (u.deadT > L) units.splice(i, 1); }
     } else if (u.turretLoose) {
       const T = u.turretLoose;
       if (u.tv) { u.tv[1] -= 9.81 * dt; T.position.x += u.tv[0] * dt; T.position.y += u.tv[1] * dt; T.position.z += u.tv[2] * dt; T.rotation.x += u.tw[0] * dt; T.rotation.z += u.tw[1] * dt;
