@@ -48,6 +48,68 @@ module.exports = async (page, t) => {
   await look(5, 0); await shot('tac-rubble');
   const all = await page.evaluate(() => TAC.board.blocksIn(6, 14));   // an untouched town, for scale
   t.ok(r.left < all * .4, `the town has come down: ${r.left} blocks left of about ${all}`);
+
+  // ── by hand: a new game against the computer, played with taps
+  const ui = () => page.evaluate(() => ({ mode: TAC.ui.mode, sel: TAC.ui.sel, at: TAC.ui.at, locked: TAC.ui.locked, turn: TAC.state.turn, day: TAC.state.day, funds: TAC.state.funds.slice(),
+    units: TAC.state.units.map(u => [u.id, u.team, u.type, u.x, u.y, u.done]), shown: TAC.view.units().map(u => [u.id, u.x, u.y]) }));
+  const idle = (ms = 60000) => page.waitForFunction(() => !TAC.ui.locked && !TAC.view.busy(), null, { timeout: ms });
+  const tap = async (x, y) => {   // a click on the unit or ground of a square
+    const p = await page.evaluate(([x, y]) => { const s = TAC.board.stand(TAC.state, x, y); return TAC.toScreen(s[0], .4, s[1]); }, [x, y]);
+    if (!(p[0] > 10 && p[0] < 1270 && p[1] > 70 && p[1] < 600)) throw new Error(`square (${x}, ${y}) is off the clear part of the screen at ${p}`);
+    await page.mouse.click(p[0], p[1]); await page.waitForTimeout(120);
+  };
+  await page.evaluate(() => { TAC.newGame('ai'); TAC.fast = 8; });
+  await look(3, 12, 62); await page.waitForTimeout(300);
+  let s = await ui();
+  const rifle = s.units.find(u => u[3] === 2 && u[4] === 13), other = s.units.find(u => u[3] === 1 && u[4] === 13);
+  t.ok(rifle && other && s.turn === 0 && s.mode === 'idle', 'a new game: blue to move, two squads by the headquarters');
+
+  await tap(2, 13); s = await ui();
+  t.ok(s.mode === 'unit' && s.sel === rifle[0], `tapping a squad selects it (${s.mode}, ${s.sel})`);
+  const tints = await page.evaluate(() => TAC.ui.tints());
+  t.ok(tints.blue.includes(11 * 16 + 2) && !tints.blue.includes(9 * 16 + 2), 'the squares it can reach are tinted, and no further');
+  await tap(2, 11); await idle(); s = await ui();
+  t.ok(s.mode === 'moved' && s.at[0] === 2 && s.at[1] === 11, `tapping a square walks it there and offers its actions (${s.mode})`);
+  t.ok(s.shown.find(u => u[0] === rifle[0])[2] === 11 && s.units.find(u => u[0] === rifle[0])[4] === 13, 'it stands there on the board but has not moved in the game yet');
+  t.ok(await page.isVisible('#bWait') && !(await page.isVisible('#bFire')) && !(await page.isVisible('#bCapture')), 'Wait is offered; Fire and Capture are not');
+  await shot('tac-moved');
+  await page.click('#bWait'); await idle(); s = await ui();
+  t.ok(s.units.find(u => u[0] === rifle[0])[4] === 11 && s.units.find(u => u[0] === rifle[0])[5] === true && s.mode === 'idle', 'Wait commits the move');
+  await tap(2, 11); s = await ui();
+  t.ok(s.mode !== 'unit' && s.mode !== 'moved', `a squad that has acted cannot be picked up again (${s.mode})`);
+
+  // a tap while something is playing changes nothing
+  await page.evaluate(() => { TAC.fast = .6; });
+  await tap(1, 13); await tap(1, 11);
+  const mid = await ui(); await tap(2, 13); await page.mouse.click(640, 300);
+  await page.evaluate(() => { TAC.fast = 8; }); await idle(); s = await ui();
+  t.ok(mid.locked, 'while the squad walks the board is locked');
+  t.ok(s.mode === 'moved' && s.sel === other[0] && s.at[1] === 11, `taps during the walk were ignored (${s.mode}, ${s.sel}, ${s.at})`);
+  await page.click('#bBack'); await idle(); s = await ui();
+  t.ok(s.mode === 'unit' && s.shown.find(u => u[0] === other[0])[2] === 13, 'Back puts it where it was, still selected');
+  await page.click('#bBack'); s = await ui(); t.eq(s.mode, 'idle', 'Back again lets go of it');
+
+  // the factory
+  await look(3, 13, 62); await page.waitForTimeout(300);
+  await tap(3, 14);
+  t.ok(await page.isVisible('#build'), 'tapping the empty factory opens the build sheet');
+  t.ok(await page.evaluate(() => document.querySelector('#build [data-type=tank]').disabled && !document.querySelector('#build [data-type=rifle]').disabled), 'what cannot be paid for is greyed out');
+  await shot('tac-build');
+  await page.click('#build [data-type=rocket]'); await idle(); s = await ui();
+  t.ok(s.units.some(u => u[2] === 'rocket' && u[3] === 3 && u[4] === 14 && u[5]) && s.funds[0] === 1000, `a rocket team stands on the factory and 3,000 is spent (${s.funds[0]})`);
+  t.ok(!(await page.isVisible('#build')), 'the sheet closes');
+
+  // end the turn: one squad has not moved, so it asks first; then the computer plays and hands back
+  await page.click('#bEnd');
+  t.ok(await page.isVisible('#ask'), 'End turn asks first when a squad has not moved');
+  await page.click('#askYes');
+  await page.waitForFunction(() => TAC.state.turn === 0 && TAC.state.day === 2 && !TAC.ui.locked && !TAC.view.busy(), null, { timeout: 100000 });
+  s = await ui();
+  t.ok(s.units.filter(u => u[1] === 1).some(u => !(u[3] === 13 && u[4] === 2) && !(u[3] === 14 && u[4] === 2)), 'the computer moved its squads');
+  t.ok(s.units.filter(u => u[1] === 1).length === 3, 'and bought a unit');
+  t.ok(s.funds[0] === 5000 && s.units.every(u => u[1] !== 0 || !u[5]), `blue is paid and its units are ready again (${s.funds[0]})`);
+  t.eq(await same(), '', 'the board shows what the rules hold');
+  await look(8, 8, 150); await shot('tac-day2');
 };
 module.exports.page = 'tactics.html';
 module.exports.ready = 'TAC';

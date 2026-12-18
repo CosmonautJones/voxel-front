@@ -14,3 +14,19 @@ page error.
 - `VERBOSE=1` echoes the page's console.
 
 Software WebGL is slow: a full run takes about forty minutes.
+
+## Voxel Front: Tactics
+
+The rules, the computer opponent and saving have no three.js and no page in them, and are tested under Node in a
+second or two:
+
+    node --test "tests/tac/*.test.mjs"
+
+The board, the playing of actions, the interface, saving across a reload and a phone-sized touch screen are tested in
+the browser by the same runner, which opens `tactics.html` for them (a test module names its page with
+`module.exports.page`, the global that says it is ready with `module.exports.ready`, and asks for a 390 × 844 touch
+screen with `module.exports.mobile = true`):
+
+    node tests/run.js tac-boot tac-play tac-save tac-touch
+
+`SHOT_DIR=/some/dir` saves screenshots along the way. On software WebGL the four take about ten minutes.

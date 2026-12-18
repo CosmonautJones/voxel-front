@@ -14,15 +14,102 @@
   html,body{margin:0;height:100%;overflow:hidden;background:#7d9a63;color:var(--chalk);font:500 16px/1.25 "Barlow Condensed","Arial Narrow","Roboto Condensed",system-ui,sans-serif;letter-spacing:.02em;font-variant-numeric:tabular-nums;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
   canvas{display:block;touch-action:none}
   [hidden]{display:none !important}
+  button{font:inherit;letter-spacing:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0;touch-action:manipulation}
+  button:disabled{opacity:.4;cursor:default}
+  .panel{background:var(--glass);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 10px 40px rgba(0,0,0,.25)}
+  body.red{--side:var(--red)}
+  h2{margin:0 0 10px;font-size:13px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--mute)}
+
+  /* whose turn, the day, the money */
+  #top{position:fixed;top:max(8px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:12px;padding:5px 6px 5px 14px;white-space:nowrap}
+  #day{font-size:18px;font-weight:700}
+  #turn{padding:4px 12px;border-radius:14px;background:var(--side);color:#10141a;font-size:15px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;transition:background .3s}
+  #funds{font-size:20px;font-weight:700;color:var(--gold)} #funds small{margin-left:8px;font-size:14px;font-weight:600;color:var(--mute)}
+  #menuB{width:44px;height:44px;border-radius:11px;background:rgba(244,241,232,.08);font-size:22px;line-height:1}
+
+  /* the bar along the bottom: what the chosen unit can do, or ending the turn */
+  #bar{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;align-items:center;justify-content:center;padding:8px max(10px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(10px,env(safe-area-inset-left));pointer-events:none}
+  #bar button{pointer-events:auto;min-width:72px;height:52px;padding:0 18px;border-radius:14px;background:var(--glass);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--line);font-size:20px;font-weight:700;box-shadow:0 6px 24px rgba(0,0,0,.25)}
+  #bar button.go{background:linear-gradient(180deg,#ffd36b,#f2a91c);color:#2a1d05;border:0}
+  #bar button.hot{background:linear-gradient(180deg,#ff8b6e,#e2472b);color:#fff;border:0}
+  #bar .sp{flex:1;max-width:260px}
+  #bCentre{min-width:52px !important;padding:0 !important;font-size:24px !important}
+
+  /* what is chosen, or what an attack will do */
+  #card{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(max(10px,env(safe-area-inset-bottom)) + 66px);width:min(430px,calc(100vw - 20px));box-sizing:border-box;display:flex;gap:12px;align-items:center;padding:10px 12px;pointer-events:none}
+  #card img{width:56px;height:56px;border-radius:10px;background:#1d242c;flex:none}
+  #card b{display:block;font-size:20px;font-weight:700;line-height:1.1} #card span{display:block;font-size:15.5px;color:var(--mute);line-height:1.3} #card em{font-style:normal;color:var(--chalk)} #card .bad{color:#ff9a80} #card .good{color:#9be29a}
+  #say{position:fixed;left:50%;top:calc(max(8px,env(safe-area-inset-top)) + 64px);transform:translateX(-50%);padding:7px 16px;border-radius:18px;background:var(--glass);font-size:17px;font-weight:600;opacity:0;transition:opacity .35s;pointer-events:none;white-space:nowrap;max-width:calc(100vw - 24px);overflow:hidden;text-overflow:ellipsis}
+  #banner{position:fixed;left:0;right:0;top:30%;text-align:center;pointer-events:none;opacity:0;transition:opacity .35s;text-shadow:0 3px 22px rgba(0,0,0,.55)}
+  #banner b{display:block;font-size:54px;font-weight:800;letter-spacing:.06em;line-height:1} #banner span{font-size:19px;letter-spacing:.2em;text-transform:uppercase}
+  #banner.blue b{color:var(--blue)} #banner.red b{color:var(--red)}
+
+  /* sheets: build, menu, questions, the result */
+  .veil{position:fixed;inset:0;display:grid;place-items:center;background:rgba(10,12,16,.45);z-index:6;animation:fade .25s;padding:12px;box-sizing:border-box}
+  @keyframes fade{from{opacity:0}}
+  .sheet{width:min(440px,100%);max-height:100%;overflow:auto;box-sizing:border-box;padding:16px}
+  .sheet .row{display:flex;gap:8px;margin-top:12px} .sheet .row button,.sheet button.wide{flex:1;min-height:48px;border-radius:12px;background:rgba(244,241,232,.1);font-size:18px;font-weight:700}
+  .sheet button.wide{display:block;width:100%;margin-top:8px} .sheet button.go{background:linear-gradient(180deg,#ffd36b,#f2a91c);color:#2a1d05}
+  #cards{display:grid;gap:8px}
+  .unit{display:grid;grid-template-columns:56px 1fr auto;column-gap:12px;align-items:center;min-height:64px;padding:6px 12px 6px 6px;border-radius:12px;background:rgba(0,0,0,.22);text-align:left}
+  .unit img{width:56px;height:56px;border-radius:9px;background:#1d242c;grid-row:1/3} .unit b{font-size:19px;font-weight:700;align-self:end} .unit i{font-style:normal;grid-column:2;font-size:14.5px;color:var(--mute);align-self:start;line-height:1.15}
+  .unit u{text-decoration:none;grid-row:1/3;grid-column:3;font-size:20px;font-weight:700;color:var(--gold)}
+  #menu h1,#end h1{margin:0 0 2px;font-size:34px;font-weight:800;letter-spacing:.05em;line-height:1.05} #menu p,#end p{margin:0 0 12px;color:var(--mute)}
+  #end h1.blue{color:var(--blue)} #end h1.red{color:var(--red)} #end{text-align:center}
+  #how{margin:12px 0 0;padding:0 0 0 18px;font-size:15.5px;line-height:1.4;color:var(--mute)} #how b{color:var(--chalk);font-weight:600}
+  #ask p{margin:0;font-size:19px;font-weight:600}
+  @media (max-width:520px){
+    #top{gap:8px;padding-left:10px} #day{font-size:16px} #turn{font-size:13px;padding:4px 9px} #funds{font-size:18px} #funds small{display:none}
+    #bar{gap:6px} #bar button{min-width:64px;padding:0 13px;font-size:19px}
+    #banner b{font-size:42px}
+  }
+  @media (max-height:460px){ #card{left:auto;right:max(10px,env(safe-area-inset-right));transform:none;bottom:calc(max(10px,env(safe-area-inset-bottom)) + 62px);width:min(360px,48vw)} #banner{top:22%} }
   #boot{position:fixed;inset:0;display:grid;place-items:center;background:#25303a;transition:opacity .9s;z-index:9}
   #boot.gone{opacity:0;pointer-events:none}
   #boot div{text-align:center} #boot b{display:block;font-size:44px;font-weight:800;letter-spacing:.08em} #boot span{color:var(--mute);letter-spacing:.3em;text-transform:uppercase;font-size:13px}
 </style>
 </head>
 <body>
+<header id="top" class="panel"><span id="day">Day 1</span><span id="turn">Blue</span><span id="funds">0</span><button id="menuB" aria-label="Menu">☰</button></header>
+<div id="say"></div>
+<div id="banner"><b></b><span></span></div>
+
+<section id="card" class="panel" hidden><img id="cardImg" alt=""><div><b id="cardName"></b><span id="cardLine"></span></div></section>
+<nav id="bar">
+  <button id="bCentre" aria-label="Centre the board">◎</button>
+  <button id="bBack">Back</button>
+  <span class="sp"></span>
+  <button id="bFire" class="hot">Fire</button>
+  <button id="bCapture" class="go">Capture</button>
+  <button id="bWait">Wait</button>
+  <button id="bConfirm" class="hot">Confirm</button>
+  <span class="sp"></span>
+  <button id="bEnd" class="go">End turn</button>
+</nav>
+
+<div id="buildV" class="veil" hidden><section id="build" class="sheet panel"><h2>Build at the factory</h2><div id="cards"></div><button id="buildX" class="wide">Close</button></section></div>
+<div id="askV" class="veil" hidden><section id="ask" class="sheet panel"><p id="askT"></p><div class="row"><button id="askNo">Keep playing</button><button id="askYes" class="go">End turn</button></div></section></div>
+<div id="menuV" class="veil" hidden><section id="menu" class="sheet panel">
+  <h1>VOXEL FRONT</h1><p>Tactics · a turn-based game on the same table</p>
+  <button id="mResume" class="wide go">Continue</button>
+  <button id="mAI" class="wide">New game against the computer</button>
+  <button id="m2P" class="wide">New game for two players</button>
+  <div class="row"><button id="mSound">Sound on</button><button id="mTilt">Miniature on</button></div>
+  <ul id="how">
+    <li><b>Tap a unit</b>, then a blue square to move it, then <b>Fire</b>, <b>Capture</b> or <b>Wait</b>.</li>
+    <li>Before you fire you are shown what you will do and what you will take. That is what happens.</li>
+    <li><b>Riflemen</b> and <b>rocket teams</b> take buildings. Each building pays 1,000 a turn; a unit resting on one of yours is repaired.</li>
+    <li>Tap your <b>factory</b> to build. New units move next turn.</li>
+    <li><b>Tanks, rockets and howitzers knock towns down.</b> A fallen town pays nobody and is poor cover.</li>
+    <li>Take the enemy <b>headquarters</b>, or destroy their last unit, to win.</li>
+    <li>Drag to move the board; pinch to zoom, turn and tilt.</li>
+  </ul>
+</section></div>
+<div id="endV" class="veil" hidden><section id="end" class="sheet panel"><h1 id="endT"></h1><p id="endS"></p><div class="row"><button id="endMenu">Menu</button><button id="endAgain" class="go">Play again</button></div></section></div>
+
 <div id="boot"><div><b>VOXEL FRONT</b><span>Tactics · setting out the table</span></div></div>
 
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","./js/audio.js":"./js/audio.js?v=10","./js/buildings.js":"./js/buildings.js?v=10","./js/constants.js":"./js/constants.js?v=10","./js/fx.js":"./js/fx.js?v=10","./js/matter.js":"./js/matter.js?v=10","./js/physics.js":"./js/physics.js?v=10","./js/render.js":"./js/render.js?v=10","./js/state.js":"./js/state.js?v=10","./js/world.js":"./js/world.js?v=10","./js/rts/config.js":"./js/rts/config.js?v=4","./js/rts/models.js":"./js/rts/models.js?v=4","./js/rts/nav.js":"./js/rts/nav.js?v=4","./js/rts/map.js":"./js/rts/map.js?v=4","./js/rts/post.js":"./js/rts/post.js?v=4","./js/rts/camera.js":"./js/rts/camera.js?v=4","./js/rts/sites.js":"./js/rts/sites.js?v=4","./js/rts/terrain.js":"./js/rts/terrain.js?v=4","./js/tac/data.js":"./js/tac/data.js?v=1","./js/tac/rules.js":"./js/tac/rules.js?v=1","./js/tac/ai.js":"./js/tac/ai.js?v=1","./js/tac/board.js":"./js/tac/board.js?v=1","./js/tac/view.js":"./js/tac/view.js?v=1","./js/tac/ui.js":"./js/tac/ui.js?v=1"}}</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","./js/audio.js":"./js/audio.js?v=10","./js/buildings.js":"./js/buildings.js?v=10","./js/constants.js":"./js/constants.js?v=10","./js/fx.js":"./js/fx.js?v=10","./js/matter.js":"./js/matter.js?v=10","./js/physics.js":"./js/physics.js?v=10","./js/render.js":"./js/render.js?v=10","./js/state.js":"./js/state.js?v=10","./js/world.js":"./js/world.js?v=10","./js/rts/config.js":"./js/rts/config.js?v=4","./js/rts/models.js":"./js/rts/models.js?v=4","./js/rts/nav.js":"./js/rts/nav.js?v=4","./js/rts/map.js":"./js/rts/map.js?v=4","./js/rts/post.js":"./js/rts/post.js?v=4","./js/rts/camera.js":"./js/rts/camera.js?v=4","./js/rts/sites.js":"./js/rts/sites.js?v=4","./js/rts/terrain.js":"./js/rts/terrain.js?v=4","./js/tac/data.js":"./js/tac/data.js?v=1","./js/tac/rules.js":"./js/tac/rules.js?v=1","./js/tac/ai.js":"./js/tac/ai.js?v=1","./js/tac/store.js":"./js/tac/store.js?v=1","./js/tac/board.js":"./js/tac/board.js?v=1","./js/tac/view.js":"./js/tac/view.js?v=1","./js/tac/ui.js":"./js/tac/ui.js?v=1"}}</script>
 <!-- The engine's and the simulator's files carry the same version tags as in index.html, so the two games share a
      cache. The tactics game's own (js/tac/) move together when any of them changes. -->
 <script type="module" src="./js/tac/main.js?v=1"></script>

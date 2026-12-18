@@ -242,7 +242,7 @@ async function fire(e, shelled) {
     if (!sample('boom2', .7, { x: a.px, y: 1, z: a.pz }, .012)) boom(.6, 1200, .5, { x: a.px, y: 1, z: a.pz }, .012);
     all.push(shoot('heavy', a.team, [mx, ay + 1.35, mz], [tx, ty, tz], Math.max(.1, dist / 70)).then(() => land(tx, ty, tz, 1, wall)));
   } else if (a.type === 'arty') {
-    await turnTo(a, face + Math.PI, .25);   // the model's barrel points along its own -z... toward the enemy when it faces away
+    await turnTo(a, face, .25);
     await tween(.2, k => { a.pitch = .5 * ease(k); });
     a.recoil = 1; const mx = a.px + Math.sin(face) * 1.8, mz = a.pz + Math.cos(face) * 1.8;
     fx(mx, ay + 1.7, mz, Math.sin(face) * 3, 2, Math.cos(face) * 3, 2, .2, 1, 0); puff(mx, ay + 1.5, mz, 5, .8, 2.2);
@@ -293,8 +293,11 @@ async function capture(e) {
   } else { dress(f, f.owner, e.cap); tone('triangle', 330, 440, .12, .05); await wait(.3); }
 }
 
+// The chosen unit walks to where it would go, before anything is decided; sync() puts it back.
+export async function walkPreview(id, path) { const u = U.get(id); if (!u) return; playing++; try { await walk(u, path); } finally { playing--; } }
+
 // Play what the rules returned from apply(), then set the board from the game. opts.follow: move the camera to
-// each event that happens out of view (the computer's turn).
+// each event that happens out of view (the computer's turn). opts.skipMove: the unit already stands where it goes.
 export async function play(events, state, opts = {}) {
   playing++;
   try {
@@ -304,7 +307,7 @@ export async function play(events, state, opts = {}) {
         const at = e.e === 'move' ? board.centre(...e.path.at(-1)) : e.e === 'fire' ? board.centre(e.tx, e.ty) : e.x != null ? board.centre(e.x, e.y) : null;
         if (at && Math.hypot(at[0] - cam.gx, at[1] - cam.gz) > cam.gdist * .22) { lookAt(at[0], at[1]); await wait(.45); }
       }
-      if (e.e === 'move' && u) await walk(u, e.path);
+      if (e.e === 'move' && u) { if (!opts.skipMove) await walk(u, e.path); else { u.x = e.path.at(-1)[0]; u.y = e.path.at(-1)[1]; } }
       else if (e.e === 'fire') await fire(e, events[i + 1]?.e === 'shell');
       else if (e.e === 'collapse') await collapse(e);
       else if (e.e === 'die' && u) { wreck(u); await wait(.35); }
@@ -312,7 +315,7 @@ export async function play(events, state, opts = {}) {
       else if (e.e === 'build') { const su = state.units.find(q => q.id === e.id); if (su) { const n = make(su); n.scale = .01; tone('square', 220, 440, .12, .04); await tween(.28, k => { n.scale = Math.max(.01, ease(k)); }); } }
       else if (e.e === 'turn') { for (const r of e.repaired) { const q = U.get(r.id); if (q) { const up = shown(r.hp) - shown(q.hp); if (up > 0) pop(`+${up}`, q.px, groundAt(q.px, q.pz) + 3.2, q.pz, '#8fe08a'); } } }
     }
-  } finally { playing--; sync(state); }
+  } finally { playing--; sync(opts.current ? opts.current() : state); }
 }
 
 // ───────────────────────── every frame

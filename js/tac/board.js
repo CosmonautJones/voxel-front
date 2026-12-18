@@ -92,6 +92,10 @@ function paintBoard(state) {
   each((x, y, t) => { if (t === 'river' || t === 'bridge') band(g, k, state, x, y, 5.2, '#8a8f6a', wet); });      // the banks
   each((x, y, t) => { if (t === 'river' || t === 'bridge') band(g, k, state, x, y, 4.4, '#3f7fa6', wet); });
   each((x, y, t) => { if (t === 'river' || t === 'bridge') band(g, k, state, x, y, 2.6, 'rgba(110,175,205,.55)', wet); });
+  for (let y = 1; y < N; y++) for (let x = 1; x < N; x++) {   // where four wet squares meet, the bands leave a dry island: flood it
+    if (![[x - 1, y - 1], [x, y - 1], [x - 1, y], [x, y]].every(([a, b]) => state.tiles[I(a, b)].t === 'river')) continue;
+    for (const [r, c] of [[2.3, '#3f7fa6'], [1.5, 'rgba(110,175,205,.55)']]) { g.fillStyle = c; g.beginPath(); g.arc(x * TILE_M * k, y * TILE_M * k, r * k, 0, 7); g.fill(); }
+  }
   each((x, y, t, wx, wz) => {   // ripples
     if (t !== 'river') return;
     for (let i = 0; i < 7; i++) { g.fillStyle = 'rgba(225,240,245,.35)'; g.fillRect((wx + 1.2 + rnd(x, y, i) * 3.4) * k, (wz + .6 + rnd(y, x, i) * 4.8) * k, (.5 + rnd(x, i, y) * .6) * k, .08 * k); }

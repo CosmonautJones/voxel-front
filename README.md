@@ -1,6 +1,6 @@
 # Voxel Front
 
-A tilt-shift battle simulator on a destructible voxel engine.
+A tilt-shift battle simulator on a destructible voxel engine, and [a turn-based tactics game for phones](#voxel-front-tactics) on the same table.
 
 **Play it:** https://travisjohnjones.com/voxel-front/index.html ([case study](https://travisjohnjones.com/work/voxel-front)), or run it locally (below). Version 0.3.0: the battle simulator, rounds 1–3.
 
@@ -72,6 +72,45 @@ come later.
   the wide view reads as the smallest model. Bloom and a colour grade go on top. Units route on a
   1 m flow field that is rebuilt as walls fall.
 
+## Voxel Front: Tactics
+
+A second game on the same table: turn-based, for a phone. Open `tactics.html` (the same local server as below).
+
+![Tactics on a phone: blue's turn on Twin Bridges](shots/tac-phone.jpg)
+
+| | |
+| --- | --- |
+| ![A tank fires on riflemen holding a town](shots/tac-fight.jpg) | ![The town brought down: rubble for the rest of the game](shots/tac-rubble.jpg) |
+
+Two sides, blue in the south-west and red in the north-east, take turns on a board of 16 × 16 squares. Each turn you
+move every unit once and then fire, capture or wait. Buildings pay 1,000 a turn each and the factory turns that into
+new units. Take the enemy headquarters, or destroy their last unit, and you win. It is a game in the manner of the
+old handheld tactics games; the units, the map and everything else are Voxel Front's own.
+
+- **Playing:** tap a unit, tap one of the blue squares to send it there, then choose Fire, Capture or Wait. Back puts
+  it where it was. Before you fire, a card shows what you will do and what you will take, and that is exactly what
+  happens: there are no dice. Tap your factory to build; tap anything else to read it. Drag to move the board; pinch
+  to zoom, turn and tilt.
+- **Units:** riflemen (1,000) and rocket teams (3,000) take buildings; rockets are the answer to tanks. Snipers (2,500)
+  fire from two squares away and cannot hurt tanks. Tanks (7,000) are fast and hard to hurt. Howitzers (6,000) fire two
+  or three squares, or move, and never fire back. Everything has 10 strength and fights weaker as it loses it.
+- **Ground:** roads give no cover, grass 1, woods 2, towns and factories 3, a headquarters 4. Tracks and wheels are
+  slowed by woods and rubble; nobody crosses the river except by a bridge.
+- **Buildings:** a squad standing on a building that is not its side's takes its strength off the building's 20 points
+  each turn it captures; at nothing, the building is theirs. A unit that starts its turn on one of its own is repaired
+  by 2.
+- **Knocking towns down:** this is what the engine is for. A town stands three hits: tanks and rocket teams take one
+  each, a howitzer two, whether or not anyone is inside. When the last goes the town really does come down, and the
+  square is rubble for the rest of the game: it pays nobody, cannot be taken, gives cover 1, and whoever was in it
+  loses 2 more strength. Factories and headquarters are reinforced.
+- **Opponents:** the computer, or a second player on the same phone.
+- **Saving:** the game is kept in the browser after every action. Come back and Continue.
+- **On a phone:** nothing is worked out or drawn between actions, so it is easy on the battery.
+
+The rules (`js/tac/rules.js`), the numbers (`js/tac/data.js`) and the computer opponent (`js/tac/ai.js`) are plain
+modules with no three.js and no page in them. `window.TAC` exposes the game to the console and the tests
+(`TAC.state`, `TAC.do(action)`, `TAC.newGame('ai' | '2p')`, `TAC.rules`).
+
 ## How the code is laid out
 
 - `index.html`: the page, its panels and the import map.
@@ -80,12 +119,18 @@ come later.
   `sites.js` the buildings' doors and windows; `terrain.js` the craters; `cover.js` where to crouch; `select.js`
   drag-select and formations; `ui.js` the setup and battle interface; `map.js` the three battlefields; `post.js` the
   tilt-shift, bloom and grade; `camera.js` the camera; `models.js` the voxel models; `routedraw.js` the route marks.
+- `tactics.html`, `js/tac/`: Voxel Front: Tactics. `data.js` the squares, units, damage table and map; `rules.js` the
+  game as plain data and pure functions; `ai.js` the computer opponent; `store.js` what is kept between visits;
+  `board.js` the map painted and built from voxels, and bringing a town down; `view.js` units, markers, flags and the
+  playing of what the rules say happened; `ui.js` taps, buttons, cards and sheets; `main.js` the frame loop and turns.
+  It uses the engine and the simulator's models, camera, tilt-shift and painted ground as they are.
 - `js/*.js`: the voxel engine, copied from [voxel-demolition](https://github.com/CosmonautJones/voxel-demolition): the
   world grid, the structural solver, physics, effects, rendering and audio. Voxel Front uses it unchanged; fixes to
   the engine there are not picked up here automatically.
 - `snd/`: short recorded sound effects, made with ElevenLabs sound effects. Until a clip has arrived, the Web Audio
   synthesis in `js/audio.js` plays.
-- `tests/`: in-browser tests driven through Playwright; see `tests/README.md`.
+- `tests/`: in-browser tests driven through Playwright, and the tactics game's rules tested under Node; see
+  `tests/README.md`.
 - `docs/superpowers/`: the design notes and plans each round was built from.
 
 ## Running locally

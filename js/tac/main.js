@@ -2,9 +2,9 @@
 // the frame loop. The rules live in rules.js and know nothing of any of this.
 import * as THREE from 'three';
 import { STEP } from '../constants.js';
-import { S, hooks, fuelQ, timers, runTimers, touchUI } from '../state.js';
+import { S, hooks, fuelQ, timers, runTimers, touchUI, settings } from '../state.js';
 import { renderer, scene, camera, sun, setTod, placeSun } from '../render.js';
-import { audioInit } from '../audio.js';
+import { audioInit, applyVolume } from '../audio.js';
 import { W, ihReset, LS, LG, LAYERS, tX0, tX1, tZ0, tZ1, setGrid, resizeLayer, anyDirty, bakeAO, uploadLayers, matter } from '../world.js';
 import { getPc, resetParticles, stepParticles, shed, dustMat, resetDust, stepDust, fx, resetFx, stepFx, stepFires } from '../fx.js';
 import { solve, solveAll, chunks, stepChunks } from '../physics.js';
@@ -16,8 +16,15 @@ import { TS, initTilt, resizeTilt, renderFrame } from '../rts/post.js';
 import * as rules from './rules.js';
 import * as board from './board.js';
 import * as view from './view.js';
+import * as ai from './ai.js';
+const { nextAction } = ai;
+import { KEY, pack, unpack } from './store.js';
+import { ui, initUI, bindBoard, stepUI, lock, reset as resetUI, onEvents, openMenu, say } from './ui.js';
 
 const G = { state: rules.newGame(), mode: 'ai', hot: 3, blocks0: 0, fast: 1 };   // mode: 'ai' (red is the computer) or '2p'
+const saved = kept();   // a game left unfinished last time
+if (saved && saved.state.winner == null) { G.state = saved.state; G.mode = saved.mode; }
+const resuming = G.state === saved?.state;
 
 // ───────────────────────── hooks the engine calls upward. There are no soldiers for falling blocks to land on: who
 // is hurt, and by how much, is the rules' business.
@@ -61,13 +68,51 @@ export function resetWorld(state) {
   S.shadowDirty = true; wake(3);
 }
 
+// ───────────────────────── kept between visits: the game after every action, and two switches
+const SET = KEY + '-set';
+function keep() { try { localStorage.setItem(KEY, pack(G.state, G.mode)); } catch (e) { /* private browsing, or full: play on without it */ } }
+function kept() { try { return unpack(localStorage.getItem(KEY)); } catch (e) { return null; } }
+function saveSettings() { try { localStorage.setItem(SET, JSON.stringify({ mute: settings.mute, tilt: TS.on })); } catch (e) { /* as above */ } }
+function loadSettings() {
+  try { const o = JSON.parse(localStorage.getItem(SET) || '{}'); if (typeof o.mute === 'boolean') settings.mute = o.mute; if (typeof o.tilt === 'boolean') TS.on = o.tilt; } catch (e) { /* defaults */ }
+  applyVolume();
+}
+
 // Start playing this game: the board is rebuilt to match it.
-export function use(state, mode = G.mode) { G.state = state; G.mode = mode; resetWorld(state); }
-// Carry out one action: the rules change the game, the board plays what happened. Throws if the rules refuse it.
+export function use(state, mode = G.mode) { G.state = state; G.mode = mode; resetWorld(state); resetUI(); keep(); }
+export function newGame(mode = 'ai') {
+  use(rules.newGame(), mode);
+  onEvents([{ e: 'turn', team: 0, day: 1, income: G.state.funds[0], repaired: [] }]);
+  setTimeout(() => { if (G.state.day === 1 && ui.mode === 'idle') say('Tap one of your squads to move it', 4); }, 1900);
+}
+// Carry out one action: the rules change the game, the board plays what happened, the interface is told.
+// While it plays nothing else can be started. Throws if the rules refuse the action.
 export async function act(action, opts = {}) {
   const events = rules.apply(G.state, action);
-  wake(2); await view.play(events, G.state, opts); wake(1.5);
+  keep();   // at once: closing the page while it plays loses nothing
+  const mine = !ui.locked; if (mine) lock(true);
+  try { wake(2); await view.play(events, G.state, { ...opts, current: () => G.state }); }   // current: a new game may be started while this plays
+  finally { if (mine) lock(false); }
+  onEvents(events); wake(1.5);
   return events;
+}
+// Against the computer, red plays its whole turn before the board is handed back. (Also how a game that was closed
+// during red's turn picks up again.)
+async function computerPlays() {
+  if (G.mode !== 'ai') return;
+  const game = G.state, was = G.fast; G.hurry = false; G.thinking = true;
+  try { while (G.state === game && game.winner == null && game.turn === 1) { G.fast = Math.max(was, G.hurry ? 7 : 2.2); await act(nextAction(game), { follow: !G.hurry }); } }
+  finally { G.fast = was; G.thinking = false; }
+}
+// a tap during the computer's turn: play the rest of it quickly
+function hurry() { if (G.thinking && !G.hurry) { G.hurry = true; G.fast = Math.max(G.fast, 7); } }
+export async function endTurn() {
+  lock(true);
+  try { await act({ a: 'end' }); await computerPlays(); } finally { lock(false); }
+}
+export async function resume() {
+  if (G.mode !== 'ai' || G.state.turn !== 1 || G.state.winner != null || ui.locked) return;
+  lock(true); try { await computerPlays(); } finally { lock(false); }
 }
 
 // ───────────────────────── loop
@@ -98,7 +143,7 @@ function frame(now) {
   G.hot -= rdt; frameN++;
   tick(rdt);
   stepCam(rdt, rdt);
-  const playing = view.step(rdt * G.fast);
+  const playing = view.step(rdt * G.fast); if (stepUI(rdt)) wake(.3);
   uploadLayers();
   const moving = playing || chunks.length > 0 || getPc() > 0;
   if (S.shadowDirty || (moving && frameN % (fps < 40 ? 3 : 1) === 0)) { renderer.shadowMap.needsUpdate = true; S.shadowDirty = false; }
@@ -116,23 +161,27 @@ addEventListener('resize', resize);
 for (const e of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'touchstart', 'touchmove']) addEventListener(e, () => wake(), { capture: true, passive: true });
 const hear = () => audioInit(); addEventListener('pointerdown', hear, true); addEventListener('keydown', hear, true);
 zoneMeshes.forEach(m => { m.visible = false; });   // the simulator's deployment zones
-TS.amount = touchUI ? .35 : .5;                     // a gentler miniature than the simulator's: this board has to be read
+TS.amount = touchUI ? .35 : .45; TS.band = .2;      // a gentler miniature than the simulator's, sharp across more of the frame: this board has to be read
 resize();
 groundSetup();
 S.tod = 0; setTod(0); scene.fog.near = 170; scene.fog.far = 900;
-bindCam(renderer.domElement);
-resetWorld(G.state);
+bindCam(renderer.domElement); bindBoard(renderer.domElement);
+loadSettings();
+initUI({ state: () => G.state, mode: () => G.mode, act, endTurn, newGame, resume, hurry, wake, saveSettings });
+resetWorld(G.state); resetUI();
 // the table from the south, blue's corner nearest
+// (an upright phone starts close in on blue's corner, so a square is big enough for a thumb)
 const upright = innerWidth < innerHeight;
-Object.assign(cam, { gx: MAP_M * .42, gz: MAP_M * .6, gyaw: -.3, gpitch: 1.0, gdist: upright ? 120 : 100 });
+Object.assign(cam, upright ? { gx: MAP_M * .2, gz: MAP_M * .74, gyaw: -.3, gpitch: 1.0, gdist: 80 } : { gx: MAP_M * .42, gz: MAP_M * .6, gyaw: -.3, gpitch: 1.0, gdist: 100 });
 Object.assign(cam, { tx: MAP_M / 2, tz: MAP_M / 2, yaw: -.9, pitch: 1.25, dist: 150 });   // the opening shot comes down onto it
 await initTilt();
 requestAnimationFrame(frame);
 document.getElementById('boot')?.classList.add('gone');
+openMenu(resuming);   // the way in: carry on with the game that was left, or start one
 
 // ───────────────────────── console and test hook
 window.TAC = {
-  get state() { return G.state; }, G, rules, board, view, cam, TS, S, wake, use, do: act,
+  get state() { return G.state; }, G, rules, ai, board, view, ui, cam, TS, S, wake, use, newGame, endTurn, resume, do: act,
   get fast() { return G.fast; }, set fast(k) { G.fast = k; },
   toScreen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; },
   tick: (dt, n = 1) => { for (let i = 0; i < n; i++) tick(dt); },
