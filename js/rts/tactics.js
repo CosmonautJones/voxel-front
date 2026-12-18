@@ -94,12 +94,12 @@ const BOUND_MEM = 30;
 function choose(s, d) {
   const mePinned = s.pinnedN / s.n;
   const covered = s.men.filter(u => u.inCover).length / s.n;
-  if (s.n * 3 <= s.foes.length) s.outT = clock;   // three to one against: remembered as long as a contact is
+  if (s.strength * 3 <= s.foes.length) s.outT = clock;   // three to one against, friends beside him counted: remembered as long as a contact is
   const outgunned = clock - (s.outT ?? -1e9) < BOUND_MEM;
   if (outgunned && mePinned >= .5 && covered < .5) return 'fallBack';   // a pinned man in cover stays down: out of it he is cut down
   if (outgunned) return 'stay';   // and three to one against, no squad goes forward: each man stays where he is
   if (mePinned >= .5) return 'hold';
-  if (s.foes.length && s.n >= 3 && s.n >= 1.5 * s.foes.length) return 'press';   // half as strong again: close in by halves and finish it
+  if (s.foes.length && s.n >= 3 && s.strength >= 1.5 * s.foes.length) return 'press';   // half as strong again: close in by halves and finish it
   if (s.lineT >= 5 || d > s.hold + 6 || (s.line && clock - (s.reached ?? -10) > 1.5 && d > s.hold)) return 'bound';   // lost them, or still out of reach: forward by halves
   return 'hold';
 }
@@ -134,6 +134,8 @@ function pointFor(s, act, c) {
 function decide(s, units) {
   s.foes = [];   // the enemy he knows of: every man within 8 m of a contact (one seen, the rest of his squad with him)
   for (const e of units) if (e.alive && e.team !== s.team && e.kind === 'inf') for (const [, c] of s.contacts) if (clock - c.t <= MEM && Math.hypot(e.x - c.x, e.z - c.z) < 8) { s.foes.push(e); break; }
+  let near = 0; for (const e of units) if (e.alive && e.team === s.team && e.kind === 'inf' && (e.x - s.cx) ** 2 + (e.z - s.cz) ** 2 < 225) near++;
+  s.strength = Math.max(s.n, near);   // his squad and every friend within 15 m of its middle: in a big battle no squad fights alone
   tryToss(s, units);
   // A short search around a corner can take longer than contact memory.
   // A defeated last rival no longer holds the squad at an obsolete goal.

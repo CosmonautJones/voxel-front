@@ -47,6 +47,11 @@ timed out.
 
 Settled since the old note:
 
+- **Massed battles no longer freeze.** A squad used to weigh only its own men against every enemy it knew of, so in a
+  900-man battle every squad thought it was outgunned three to one and took `stay`: 130–330 men sat idle with an enemy
+  within 40 m. Now it counts every friendly rifleman within 15 m of its middle (`s.strength` in `tactics.js`). Idle men
+  near the enemy dropped to 0–16, and Clash on `?front=grand&army=mass` grinds 880 men down to 224 in 69 s.
+  `maneuver countsFriends` pins it; the fight set (21 tests, 163 checks) passes, apart from the machine-speed `perf` budget.
 - **Cover is honest now.** The cover poses give 35/200 hits behind a waist-high wall against 58/200 in the open
   (0.60×). `coverIsHonest` passes.
 

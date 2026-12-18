@@ -102,4 +102,24 @@ module.exports = async (page, t) => {
     }, [g, nb, nr]);
     t.ok(pw.d <= 13 && pw.most <= 4, `pressesWhenStronger (${nb} v ${nr}): ${JSON.stringify(pw)}`);
   }
+
+  // countsFriends: three squads abreast against three in a block, 24 m off in the open (nobody pinned, the reds not
+  // firing). Each blue squad knows of all 18 reds, but with its neighbours it is 18 too: it is not outgunned, so after 6 s no blue
+  // squad has taken 'stay' (a squad that counted only its own six saw three to one and stayed, freezing big battles)
+  g = await fresh([['rifle', 0, 14, 40], ['rifle', 0, 14, 50], ['rifle', 0, 14, 60], ['rifle', 1, 88, 76, [[88, 76]]], ['rifle', 1, 88, 86, [[88, 86]]], ['rifle', 1, 88, 66, [[88, 66]]]], 2);
+  const cf = await page.evaluate(async g => {
+    const Tc = await import('./js/rts/tactics.js'); Tc.tacticsOpts.nades = false;
+    const side = t => RTS.units.filter(u => u.alive && u.team === t && u.kind === 'inf');
+    side(0).forEach((u, i) => { u.x = 42; u.z = 36 + i * 1.5; u.hp = 1e9; });
+    const acts = new Set();
+    for (let k = 0; k < 6 * 30; k++) {
+      side(1).forEach((e, i) => { e.x = 66 + (i % 3) * 1.5; e.z = 45 + (i / 3 | 0) * 1.5; e.cd = 99; e.hp = 1e9; e.cv = null; });   // a block 3 deep
+      side(0).forEach(u => { u.sup = 0; u.pinned = false; });
+      RTS.tick(1 / 30, 1);
+      if (k > 4 * 30) for (const q of g.slice(0, 3)) acts.add(Tc.squadOf(q)?.act ?? '-');
+    }
+    Tc.tacticsOpts.nades = true;
+    return { acts: [...acts], seen: g.slice(0, 3).map(q => Tc.squadOf(q)?.foes?.length ?? 0) };
+  }, g);
+  t.ok(!cf.acts.includes('stay') && cf.seen.every(n => n >= 18), `countsFriends: ${JSON.stringify(cf)}`);
 };
