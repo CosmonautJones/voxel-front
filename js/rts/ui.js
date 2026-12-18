@@ -756,6 +756,14 @@ export function drawBattle(time, speed, sk) {
     $('feed').innerHTML = stats.feed.slice(-5).map(f => `<div class="${f.t ? 'red' : 'blue'}">${f.s}</div>`).join('');
   }
 }
+// the battle's story: its longest killing shot, the squad that killed most, its deadliest blast (stats.best)
+function highlights() {
+  const B = stats.best, who = q => `<small>${TEAMS[q.team].name} ${TYPES[q.type]?.name || q.type}</small>`;
+  let top = null; for (const q of B.squads.values()) if (!top || q.n > top.n) top = q;
+  return (B.far ? `<div><span>Longest shot ${who(B.far)}</span><b>${Math.round(B.far.d)} m</b></div>` : '') +
+    (top ? `<div><span>Deadliest squad ${who(top)}</span><b>${top.n} kill${top.n === 1 ? '' : 's'}</b></div>` : '') +
+    (B.blast ? `<div><span>Deadliest blast ${who(B.blast)}</span><b>${B.blast.n} at once</b></div>` : '');
+}
 export function showEnd(win, time, blocks) {
   $('endP').textContent = 'Battle report';
   const T = win < 0 ? null : TEAMS[win];
@@ -767,7 +775,7 @@ export function showEnd(win, time, blocks) {
     <div><span>Blue losses</span><b>${stats.lost[0]} <small>(${Math.round(stats.value[0]).toLocaleString()})</small></b></div>
     <div><span>Red losses</span><b>${stats.lost[1]} <small>(${Math.round(stats.value[1]).toLocaleString()})</small></b></div>
     <div><span>Blocks destroyed</span><b>${Math.max(0, blocks).toLocaleString()}</b></div>
-    <div><span>Rounds fired</span><b>${stats.shots.toLocaleString()}</b></div>` + (A.mode() === 'skirmish' ? `
+    <div><span>Rounds fired</span><b>${stats.shots.toLocaleString()}</b></div>` + highlights() + (A.mode() === 'skirmish' ? `
     <div><span>Units built <small>blue · red</small></span><b>${SK.built[0]} · ${SK.built[1]}</b></div>
     <div><span>Supply earned <small>blue · red</small></span><b>${Math.round(SK.earned[0]).toLocaleString()} · ${Math.round(SK.earned[1]).toLocaleString()}</b></div>` : '');
   $('end').hidden = false;

@@ -26,7 +26,7 @@ import { BODY_R, AIM_YS, entry, hitsBody, fallPose, friendInLine } from './body.
 import { nades, lob, windowAim, onNade, stepNades, clearNades } from './grenades.js';
 
 export const units = [];
-export const stats = { lost: [0, 0], value: [0, 0], shots: 0, kills: [0, 0], feed: [], seenT: -1, dust: 0 };   // dust: rounds that struck the ground or a wall   // seenT: battle time anyone last had an enemy in sight
+export const stats = { lost: [0, 0], value: [0, 0], shots: 0, kills: [0, 0], feed: [], seenT: -1, dust: 0, best: { far: null, blast: null, squads: new Map() } };   // best: the battle report's highlights (noteKill)   // dust: rounds that struck the ground or a wall   // seenT: battle time anyone last had an enemy in sight
 let clock = 0, nextId = 1, nextGrp = 1;
 const tmp = { x: 0, z: 0, d: 0 };
 
@@ -153,7 +153,14 @@ function dropUnit(i) {
   units.splice(i, 1);
 }
 export function clearUnits(team) { clearPlans(); if (team == null) { clearTactics(); clearNades(); } for (let i = units.length - 1; i >= 0; i--) if (team == null || units[i].team === team) { releaseCell(units[i]); dropUnit(i); } if (team == null) clearClaims(); for (let i = gibs.length - 1; i >= 0; i--) if (team == null || gibs[i].team === team) gibs.splice(i, 1); if (team == null) { shots.length = ends.length = tracerIM.count = slugIM.count = 0; stats.feed.length = 0; } }
-export function resetStats() { stats.lost = [0, 0]; stats.value = [0, 0]; stats.shots = 0; stats.kills = [0, 0]; stats.feed.length = 0; stats.seenT = -1; clock = 0; }
+export function resetStats() { stats.lost = [0, 0]; stats.value = [0, 0]; stats.shots = 0; stats.kills = [0, 0]; stats.feed.length = 0; stats.seenT = -1; stats.best = { far: null, blast: null, squads: new Map() }; clock = 0; }
+// an enemy killed by src: his squad's tally, and for a round the distance, if it is the battle's longest killing shot
+function noteKill(src, u, why) {
+  if (src.team === u.team) return;
+  if (src.grp != null) { const q = stats.best.squads.get(src.grp) || { n: 0, team: src.team, type: src.type }; q.n++; stats.best.squads.set(src.grp, q); }
+  const d = Math.hypot(src.x - u.x, src.z - u.z);
+  if (why === 'shot' && !(stats.best.far?.d >= d)) stats.best.far = { d, team: src.team, type: src.type };
+}
 export const alive = t => units.reduce((n, u) => n + (u.alive && u.team === t ? 1 : 0), 0);
 export const strength = t => units.reduce((n, u) => n + (u.alive && u.team === t ? u.T.cost / u.T.squad * (u.hp / u.T.hp) : 0), 0);
 export function armyCost(t) { const g = new Set(); let c = 0; for (const u of units) if (u.team === t && !g.has(u.grp)) { g.add(u.grp); c += u.T.cost; } return c; }
@@ -461,6 +468,7 @@ export function blast(x, y, z, w, team, src, direct) {
   const cd = Math.hypot(x - cam.tx, z - cam.tz); shake(Math.max(0, (w.r * .45) * (1 - cd / 60)));
   hotspot(x, z, w.pw / 100);
   navAround(x, z, w.r + 1.5);
+  let felled = 0;   // enemies this blast kills
   for (const u of units) {
     if (!u.alive && u.kind === 'inf') continue;
     const dx = u.x - x, dy = u.y + midH(u) - y, dz = u.z - z, d = Math.hypot(dx, dy * .7, dz), R = w.splash + (u.kind === 'inf' ? 0 : u.T.r * .5);
@@ -468,8 +476,10 @@ export function blast(x, y, z, w, team, src, direct) {
     if (d >= R && u !== direct) continue;
     const f = u === direct ? 1 : Math.pow(1 - d / R, 1.2), ff = u.team === team ? .6 : 1;
     const l = d || 1, kick = 4 + 9 * f;
-    hurt(u, w.dmg * f * (w.vs[u.kind] ?? 1) * ff, dx / l * kick, 3 + 7 * f, dz / l * kick, src, 'blast', f * w.dmg / 100);
+    const was = u.alive; hurt(u, w.dmg * f * (w.vs[u.kind] ?? 1) * ff, dx / l * kick, 3 + 7 * f, dz / l * kick, src, 'blast', f * w.dmg / 100);
+    if (was && !u.alive && src && u.team !== src.team) felled++;
   }
+  if (felled >= 2 && !(stats.best.blast?.n >= felled)) stats.best.blast = { n: felled, team: src.team, type: src.type };
 }
 
 // fire from a man none of the victim's squad has in sight: at night the squad sends up a flare toward the enemy
@@ -483,7 +493,7 @@ function hurt(u, dmg, kx, ky, kz, src, why = 'fire', sev = 0) {
   if (!u.alive || dmg <= 0) return;
   u.hp -= dmg; u.dmgT = 3; if (src) u.hitBy = src; unseenFire(u, src);
   if (src && src.alive && !u.tgt) { u.tgt = src; u.think = 0; }
-  if (u.hp <= 0) { if (src) { stats.kills[src.team]++; creditKill(src, u); } kill(u, kx, ky, kz, why, sev); }
+  if (u.hp <= 0) { if (src) { stats.kills[src.team]++; creditKill(src, u); noteKill(src, u, why); } kill(u, kx, ky, kz, why, sev); }
   else if (u.kind === 'inf') { u.flinch = .3; u.flinchS = Math.random() < .5 ? -1 : 1; }   // hit and still up: a jolt, and he fights on
 }
 // where on a man a round at height y (above his feet) struck him
