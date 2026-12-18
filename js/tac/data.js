@@ -57,7 +57,7 @@ export const MAPS = [{
     '..=.w..~.w...=..',
     '..=t...~..t..=w.',
     '.w=....~w....=..',
-    '..=.t..~...w.=t.',
+    '..=.t..~~..w.=t.',
   ]),
   // [x, y, side]: red holds the north-east corner, blue the south-west
   owners: [[14, 1, 1], [12, 1, 1], [14, 3, 1], [9, 1, 1]].flatMap(o => [o, [...turn(o).slice(0, 2), 0]]),
