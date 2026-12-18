@@ -41,6 +41,10 @@ Nothing was changed in the game or in the tests. Run those ten on a GPU (`ANGLE_
 After `9d43183`: the full suite gives **593 passed, 10 failed**. That is the 590 plus the three `headShotsVary`
 checks, with the same ten failures. That run was on a different machine, where `perf` gave 0.928 ms.
 
+After `295b78f` (route-field cache sized by memory, faster `fillField`): **597 passed, 10 failed**, the same ten. The
+new passes are `fieldcache`, the head-shot checks, and three `graphics` checks that got further before their click
+timed out.
+
 Settled since the old note:
 
 - **Cover is honest now.** The cover poses give 35/200 hits behind a waist-high wall against 58/200 in the open
