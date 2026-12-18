@@ -58,6 +58,17 @@ export function friendInLine(list, self, x0, y0, z0, x1, y1, z1) {
 // position. The renderer supplies its own matrix scratch space for crowd scenes.
 const bearings = [.08,.27,.49,.71];
 const ease = x => x * x * (3 - 2 * x);
+// One in three men shot in the chest or legs kicks a few times once he is down, fading out over 1.8 s. The legs
+// scissor (each leg takes the swing with the opposite sign). Lying flat, a leg swings up and down, so the kick stops at
+// the swing where a 0.7 m leg would reach below the body's 0.23 m above the ground. Head shots go still at once.
+export const THROE = 1.8;
+const CLEAR = Math.asin(.23 / .7);
+function throe(u, bits, resting) {
+  const t = u.deadT - 1.2;
+  if (u.zone === 'head' || (bits >>> 20) % 3 || t >= THROE) return 0;
+  const f = 1 - t / THROE;
+  return (CLEAR - Math.abs(resting)) * Math.sin(t * Math.PI * 2 * (1.9 + ((bits >>> 24) & 7) * .08)) * f * f;
+}
 export function fallPose(u, matrix, scratch) {
   if (!u.zone) {
     // Keep the real airborne rotation when the solver has launched a model.
@@ -80,7 +91,7 @@ export function fallPose(u, matrix, scratch) {
   if (u.deadT >= 1.2) {
     matrix.makeRotationY(u.h+twist).setPosition(u.x,u.y+.23,u.z);
     matrix.multiply(scratch.makeRotationX(dir*Math.PI/2));
-    return resting;
+    return resting + throe(u, bits, resting);
   }
 
   const legs = u.zone === 'legs', head = u.zone === 'head';
