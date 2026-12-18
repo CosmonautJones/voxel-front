@@ -38,6 +38,9 @@ How each was checked:
 Nothing was changed in the game or in the tests. Run those ten on a GPU (`ANGLE_BACKEND=d3d11`) or a fast machine.
 `tests/README.md` now lists all 86 test files; it had listed 51.
 
+After `9d43183`: the full suite gives **593 passed, 10 failed**. That is the 590 plus the three `headShotsVary`
+checks, with the same ten failures. That run was on a different machine, where `perf` gave 0.928 ms.
+
 Settled since the old note:
 
 - **Cover is honest now.** The cover poses give 35/200 hits behind a waist-high wall against 58/200 in the open
