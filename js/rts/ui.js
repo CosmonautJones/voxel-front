@@ -146,6 +146,7 @@ export function initUI(actions) {
   $('fight').onclick = () => A.fight();
   $('speed').onclick = e => { const b = e.target.closest('button'); if (b) A.setSpeed(+b.dataset.s); };
   $('again').onclick = () => A.rematch();
+  $('rand').onclick = () => A.randomBattle();
   $('edit').onclick = () => A.edit();
   $('quality').value = A.quality();
   $('quality').onchange = e => { A.setQuality(e.target.value); e.target.blur(); };
@@ -778,6 +779,7 @@ export function showEnd(win, time, blocks) {
     <div><span>Rounds fired</span><b>${stats.shots.toLocaleString()}</b></div>` + highlights() + (A.mode() === 'skirmish' ? `
     <div><span>Units built <small>blue · red</small></span><b>${SK.built[0]} · ${SK.built[1]}</b></div>
     <div><span>Supply earned <small>blue · red</small></span><b>${Math.round(SK.earned[0]).toLocaleString()} · ${Math.round(SK.earned[1]).toLocaleString()}</b></div>` : '');
+  $('rand').hidden = !!A.frontlines();   // an operation's report: its own buttons
   $('end').hidden = false;
 }
 // the campaign's end card: each objective met or not, and for a victory the stars, requisition, promotions, the fallen

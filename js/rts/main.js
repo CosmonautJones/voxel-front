@@ -443,6 +443,14 @@ const actions = {
   },
   setSpeed,
   rematch() { if(run) return location.reload(); actions.edit(); actions.fight(); },
+  // New battle: a random field and light, two fresh armies, and fight. Battle mode only (not a skirmish, mission or operation)
+  randomBattle() {
+    if (run || G.cp || G.mission || G.mode !== 'battle') return false;
+    actions.edit();
+    const m = Math.floor(Math.random() * MAPS.length); if (m !== G.map) actions.setMap(m);
+    actions.setCond([0, 0, 0, 1, 1, 2, 3][Math.floor(Math.random() * 7)]);   // day most often; dusk, night and fog now and then
+    actions.clearSide(0); actions.clearSide(1); autofill(0); autofill(1); actions.fight(); return true;
+  },
   edit() { if(run) return location.assign('?'); hideEnd(); clearMarks(); if (G.saved) { G.placements = G.saved; G.saved = null; } resetWorld(); respawn(); syncPlacements(); setPhase('setup'); },
   // conditions: part of the setup, like the map; fixed once the battle starts
   cond: () => cond.i,

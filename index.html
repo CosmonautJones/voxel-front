@@ -108,7 +108,7 @@
   #endc p{margin:0 0 16px;color:var(--mute);letter-spacing:.2em;font-size:12px;text-transform:uppercase}
   #endS{display:grid;gap:6px;margin-bottom:20px} #endS div{display:flex;justify-content:space-between;padding:6px 10px;border-radius:8px;background:rgba(0,0,0,.2);font-size:16px} #endS span{color:var(--mute)} #endS small{color:var(--mute);font-size:.8em}
   #endc .row button{flex:1;height:42px;border-radius:11px;font-size:18px;font-weight:700}
-  #again, #cont{background:linear-gradient(180deg,#ffd36b,#f2a91c);color:#2a1d05} #edit, #retry{background:rgba(244,241,232,.12)}
+  #again, #cont{background:linear-gradient(180deg,#ffd36b,#f2a91c);color:#2a1d05} #edit, #retry, #rand{background:rgba(244,241,232,.12)}
 
   /* boot */
   #boot{position:fixed;inset:0;display:grid;place-items:center;background:#25303a;transition:opacity .9s;z-index:9}
@@ -133,7 +133,7 @@
   #sup0,#sup1{display:none;font-size:16px;font-weight:700;margin-top:3px} body[data-mode=skirmish] #sup0, body[data-mode=skirmish] #sup1{display:block}
 #objs{position:fixed;left:max(18px,env(safe-area-inset-left));top:16px;font-size:15px;line-height:1.5;max-width:330px;pointer-events:none} #objs .done{color:#9be29b} #objs .done::after{content:' ✓'} #objs .bonus{color:var(--mute)} #objs .bonus.done{color:#e8cf7a} #objs .failed{text-decoration:line-through;opacity:.55}
 #companyP, #brief, #campBox, .cptip, #dRow, #retry, #cont{display:none}
-  body[data-camp] #scaleBox, body[data-camp] #maps, body[data-camp] #conds, body[data-camp] #armiesBox, body[data-camp] #budgetBox, body[data-camp] #sideRow, body[data-camp] .tip, body[data-camp] #again, body[data-camp] #edit{display:none}
+  body[data-camp] #scaleBox, body[data-camp] #maps, body[data-camp] #conds, body[data-camp] #armiesBox, body[data-camp] #budgetBox, body[data-camp] #sideRow, body[data-camp] .tip, body[data-camp] #again, body[data-camp] #edit, body[data-camp] #rand, body[data-mode=skirmish] #rand{display:none}
   #withdraw{display:none} body[data-camp][data-phase=battle] #withdraw{display:block} #withdraw.ask{background:var(--red);color:#fff}
   body[data-camp] #retry, body[data-camp] #cont{display:block} body[data-camp=camp] #army{max-height:calc(100% - 96px)}
   body[data-camp=camp] #campBox, body[data-camp=deploy] .tip.cptip{display:block} body[data-camp=deploy] #dRow{display:flex;margin-top:8px} body[data-camp][data-mode] #deployBox{display:none} body[data-camp=deploy][data-mode] #deployBox{display:block}
@@ -587,7 +587,7 @@ body[data-frontlines] #go{align-items:center}
 
 <div id="end" hidden><div id="endc" class="panel" style="position:relative">
   <h1 id="endT"></h1><p id="endP">Battle report</p><div id="endS"></div>
-  <div class="row"><button id="again">Rematch</button><button id="edit">Edit armies</button><button id="retry">Retry</button><button id="cont">Continue</button></div>
+  <div class="row"><button id="again">Rematch</button><button id="rand">New battle</button><button id="edit">Edit armies</button><button id="retry">Retry</button><button id="cont">Continue</button></div>
 </div></div>
 
 <main id="titleScreen" aria-label="Main menu" hidden>
