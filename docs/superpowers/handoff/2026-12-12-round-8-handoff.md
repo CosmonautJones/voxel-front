@@ -50,6 +50,14 @@ failures are the render-bound ones (`landing` got through this time). The ninth 
 leave 0 to 9 blocks of the 77 in a hull's outline, and the check allows 7.7. The hull never overlapped standing wall
 in 12 fresh tries. `tankwall` is now in `run.js`'s seeded list, which leaves 2 blocks every time.
 
+After `df45a1a` (dying kicks, bodies that stay, steadier `perf`): **590 passed, 11 failed**. Nine are the render-bound
+ones. `skirmish` also timed out on its first click (`#hub`) this time, and so did the pre-session code (`bf2d8cc`) on
+the same machine, so it joins the render-bound list. Its checks did not run, which accounts for most of the passes
+that went missing. `fieldcache` found a real bug. The route-field cache evicted the field with the oldest build time,
+and a field waiting to be rebuilt kept its old time even while squads asked for it every step. When the squad-strength
+change set more squads moving, those fields got thrown out: 0 to 633 lost lookups a run. The cache now evicts the
+field asked for longest ago (`c.u`). That gave 0 to 6 lost a run, and `fieldcache keepsFieldsInUse` pins it.
+
 Settled since the old note:
 
 - **Massed battles no longer freeze.** A squad used to weigh only its own men against every enemy it knew of, so in a

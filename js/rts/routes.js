@@ -16,7 +16,7 @@ import { puff } from '../fx.js';
 import { lastSpots, clear } from './spots.js';
 
 export const plans = new Map();
-const cache = new Map();   // key cell*2 + doors -> { F, t, v }: flow fields toward waypoints, shared by every squad going there
+const cache = new Map();   // key cell*2 + doors -> { F, t, v, u }: flow fields toward waypoints, shared by every squad going there
 let clock = 0, budget = 2, sweep = 0, now = 0, all = [];
 const AGE = 3;   // a field is rebuilt at most every 3 s, and only when the ground has changed since
 
@@ -457,14 +457,15 @@ export const fieldStats = { calls: 0, blind: 0, lost: 0 };
 const gone = new Set();   // waypoints whose field was evicted and not built again
 export function fieldTo(x, z, doors) {
   const key = cellOf(x, z) * 2 + (doors ? 1 : 0); let c = cache.get(key); fieldStats.calls++;
+  if (c) c.u = clock;   // last asked for: the cache evicts the field longest unasked, never one waiting its turn to rebuild
   // A lost deck bypasses the ordinary terrain refresh delay, still under the frame budget.
   if (c && c.deckVer === nav.deckVer && (clock - c.t < AGE || c.v === nav.ver)) { c.t = Math.max(c.t, clock - AGE); return c.F; }   // fresh, or the ground has not changed since
   if (c && c.deckVer === nav.deckVer && budget <= 1) return c.F;   // a stale field still guides: the step's last build is kept for a waypoint with none
   if (budget <= 0) { if (!c) { fieldStats.blind++; if (gone.has(key)) fieldStats.lost++; } return c ? c.F : null; }
   budget--;
   if (!c) {
-    if (cache.size >= CACHE_MAX) { let old = null; for (const [k, v] of cache) if (!old || v.t < old[1].t) old = [k, v]; cache.delete(old[0]); gone.add(old[0]); c = { F: old[1].F, t: 0 }; }
-    else c = { F: new Float32Array(NC * NC), t: 0 };
+    if (cache.size >= CACHE_MAX) { let old = null; for (const [k, v] of cache) if (!old || v.u < old[1].u) old = [k, v]; cache.delete(old[0]); gone.add(old[0]); c = { F: old[1].F, t: 0, u: clock }; }
+    else c = { F: new Float32Array(NC * NC), t: 0, u: clock };
     cache.set(key, c); gone.delete(key);
   }
   fillField(c.F, [x, z], doors); c.t = clock; c.v = nav.ver; c.deckVer = nav.deckVer;
@@ -475,11 +476,11 @@ export function fieldTo(x, z, doors) {
 const tmp = { x: 0, z: 0, d: 0 };
 // a flow field toward every ground-floor cell of a building, through its doors
 export function siteField(i) {
-  const key = -1 - i; let c = cache.get(key);
+  const key = -1 - i; let c = cache.get(key); if (c) c.u = clock;
   if (c && (clock - c.t < AGE || c.v === nav.ver)) { c.t = Math.max(c.t, clock - AGE); return c.F; }
   if (budget <= 0) return c ? c.F : null;
   budget--;
-  if (!c) { c = { F: new Float32Array(NC * NC), t: 0 }; cache.set(key, c); }
+  if (!c) { c = { F: new Float32Array(NC * NC), t: 0, u: clock }; cache.set(key, c); }
   const src = []; for (const k of sites[i].cells) src.push(k % NC + .5, (k / NC | 0) + .5);
   fillField(c.F, src, true); c.t = clock; c.v = nav.ver; return c.F;
 }
@@ -584,11 +585,11 @@ export function leaveDir(u, out) {
   flowDirF(F, u.x, u.z, out, true, u.y); return !!(out.x || out.z);
 }
 function exitField(i) {   // toward a building's doorways, through its rooms
-  const key = -1000 - i; let c = cache.get(key);
+  const key = -1000 - i; let c = cache.get(key); if (c) c.u = clock;
   if (c && (clock - c.t < AGE || c.v === nav.ver)) return c.F;
   if (budget <= 0) return c ? c.F : null;
   budget--;
-  if (!c) { c = { F: new Float32Array(NC * NC), t: 0 }; cache.set(key, c); }
+  if (!c) { c = { F: new Float32Array(NC * NC), t: 0, u: clock }; cache.set(key, c); }
   const src = []; for (const k of sites[i].doors) src.push(k % NC + .5, (k / NC | 0) + .5);
   fillField(c.F, src, true); c.t = clock; c.v = nav.ver; return c.F;
 }
