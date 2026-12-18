@@ -20,7 +20,7 @@ import { clear as directWalk } from './spots.js';
 import { stepPlans, routeDir, entering, clearPlans, planOf, walkable, threatPoint, leaveDir, goTo, fieldTo } from './routes.js';
 import { shake, hotspot, cam } from './camera.js';
 import { clouds, smokeBlocks } from './smoke.js';
-import { sightOf, night, shotUnseen } from './conditions.js';
+import { sightOf, night, shotUnseen, gunGlow } from './conditions.js';
 import { vetOf, creditKill } from './veteran.js';
 import { BODY_R, AIM_YS, entry, hitsBody, fallPose, friendInLine } from './body.js';
 import { nades, lob, windowAim, onNade, stepNades, clearNades } from './grenades.js';
@@ -314,6 +314,7 @@ function fire(kind, team, ox, oy, oz, tx, ty, tz, spread, src) {
   }
   shots.push({ kind, team, x: ox, y: oy, z: oz, vx, vy, vz, t: 0, src, w });
   if (src) src.flashT = clock;   // the muzzle flash
+  gunGlow(ox, oy, oz, kind !== 'bullet' && kind !== 'snipe' && kind !== 'mg');   // and at night, its light
   stats.shots++;
 }
 
