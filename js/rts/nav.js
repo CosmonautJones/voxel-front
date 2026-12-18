@@ -149,11 +149,13 @@ export function groundAt(x, z, y=0) {   // standing height, blended between cell
 // later bucket. Distances retain their fractional component in F.
 const buckets = [];
 const DX = [1, -1, 0, 0, 1, 1, -1, -1], DZ = [0, 0, 1, -1, 1, -1, 1, -1], DC = [1, 1, 1, 1, 1.414, 1.414, 1.414, 1.414];   // straight steps, then diagonals
-const NODOOR = new Uint8Array(NC * NC);
+const NODOOR = new Uint8Array(NC * NC), PASS = new Uint8Array(NC * NC);
+const OFF = DX.map((dx, e) => dx + DZ[e] * NC);   // a neighbour's cell index, from the cell's
 const D8 = DX.map((dx, e) => [dx, DZ[e]]);
 export function buildField(t, sources, heights) { fillField(field[t], sources, false, heights); }
 export function fillField(F, sources, doors, heights) {   // sources: flat [x, z, x, z, ...] in metres; doors: doorways count as walkable
   F.fill(1e9); const D = doors ? doorOpen : NODOOR;
+  const P = PASS; for (let i = 0; i < P.length; i++) P[i] = walk[i] | D[i];   // walkable, or a doorway when doors count
   let high;
   if(fortressActive && columns.length){
     high=overhead.get(F);
@@ -190,10 +192,12 @@ export function fillField(F, sources, doors, heights) {   // sources: flat [x, z
         }
         if(elevated) continue;
       }
+      const edge = x === 0 || z === 0 || x === NC - 1 || z === NC - 1;   // only border cells need the bounds checks
       for (let e = 0; e < 8; e++) {
-        const dx = DX[e], dz = DZ[e], ax = x + dx, az = z + dz; if (ax < 0 || az < 0 || ax >= NC || az >= NC) continue;
-        const j = az * NC + ax; if (F[j] <= d || !(walk[j] | D[j])) continue;
-        if (e > 3) { const a = z * NC + ax, b = az * NC + x; if (!(walk[a] | D[a]) || !(walk[b] | D[b])) continue; }   // no cutting corners of buildings
+        const dx = DX[e], dz = DZ[e];
+        if (edge) { const ax = x + dx, az = z + dz; if (ax < 0 || az < 0 || ax >= NC || az >= NC) continue; }
+        const j = k + OFF[e]; if (F[j] <= d || !P[j]) continue;
+        if (e > 3 && (!P[k + dx] || !P[k + dz * NC])) continue;   // no cutting corners of buildings
         if (fortressActive && !heightEdge(k,j,k+dx,k+dz*NC)) continue;
         const nd = Math.fround(d + DC[e] + Math.abs(hgt[j]-hk)*2 + rough[j]*2);
         if (nd >= F[j]) continue;
