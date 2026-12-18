@@ -11,21 +11,21 @@ Each `tests/<name>.test.js` exports `async (page, t)`. `page` is a Playwright pa
 page error.
 
 - `THREE_DIR=/path/to/three/package` serves Three.js r160 from a local copy instead of the CDN, for offline runs.
-- `RECORD=1 node tests/run.js perf` records `baseline.json`, the mean battle step time. Without it, `perf`
-  checks the current code stays within 1.3× of that.
+- `RECORD=1 node tests/run.js perf` records `baseline.json`: the mean battle step time, and the time of a fixed
+  calibration loop run in the same page. Without it, `perf` scales the recorded step by this machine's calibration time
+  and checks the current code stays within 1.3× of that, so a slower machine does not fail it. `PERF_CPU_SLOW=2`
+  throttles the page's CPU to check that: at 2× the step and the calibration both doubled and the check still passed.
 - On Windows, set `ANGLE_BACKEND=d3d11` for hardware WebGL. Set `CHROMIUM_PATH` to use a specific Chromium executable.
 - `VERBOSE=1` echoes the page's console.
 
 Software WebGL is slow: a full run takes about two hours.
 
 On a 4-core machine with software WebGL (SwiftShader), the big maps draw at about one frame every 1 to 5 seconds.
-Crownfall alone has about 805,000 blocks. Ten checks then fail on time, not on game logic:
+Crownfall alone has about 805,000 blocks. Nine checks then fail on time, not on game logic:
 
 - Clicks and taps wait for the button to hold still across animation frames and run past their timeouts: crownfall,
   frontlines, sunspire, graphics, landing, levels, mobile.
 - `title` waits for 4.3 s of game time.
 - `mix` measures the stereo signal in real time.
-- `perf`'s absolute budget was recorded on a faster machine. On this machine 0.14.0 and the pre-0.14 code both run
-  about 1.06 ms a step, so the gap is the machine, not the code.
 
 Run those on a GPU (`ANGLE_BACKEND=d3d11` on Windows) or a fast machine.

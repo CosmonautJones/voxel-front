@@ -28,7 +28,7 @@ game logic. The machine has 4 cores and uses software WebGL (SwiftShader).
 | graphics, levels, mobile | `click` or `tap` timed out (30, 4 and 3 s) | The Village setup page draws one frame every 1.2–1.8 s. The settings click took 29–39 s. |
 | title | 60 s wait for 4.3 s of game time | Same frame rate |
 | mix | stereo check | Measures audio in real time while frames block |
-| perf | mean step 1.23 ms (1.06 alone) against a 0.896 ms budget | The budget was recorded on a faster machine. The pre-0.14 code (`181aa57`) gives 1.07 / 1.06 ms here. 0.14.0 gives 1.06 ms. No regression. |
+| perf | mean step 1.23 ms (1.06 alone) against a 0.896 ms budget | The budget was recorded on a faster machine. The pre-0.14 code (`181aa57`) gives 1.07 / 1.06 ms here. 0.14.0 gives 1.06 ms. No regression. **Fixed since:** `perf` now scales its budget by a calibration loop timed in the same page (see below). |
 
 How each was checked:
 
@@ -52,6 +52,11 @@ Settled since the old note:
   within 40 m. Now it counts every friendly rifleman within 15 m of its middle (`s.strength` in `tactics.js`). Idle men
   near the enemy dropped to 0–16, and Clash on `?front=grand&army=mass` grinds 880 men down to 224 in 69 s.
   `maneuver countsFriends` pins it; the fight set (21 tests, 163 checks) passes, apart from the machine-speed `perf` budget.
+- **`perf` no longer depends on the machine.** It times a fixed calibration loop (a nearest-foe search over 400 men) in
+  the same page and scales the recorded step by it. `baseline.json` was re-recorded here (1.021 ms a step against a
+  1.200 ms loop), which is fair because the A/B runs above showed no regression. With the CPU throttled 2×
+  (`PERF_CPU_SLOW=2`) the step took 2.316 ms, the loop 2.600 ms, and the check passed. The suite's known failures are now
+  nine.
 - **Cover is honest now.** The cover poses give 35/200 hits behind a waist-high wall against 58/200 in the open
   (0.60×). `coverIsHonest` passes.
 
@@ -66,8 +71,6 @@ Settled since the old note:
   That would not make the slow test runs pass. On the D3D11 backend 600k voxels cost about 3 ms a frame (the comment
   on `resizeLayer`). The change would touch every path that uses `inst()`: damage colour, stress and collapse. So it
   is only worth doing if players on integrated graphics report slow big maps.
-- **A machine-independent perf check.** `perf` compares absolute milliseconds with a number recorded on another
-  machine. One fix: time a fixed calibration loop in the same page, and record and compare the ratio.
 
 ## Working notes
 
