@@ -62,6 +62,9 @@ Settled since the old note:
   1.200 ms loop), which is fair because the A/B runs above showed no regression. With the CPU throttled 2×
   (`PERF_CPU_SLOW=2`) the step took 2.316 ms, the loop 2.600 ms, and the check passed. The suite's known failures are now
   nine.
+  The first loop took 1.2 ms, and browser timers here tick in 0.1 ms steps, so it read 1.1 or 1.2 ms and swung the
+  budget 8%. It now runs about 10 ms, and `RECORD` keeps the median of three measurements: step/loop ratios 0.107,
+  0.110, 0.111 recorded; 0.124 and 0.128 in later checks, against the 0.143 allowed.
 - **Cover is honest now.** The cover poses give 35/200 hits behind a waist-high wall against 58/200 in the open
   (0.60×). `coverIsHonest` passes.
 

@@ -12,7 +12,7 @@ page error.
 
 - `THREE_DIR=/path/to/three/package` serves Three.js r160 from a local copy instead of the CDN, for offline runs.
 - `RECORD=1 node tests/run.js perf` records `baseline.json`: the mean battle step time, and the time of a fixed
-  calibration loop run in the same page. Without it, `perf` scales the recorded step by this machine's calibration time
+  calibration loop (about 10 ms) run in the same page. It measures three times and keeps the median. Without it, `perf` scales the recorded step by this machine's calibration time
   and checks the current code stays within 1.3× of that, so a slower machine does not fail it. `PERF_CPU_SLOW=2`
   throttles the page's CPU to check that: at 2× the step and the calibration both doubled and the check still passed.
 - On Windows, set `ANGLE_BACKEND=d3d11` for hardware WebGL. Set `CHROMIUM_PATH` to use a specific Chromium executable.

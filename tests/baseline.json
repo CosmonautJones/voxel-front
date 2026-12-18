@@ -1,9 +1,9 @@
 {
-  "stepBattleMs": 1.021,
+  "stepBattleMs": 1.082,
   "perMap": [
-    1.3178,
-    0.9757,
-    0.7694
+    1.0011,
+    1.2289,
+    1.0162
   ],
-  "calibMs": 1.2
+  "calibMs": 9.8
 }
