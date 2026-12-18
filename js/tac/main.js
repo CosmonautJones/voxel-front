@@ -13,10 +13,11 @@ import { groundSetup, zoneMeshes } from '../rts/map.js';
 import { navAll, navRows } from '../rts/nav.js';
 import { cam, stepCam, bindCam, zoomK, shake } from '../rts/camera.js';
 import { TS, initTilt, resizeTilt, renderFrame } from '../rts/post.js';
-import { newGame } from './rules.js';
+import * as rules from './rules.js';
 import * as board from './board.js';
+import * as view from './view.js';
 
-const G = { state: newGame(), hot: 3, blocks0: 0 };
+const G = { state: rules.newGame(), mode: 'ai', hot: 3, blocks0: 0, fast: 1 };   // mode: 'ai' (red is the computer) or '2p'
 
 // ───────────────────────── hooks the engine calls upward. There are no soldiers for falling blocks to land on: who
 // is hurt, and by how much, is the rules' business.
@@ -56,7 +57,17 @@ export function resetWorld(state) {
   solveAll(); navAll();
   G.blocks0 = LS.m.count + LG.m.count;
   const sc = sun.shadow.camera, ext = 52; placeSun(); sc.left = sc.bottom = -ext; sc.right = sc.top = ext; sc.far = 260; sc.updateProjectionMatrix();
+  view.clear(); view.sync(state);
   S.shadowDirty = true; wake(3);
+}
+
+// Start playing this game: the board is rebuilt to match it.
+export function use(state, mode = G.mode) { G.state = state; G.mode = mode; resetWorld(state); }
+// Carry out one action: the rules change the game, the board plays what happened. Throws if the rules refuse it.
+export async function act(action, opts = {}) {
+  const events = rules.apply(G.state, action);
+  wake(2); await view.play(events, G.state, opts); wake(1.5);
+  return events;
 }
 
 // ───────────────────────── loop
@@ -82,13 +93,14 @@ const camMoving = () => cam.drag || Object.values(cam.keys).some(Boolean) || cam
 function frame(now) {
   requestAnimationFrame(frame);
   const rdt = Math.min(.05, (now - last) / 1000); last = now;
-  if (camMoving()) wake(.4);
+  if (camMoving() || view.busy()) wake(.4);
   if (G.hot <= 0) return;   // nothing is happening: leave the last frame on the screen
   G.hot -= rdt; frameN++;
   tick(rdt);
   stepCam(rdt, rdt);
+  const playing = view.step(rdt * G.fast);
   uploadLayers();
-  const moving = chunks.length > 0 || getPc() > 0;
+  const moving = playing || chunks.length > 0 || getPc() > 0;
   if (S.shadowDirty || (moving && frameN % (fps < 40 ? 3 : 1) === 0)) { renderer.shadowMap.needsUpdate = true; S.shadowDirty = false; }
   renderFrame(zoomK());
   fpsN++; if ((fpsT += rdt) > .5) {
@@ -120,7 +132,8 @@ document.getElementById('boot')?.classList.add('gone');
 
 // ───────────────────────── console and test hook
 window.TAC = {
-  get state() { return G.state; }, G, board, cam, TS, S,
+  get state() { return G.state; }, G, rules, board, view, cam, TS, S, wake, use, do: act,
+  get fast() { return G.fast; }, set fast(k) { G.fast = k; },
   toScreen: (x, y, z) => { const v = new THREE.Vector3(x, y, z).project(camera); return [(v.x + 1) / 2 * innerWidth, (1 - v.y) / 2 * innerHeight]; },
   tick: (dt, n = 1) => { for (let i = 0; i < n; i++) tick(dt); },
   info: () => ({ blocks: LS.m.count + LG.m.count, bodies: chunks.length, fps, hot: G.hot }),

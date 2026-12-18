@@ -22,20 +22,21 @@ const I = (x, y) => y * N + x;
 const rnd = (a, b, c) => hash3(a * 7 + 3, b * 13 + 5, c);
 
 export const centre = (x, y) => [(x + .5) * TILE_M, (y + .5) * TILE_M];
-export function stand(state, x, y) { const [cx, cz] = centre(x, y); return isBuilding(state.tiles[I(x, y)].t) ? [cx, cz + YARD] : [cx, cz]; }
+export function standOn(kind, x, y) { const [cx, cz] = centre(x, y); return isBuilding(kind) ? [cx, cz + YARD] : [cx, cz]; }   // kind: what the square is ('town', 'plain', ...)
+export const stand = (state, x, y) => standOn(state.tiles[I(x, y)].t, x, y);
 export function squareAt(wx, wz) {
   const x = Math.floor(wx / TILE_M), y = Math.floor(wz / TILE_M);
   return x >= 0 && y >= 0 && x < N && y < N ? [x, y] : null;
 }
 // where a building's flag flies: over the middle of its roof (m), or null for a square with no building
-export function flagAt(state, x, y) {
-  const t = state.tiles[I(x, y)].t, f = FOOT[t]; if (!f) return null;
+export function flagAt(t, x, y) {
+  const f = FOOT[t]; if (!f) return null;
   const top = (t === 'hq' ? 2 * H + 4 : t === 'factory' ? H + 4 : H + 8) * VS;
   return [(x * TV + f[0] + f[2] / 2) * VS, top, (y * TV + f[1] + f[3] / 2) * VS];
 }
 // the point on a building's wall that faces (fx, fz), a little above the ground: where a shell from there lands
-export function faceToward(state, x, y, fx, fz) {
-  const f = FOOT[state.tiles[I(x, y)].t] || [6, 6, 18, 18];   // rubble: the middle of the heap
+export function faceToward(kind, x, y, fx, fz) {
+  const f = FOOT[kind] || [6, 6, 18, 18];   // rubble: the middle of the heap
   const x0 = (x * TV + f[0]) * VS, z0 = (y * TV + f[1]) * VS, x1 = x0 + f[2] * VS, z1 = z0 + f[3] * VS;
   return [Math.min(x1, Math.max(x0, fx)), 1.4, Math.min(z1, Math.max(z0, fz))];
 }
