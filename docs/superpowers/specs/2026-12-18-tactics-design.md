@@ -131,9 +131,11 @@ squads of riflemen and its headquarters, its factory and two towns. (*Builder's 
   put it back.
 - Fire: tap a marked target. A card shows what you will do and what you will take; tap again, or Confirm, to fire.
 - Tap an empty factory of yours for the build sheet: five cards with portrait, cost and one line each.
-- Tap any other unit or square to read it: what it is, strength, cover; for an enemy, where it can reach.
+- Tap any other unit or square to read it: what it is, strength, cover; for an enemy, where it can reach (in red).
+- A tap during the computer's turn plays the rest of it quickly.
 - One finger drags the board, two pinch, turn and tilt. A button re-centres.
-- End turn is always on screen during your turn, and asks first if units have not moved.
+- End turn is on screen during your turn except while a unit's action is being chosen (the bar is full then), and
+  asks first if units have not moved.
 - Units that have acted show a dimmed ring. Every unit carries a marker in its side's colour, and its strength when
   below 10, drawn over whatever is in front of it, so nothing is lost behind a building.
 - Buildings fly their owner's colour; one being captured shows the points left.

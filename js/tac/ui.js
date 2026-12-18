@@ -78,7 +78,7 @@ export function refresh() {
   show('bFire', on && m === 'moved' && ui.targets.length > 0);
   show('bCapture', on && m === 'moved' && u && canCapture(s, u, ui.at[0], ui.at[1]));
   show('bWait', on && m === 'moved'); show('bConfirm', on && m === 'aim');
-  show('bEnd', on && (m === 'idle' || m === 'look'));
+  show('bEnd', on && (m === 'idle' || m === 'look' || m === 'unit'));   // not while an action is being chosen: the bar is full
   // tints and the card
   let blue = [], red = [], cur = -1;
   if (m === 'unit' && u) { for (const [k, c] of ui.reach) if (c.stop) blue.push(k); red = ui.targets.map(t => I(t.x, t.y)); cur = I(u.x, u.y); unitCard(u, ['<em>Tap a blue square to move</em>']); }
@@ -86,7 +86,10 @@ export function refresh() {
   else if (m === 'aim' && u) { red = [I(ui.aim.x, ui.aim.y)]; cur = I(ui.at[0], ui.at[1]); previewCard(u, ui.aim); }
   else if (m === 'look' && ui.look) {
     const [x, y] = ui.look, o = unitAt(s, x, y), q = tileAt(s, x, y); cur = I(x, y);
-    if (o) { if (o.team !== me || o.done) for (const [k, c] of reach(s, o)) if (c.stop) blue.push(k); unitCard(o, o.team === me && o.done ? ['<em>Has acted this turn</em>'] : []); }
+    if (o) {   // one of theirs: where it could get to next turn, in red
+      if (o.team !== me) for (const [k, c] of reach(s, o)) if (c.stop) red.push(k);
+      unitCard(o, o.team !== me ? ['<em>Red squares: where it can go</em>'] : o.done ? ['<em>Has acted this turn</em>'] : []);
+    }
     else showCard(null, TERRAIN[q.t].name, tileLines(q));
   } else $('card').hidden = true;
   shownTints = { blue, red, cursor: cur }; view.tint(blue, red, cur); A.wake();
@@ -196,6 +199,7 @@ export function initUI(actions) {
   on('bCentre', () => Object.assign(cam, { gx: MAP_M / 2, gz: MAP_M / 2, gyaw: -.3, gpitch: 1, gdist: innerWidth < innerHeight ? 150 : 118 }));
   on('bEnd', () => {
     if (!myTurn()) return;
+    if (ui.mode !== 'idle') { idle(); refresh(); }
     const s = S(), n = s.units.filter(u => u.team === s.turn && !u.done).length;
     if (!n) return void A.endTurn();
     $('askT').textContent = n === 1 ? 'One unit has not moved. End the turn?' : `${n} units have not moved. End the turn?`; $('askV').hidden = false;
@@ -208,17 +212,21 @@ export function initUI(actions) {
     const [x, y] = ui.factory; closeBuild(); A.act({ a: 'build', x, y, type: b.dataset.type });
   });
   on('menuB', () => openMenu());
-  on('mResume', () => { $('menuV').hidden = true; A.resume(); });
+  on('mResume', closeMenu);
   on('mAI', () => { $('menuV').hidden = true; A.newGame('ai'); });
   on('m2P', () => { $('menuV').hidden = true; A.newGame('2p'); });
   on('mSound', () => { settings.mute = !settings.mute; applyVolume(); A.saveSettings(); labels(); });
   on('mTilt', () => { TS.on = !TS.on; A.saveSettings(); labels(); });
   on('endAgain', () => { $('endV').hidden = true; A.newGame(A.mode()); });
   on('endMenu', () => { $('endV').hidden = true; openMenu(); });
-  for (const v of ['buildV', 'askV', 'menuV']) $(v).addEventListener('click', e => { if (e.target === $(v) && !(v === 'menuV' && $('mResume').hidden)) { $(v).hidden = true; if (v === 'buildV') ui.factory = null; } });
+  for (const v of ['buildV', 'askV', 'menuV']) $(v).addEventListener('click', e => {   // a tap outside a sheet closes it (the menu only when there is a game to go back to)
+    if (e.target !== $(v)) return;
+    if (v === 'menuV') { if (!$('mResume').hidden) closeMenu(); } else { $(v).hidden = true; if (v === 'buildV') ui.factory = null; }
+  });
   addEventListener('keydown', e => { if (e.code === 'Escape') { if (!$('buildV').hidden) closeBuild(); else if (!$('askV').hidden) $('askV').hidden = true; else back(); } });
   labels();
 }
+function closeMenu() { $('menuV').hidden = true; A.resume(); }   // resume: a game left on the computer's turn carries on
 function labels() { $('mSound').textContent = settings.mute ? 'Sound off' : 'Sound on'; $('mTilt').textContent = TS.on ? 'Miniature on' : 'Miniature off'; A.wake(); }
 // the menu; resume: whether there is a game to go back to
 export function openMenu(resume = true) { $('mResume').hidden = !resume; $('mResume').textContent = S().winner == null ? 'Continue' : 'Back to the board'; labels(); $('menuV').hidden = false; }
