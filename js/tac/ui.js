@@ -243,7 +243,8 @@ export function openMenu(resume = true) { $('mResume').hidden = !resume; $('mRes
 
 // ───────────────────────── what main.js tells the interface
 export function lock(v) { ui.locked = v; if (v) { idle(); view.tint(); shownTints = { blue: [], red: [], cursor: -1 }; } refresh(); }
-export function reset() { idle(); asked = null; for (const v of ['buildV', 'askV', 'endV', 'menuV']) $(v).hidden = true; refresh(); }
+export function reset() { idle(); asked = null; ui.bannerT = ui.sayT = 0; $('banner').style.opacity = $('say').style.opacity = 0;   // nothing of the last game is left on screen
+  for (const v of ['buildV', 'askV', 'endV', 'menuV']) $(v).hidden = true; refresh(); }
 // events the rules returned have been played
 export function onEvents(events) {
   const s = S();
