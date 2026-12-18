@@ -172,7 +172,7 @@ offers to continue. A saved game rebuilds its board with the fallen towns alread
 
 ## Tests
 
-- Under Node (`node --test tests/tac/`): movement costs and blocking; ranges; every cell of the damage table through
+- Under Node (`node --test "tests/tac/*.test.mjs"`): movement costs and blocking; ranges; every cell of the damage table through
   the formula; counter-fire rules; capture, reset and the headquarters win; income and repairs; structure, collapse
   and its extra damage; building units; the preview equals the result; saving and loading; the computer opponent only
   ever returns legal actions, and two of them playing each other reach a winner.
