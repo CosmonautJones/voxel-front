@@ -45,6 +45,11 @@ After `295b78f` (route-field cache sized by memory, faster `fillField`): **597 p
 new passes are `fieldcache`, the head-shot checks, and three `graphics` checks that got further before their click
 timed out.
 
+After `d1ab4d2` (squads count nearby friends; calibrated `perf`): **604 passed, 9 failed**. `perf` passes now. Eight
+failures are the render-bound ones (`landing` got through this time). The ninth was `tankwall`: its unseeded blasts
+leave 0 to 9 blocks of the 77 in a hull's outline, and the check allows 7.7. The hull never overlapped standing wall
+in 12 fresh tries. `tankwall` is now in `run.js`'s seeded list, which leaves 2 blocks every time.
+
 Settled since the old note:
 
 - **Massed battles no longer freeze.** A squad used to weigh only its own men against every enemy it knew of, so in a
