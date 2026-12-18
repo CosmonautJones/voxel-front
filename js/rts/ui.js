@@ -786,7 +786,7 @@ export function showDebrief(win, m, lines, d, time) {
   $('endT').textContent = win ? 'Victory' : 'Defeat'; $('endT').className = win ? 'blue' : 'red';
   $('endP').textContent = `${m.day} · ${m.title}`;
   const row = (a, b) => `<div><span>${a}</span><b>${b}</b></div>`;
-  let h = lines.map(l => row(`${l.bonus ? '★ ' : ''}${l.text}`, l.done ? '✓' : '✗')).join('') + row('Time', clockOf(time));
+  let h = lines.map(l => row(`${l.bonus ? '★ ' : ''}${l.text}`, l.done ? '✓' : '✗')).join('') + row('Time', clockOf(time)) + highlights();
   if (win) {
     h += row('Stars', `<span class="stars">${'★'.repeat(d.stars)}<s>${'★'.repeat(3 - d.stars)}</s></span>`);
     h += row(`Requisition <small>${d.stars} ★ × 150 · ${d.kills} kill${d.kills === 1 ? '' : 's'} × 5</small>`, `+${d.req}`);

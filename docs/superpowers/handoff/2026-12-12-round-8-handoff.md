@@ -58,6 +58,9 @@ and a field waiting to be rebuilt kept its old time even while squads asked for 
 change set more squads moving, those fields got thrown out: 0 to 633 lost lookups a run. The cache now evicts the
 field asked for longest ago (`c.u`). That gave 0 to 6 lost a run, and `fieldcache keepsFieldsInUse` pins it.
 
+After `add0ac3` (route-cache eviction fix; battle highlights in the report): **605 passed, 9 failed**, the nine
+render-bound ones. `fieldcache` lost 0, `highlights` passed, and `skirmish` got through its clicks this time.
+
 Settled since the old note:
 
 - **Massed battles no longer freeze.** A squad used to weigh only its own men against every enemy it knew of, so in a
