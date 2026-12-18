@@ -450,16 +450,22 @@ export const planOf = u => u.plan && u.plan.mode !== 'hunt' && plans.get(u.grp) 
 // a flow field toward (x, z); doors: doorways count as walkable (squads sent into a building). Cached, at most two
 // built a frame, each rebuilt at most every 3 s and only when the ground has changed; a stale one is used until its
 // turn comes, and with none at all the caller walks straight.
+// about 32 MB of route fields: every waypoint of a 900-man battle fits (868 fields at 96 m, 327 at 160 m, 167 at 224 m)
+const CACHE_MAX = Math.max(48, Math.floor(32e6 / (NC * NC * 4)));
+// read by the tests: blind lookups found no field at all, so the man walked straight; lost ones had a field that was evicted
+export const fieldStats = { calls: 0, blind: 0, lost: 0 };
+const gone = new Set();   // waypoints whose field was evicted and not built again
 export function fieldTo(x, z, doors) {
-  const key = cellOf(x, z) * 2 + (doors ? 1 : 0); let c = cache.get(key);
+  const key = cellOf(x, z) * 2 + (doors ? 1 : 0); let c = cache.get(key); fieldStats.calls++;
   // A lost deck bypasses the ordinary terrain refresh delay, still under the frame budget.
   if (c && c.deckVer === nav.deckVer && (clock - c.t < AGE || c.v === nav.ver)) { c.t = Math.max(c.t, clock - AGE); return c.F; }   // fresh, or the ground has not changed since
-  if (budget <= 0) return c ? c.F : null;
+  if (c && c.deckVer === nav.deckVer && budget <= 1) return c.F;   // a stale field still guides: the step's last build is kept for a waypoint with none
+  if (budget <= 0) { if (!c) { fieldStats.blind++; if (gone.has(key)) fieldStats.lost++; } return c ? c.F : null; }
   budget--;
   if (!c) {
-    if (cache.size >= 48) { let old = null; for (const [k, v] of cache) if (!old || v.t < old[1].t) old = [k, v]; cache.delete(old[0]); c = { F: old[1].F, t: 0 }; }
+    if (cache.size >= CACHE_MAX) { let old = null; for (const [k, v] of cache) if (!old || v.t < old[1].t) old = [k, v]; cache.delete(old[0]); gone.add(old[0]); c = { F: old[1].F, t: 0 }; }
     else c = { F: new Float32Array(NC * NC), t: 0 };
-    cache.set(key, c);
+    cache.set(key, c); gone.delete(key);
   }
   fillField(c.F, [x, z], doors); c.t = clock; c.v = nav.ver; c.deckVer = nav.deckVer;
   return c.F;
