@@ -144,3 +144,5 @@ yours until retaken". Design: `docs/superpowers/specs/2026-12-19-front-line-desi
 - `tests/frontline.test.js`: 19 checks, in the quick set. Quick set after the change: 160 passed, 0 failed.
 - Later ideas for "push toward the enemy base" (operation strip, per-wave high-water mark, arrows, a pulse where the
   line gives way, the enemy base marked at the edge) are listed in the design and not built.
+- Full suite at `19c57d0`: 700 passed, 0 failed (677 before plus the front line's 23), three at a time. The first
+  run stopped at the 30-minute background limit after 40 tests; the other 52 ran separately.
