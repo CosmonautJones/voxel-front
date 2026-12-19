@@ -75,7 +75,8 @@ function build(team, sq, api, hq) {
   cmd.want = null;
   const k = ORDER_OF_BUILD.find(k => !buildings.some(b => b.team === team && b.kind === k && !b.dead)); if (!k || !engs.length) return;
   const K = KINDS[k], spare = SK.supply[team] - knobs.reserve;
-  if (k === 'barracks' ? cmd.t < 120 && spare < 500 : false) return;
+  // Short HQ holds can end a match before a late barracks finishes. Start saving after the opening minute.
+  if (k === 'barracks' && cmd.t < 60 && spare < K.cost) return;
   if (cmd.t - cmd.roomT < 30) return;   // nowhere to put it lately: buy and take ground instead
   if (spare < K.cost) { cmd.want = k; return; }   // saving for it
   // a spot: rings round the HQ, then by points it holds; a few looked at each second

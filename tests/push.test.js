@@ -2,8 +2,9 @@
 // it is quiet again, and a squad holding a point goes hunting after 20 s with nothing seen
 module.exports = async (page, t) => {
   // blue rifles march north along x = 8 on Farmland; red rifles are put at (rx, 46..54) and hold there.
-  // Both sides are made very tough, so the numbers measure behaviour rather than who wins; and blue cannot be pinned
-  // (immortal red fire would hold it down for good: suppression has its own tests), so they measure the push rules.
+  // Both sides are made very tough, so the numbers measure behaviour rather than who wins; and neither side can be pinned
+  // (immortal red fire would hold blue down for good, and pinned red would run for cover out of reach: suppression and
+  // cover have their own tests), so they measure the push rules.
   const setup = (rx, route) => page.evaluate(([rx, route]) => {
     const A = RTS.actions; if (RTS.G.phase !== 'setup') A.edit(); A.setMap(2); A.clearSide(0); A.clearSide(1);
     if (!RTS.place('rifle', 0, 8, 12) || !RTS.place('rifle', 1, 85, 50)) throw new Error('cannot place');
@@ -12,7 +13,7 @@ module.exports = async (page, t) => {
     A.fight();
     const P = RTS.G.placements, red = RTS.units.filter(u => u.grp === P[1].grp);
     red.forEach((u, i) => { u.x = rx + (i % 2) * .8; u.z = 47 + i * 1.2; });
-    for (const u of RTS.units) { u.hp = 1e5; if (u.team === 0) Object.defineProperty(u, 'pinned', { get: () => false, set() {} }); }
+    for (const u of RTS.units) { u.hp = 1e5; Object.defineProperty(u, 'pinned', { get: () => false, set() {} }); }
     return [P[0].grp, P[1].grp];
   }, [rx, route]);
   const speed = 2.7;

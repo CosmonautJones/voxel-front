@@ -98,9 +98,11 @@ module.exports = async (page, t) => {
   });
   const scr = await page.evaluate(([x, z]) => { Object.assign(RTS.cam, { tx: x, gx: x, tz: z, gz: z, dist: 40, gdist: 40 }); RTS.tick(1 / 30, 2); return RTS.toScreen(x, 0, z); }, s.L);
   await page.waitForTimeout(300);
-  await page.mouse.click(scr[0], scr[1], { button: 'right' }); await page.waitForTimeout(200);
+  await page.keyboard.down('Control');
+  await page.mouse.click(scr[0], scr[1], { button: 'right' });
+  await page.keyboard.up('Control'); await page.waitForTimeout(200);
   const n1 = await page.evaluate(() => RTS.G.placements.length);
-  t.ok(!s.redCmd && s.blueCmd && n1 === s.n0, `skirmishSetupGuard: red commandable ${s.redCmd}, blue ${s.blueCmd}; squads ${s.n0} -> ${n1} after a right-click on red`);
+  t.ok(!s.redCmd && s.blueCmd && n1 === s.n0, `skirmishSetupGuard: red commandable ${s.redCmd}, blue ${s.blueCmd}; squads ${s.n0} -> ${n1} after a Ctrl-right-click on red`);
 
   // siegeFire: a tank with no enemy soldier in reach fires on an enemy building it can see, and breaks it
   await setup(0, [], 1);

@@ -1,5 +1,5 @@
 // ───────────────────────── smoke: grenade clouds that hide men without stopping a round
-// A cloud is a sphere that grows to r 3 over 2 s, holds 20 s and thins over 5 s, drifting with the battle's wind. While
+// A cloud is a sphere that grows to r 4.5 over 2 s, holds 20 s and thins over 5 s, drifting with the battle's wind. While
 // thick (1.2 s grown, more than 3 s to go) it blocks any sight line through it, except where the line is
 // inside a building: smoke lies against walls, not through them. Drawn as soft white-grey particles of its own.
 import * as THREE from 'three';
@@ -10,7 +10,7 @@ import { sites } from './sites.js';
 import { groundAt } from './nav.js';
 
 export const clouds = [];   // { x, y, z, r, age, life }: life is the seconds it has left
-const MAX = 12, GROW = 2, HOLD = 20, THIN = 5, R = 3, CORE = 1;   // the core is the cloud as drawn
+const MAX = 12, GROW = 2, HOLD = 20, THIN = 5, R = 4.5, CORE = 1;   // the core is the cloud as drawn
 let wx = 0, wz = 0;
 
 export function setWind(seed) {   // a fixed drift for the battle, 0.12 m/s from a direction picked by the seed

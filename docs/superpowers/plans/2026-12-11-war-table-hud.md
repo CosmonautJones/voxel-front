@@ -70,6 +70,20 @@
 - [ ] Implement.
 - [ ] Run hud, production, bases, orders; pass.
 
+### Task 4b: The keys sheet
+
+**Files:** `index.html` (#keys markup and CSS), `js/rts/ui.js`; Test: `tests/hud.test.js`.
+
+The player's screenshot (v0.7.1): the Keys panel is one wall of eight run-on lines, opened over the production card.
+
+- [ ] Test `keysSheet`: opening Keys shows `#keys` centred (its middle within 10% of the screen's), in columns
+  (`#keys .col` ≥ 3), only the current mode's columns (in a skirmish no Campaign column, in the campaign no Skirmish
+  column), no line wider than its column (no horizontal overflow), and nothing else open under it (#prod and #view
+  hidden while it is open); Esc or a click outside closes it.
+- [ ] Run; fails.  Implement: grouped columns (Camera · Select & order · Battle · Skirmish · Campaign), each a short
+  list of `<kbd>` + a few words, filtered by `body[data-mode]`/`[data-camp]`; opening it closes the others.
+- [ ] Run hud ui; pass.
+
 ### Task 5: The campaign on the edges
 
 **Files:** `index.html`, `js/rts/ui.js`; Test: `tests/hud.test.js`, `tests/missions.test.js` if a selector moved.

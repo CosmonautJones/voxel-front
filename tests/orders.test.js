@@ -19,7 +19,7 @@ module.exports = async (page, t) => {
   await page.evaluate(() => { RTS.actions.fight(); RTS.units.forEach(u => { u.hp = 1e9; }); Object.assign(RTS.cam, { tx: 16, gx: 16, tz: 40, gz: 40, dist: 56, gdist: 56, yaw: 0, gyaw: 0, pitch: .9, gpitch: .9 }); RTS.actions.setSpeed(0); });
   await page.waitForTimeout(400);
   const a = await scr(8, 30); await page.mouse.click(a[0], a[1]); await page.waitForTimeout(100);
-  const b = await scr(8, 50); await page.mouse.click(b[0], b[1]); await page.waitForTimeout(100);
+  const b = await scr(8, 50); await page.mouse.click(b[0], b[1], {button:'right'}); await page.waitForTimeout(100);
   const o1 = await page.evaluate(async g => { const R = await import('./js/rts/routes.js'), pl = R.plans.get(g); return { sel: RTS.ui.group, pts: pl && pl.pts, mode: pl && pl.mode }; }, g[0]);
   await page.evaluate(() => { RTS.actions.setSpeed(1); RTS.tick(1 / 30, 30 * 14); });
   const at1 = await lead(g[0]);

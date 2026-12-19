@@ -17,7 +17,7 @@ module.exports = async (page, t) => {
     if (!(p[0] > 330 && p[0] < 1260 && p[1] > 90 && p[1] < 640)) throw new Error(`(${x}, ${z}) is off the clear part of the screen at ${p}`);
     return p;
   };
-  const click = async (x, z, y = 0) => { const p = await at(x, z, y); await page.mouse.click(p[0], p[1]); await page.waitForTimeout(60); };
+  const click = async (x, z, y = 0, button = 'right') => { const p = await at(x, z, y); await page.mouse.click(p[0], p[1], {button}); await page.waitForTimeout(60); };
   await page.evaluate(() => {
     const A = RTS.actions; if (RTS.G.phase !== 'setup') A.edit(); A.setMap(0); A.clearSide(0); A.clearSide(1);
     RTS.place('rifle', 0, 16, 38); RTS.place('tank', 0, 22, 28); RTS.place('rifle', 1, 82, 50); RTS.ui.sel = null;
@@ -25,14 +25,14 @@ module.exports = async (page, t) => {
   });
   await page.waitForTimeout(400);
   const P = i => page.evaluate(i => { const p = RTS.G.placements[i]; return { route: p.route || [], smoke: [...(p.smoke || [])], msg: document.getElementById('msg').textContent, sel: RTS.ui.sel, grp: p.grp }; }, i);
-  await click(16, 38, .9);
+  await click(16, 38, .9, 'left');
   for (const [x, z] of [[20, 42], [24, 40], [22, 34]]) await click(x, z);
   let s = await P(0); const marks = [];
   const ring = async k => { const q = s.route[k]; await click(q[0], q[1]); s = await P(0); marks.push(JSON.stringify(s.smoke)); };
   await ring(0); await ring(1); await ring(2); const third = s.msg; await ring(0);
   const rifleOk = s.route.length === 3 && marks.join() === '[0],[0,1],[0,1],[1]' && /No more smoke grenades/.test(third);
   await page.keyboard.press('Escape'); await page.waitForTimeout(60);
-  await click(22, 28, .9); await click(27, 30); let tk = await P(1); const tq = tk.route[0];
+  await click(22, 28, .9, 'left'); await click(27, 30); let tk = await P(1); const tq = tk.route[0];
   if (tq) await click(tq[0], tq[1]); tk = await P(1);
   t.ok(rifleOk && tk.smoke.length === 0, `ringTogglesSmoke: marks after each click ${marks.join(' ')}; third said "${third}"; rifle points ${s.route.length}; tank marks ${JSON.stringify(tk.smoke)} (tank selected ${tk.sel === tk.grp})`);
   await page.keyboard.press('Escape');
@@ -85,7 +85,12 @@ module.exports = async (page, t) => {
 
   // smokeSavesCrossing: a squad dashes south down the lane at x 50, across the street two red squads hold 16 m off at
   // (66, 46); smoke marked on its first two points screens the dash
-  const cross = async smoke => {
+  const cross = async (smoke, trial) => {
+    // Match the random stream at setup for each pair of runs.
+    await page.evaluate(trial => {
+      let s = trial + 1;
+      Math.random = () => ((s = Math.imul(1664525, s) + 1013904223 >>> 0) / 4294967296);
+    }, trial);
     const g = await fresh([['rifle', 0, 12, 60, [[50, 61], [50, 55], [50, 36]], smoke ? [0, 1] : null], ['rifle', 1, 80, 40, [[66, 46]]], ['rifle', 1, 80, 56, [[66, 48]]]]);
     return page.evaluate(async ([g, seed]) => {
       const Sm = await import('./js/rts/smoke.js'); Sm.setWind(seed);
@@ -96,13 +101,21 @@ module.exports = async (page, t) => {
     }, [g, 3]);
   };
   const dead = [[], []];
-  for (let r = 0; r < 3; r++) { dead[0].push(await cross(false)); dead[1].push(await cross(true)); }
+  for (let r = 0; r < 6; r++) { dead[0].push(await cross(false, r)); dead[1].push(await cross(true, r)); }
   const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
   t.ok(mean(dead[1]) <= .7 * mean(dead[0]) && mean(dead[0]) > 0, `smokeSavesCrossing: blue dead without smoke ${dead[0]} (mean ${mean(dead[0]).toFixed(2)}), with ${dead[1]} (mean ${mean(dead[1]).toFixed(2)})`);
 
-  // improvisedSmoke: a squad on the move, hit by a sniper 38 m off it cannot see, throws toward the threat; once per 15 s
-  g = await fresh([['rifle', 0, 12, 84, [[28, 84], [28, 74]]], ['sniper', 1, 80, 82, [[80, 82]]]]);
-  const im = await page.evaluate(async g => {
+  // improvisedSmoke: a squad on the move, hit by a sniper 38 m off it cannot see, throws toward the threat; once per 15 s.
+  // Seeded: smoke is only for a squad still on its way, and with a stray stream the first hit can come after it arrives.
+  // Setup and replay run in one evaluate, so no real frame steps the battle in between.
+  const im = await page.evaluate(async () => {
+    let s = 7919; Math.random = () => ((s = Math.imul(1664525, s) + 1013904223 >>> 0) / 4294967296);
+    const A = RTS.actions; if (RTS.G.phase !== 'setup') A.edit(); A.setMap(0); A.clearSide(0); A.clearSide(1);
+    for (const [type, team, x, z, route] of [['rifle', 0, 12, 84, [[28, 84], [28, 74]]], ['sniper', 1, 80, 82, [[80, 82]]]]) {
+      if (!RTS.place(type, team, x, z)) throw new Error('cannot place ' + [type, x, z]);
+      RTS.G.placements.at(-1).route = route;
+    }
+    A.fight(); const g = RTS.G.placements.map(p => p.grp);
     const Sm = await import('./js/rts/smoke.js'), R = await import('./js/rts/routes.js'), plan = R.plans.get(g[0]);
     RTS.units.filter(u => u.grp === g[0]).forEach((u, i) => { u.x = 28 + (i % 2) * 1.1; u.z = 92 - (i / 2 | 0) * 1.2; u.y = 0; });
     const sn = RTS.units.filter(u => u.grp === g[1]); sn.forEach((u, i) => { u.hp = 1e9; u.x = 66; u.z = 82 + i * 1.2; u.y = 0; });
@@ -114,7 +127,7 @@ module.exports = async (page, t) => {
       n0 = Sm.clouds.length;
     }
     return { throws, marks: plan.smoke.size, nades: plan.nades };
-  }, g);
+  });
   const t0 = im.throws[0], t1 = im.throws[1];
   t.ok(t0 && t0.t <= 10 && t0.toward > .7 && (!t1 || t1.t - t0.t >= 15), `improvisedSmoke: throws ${JSON.stringify(im.throws.map(x => ({ t: +x.t.toFixed(1), at: x.c.map(v => +v.toFixed(1)), toward: +x.toward.toFixed(2) })))}; grenades left ${im.nades}`);
 

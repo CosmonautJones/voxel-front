@@ -9,6 +9,11 @@ module.exports = async (page, t) => {
     const K = await import('./js/rts/skirmish.js'), Bs = await import('./js/rts/bases.js'), C = await import('./js/rts/commander.js');
     let held = 0, barracks = false;
     for (let s = 0; s < secs && RTS.G.phase === 'battle'; s += 10) {
+      // A quick HQ capture can end this economy replay before production.
+      // Reset only the capture timer between ten-second slices. Keep supply,
+      // losses, building damage and the production queue running normally.
+      // skirmishwin.test.js covers the uninterrupted 20-second victory.
+      K.SK.cap.fill(0);
       RTS.tick(1 / 30, 300);
       held = Math.max(held, K.SK.points.filter(p => p.holder === 1).length);
       barracks ||= Bs.buildings.some(b => b.team === 1 && b.kind === 'barracks' && b.done >= 1);

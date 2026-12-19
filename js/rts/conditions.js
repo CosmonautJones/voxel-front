@@ -32,7 +32,8 @@ hooks.afterTod = () => {
 
 // how far u can see e
 export function sightOf(u, e) {
-  const s = u.T.sight;
+  const bonus=u.kind==='inf' && !u.slot && u.y>1 ? Math.min(8,(u.y-1)*1.6,Math.max(0,u.y-e.y)*1.6) : 0;
+  const s = u.T.sight+bonus;
   if (cond.i === 3) return Math.min(s, 18);
   if (cond.i === 2) return lit(e) ? s : Math.min(s, 15);
   return s;
@@ -48,12 +49,21 @@ export const flares = [];   // { x, y, z, vx, vz, vy, up, burn, team, grp, light
 export const flareN = new Map();   // squad -> flares left
 const lights = [];
 for (let k = 0; k < 4; k++) { const L = new THREE.PointLight(0xffe2b8, 0, 60, 2); L.castShadow = false; L.position.set(0, -50, 0); scene.add(L); lights.push(L); }
-const RISE = 1.4, BURN = 15, FALL = 1.6;
+const RISE = 1.4, BURN = 15, FALL = 1.6, PEAK = 630;   // PEAK: at most 700 with its flicker
 
 export function armFlares(units) {   // at Fight: two a rifle or engineer squad
   flareN.clear(); for (const u of units) if (u.type === 'rifle' || u.type === 'engineer') flareN.set(u.grp, 2);
 }
-export function clearFlares() { flares.length = 0; for (const L of lights) { L.intensity = 0; L.position.y = -50; } }
+export function clearFlares() { flares.length = 0; glows.length = 0; for (const L of lights) { L.intensity = 0; L.position.y = -50; } }
+export const flareLights = lights;   // read by the tests
+
+// Gunfire at Dusk and Night: the lights no flare holds flash where guns fire, each on the newest flash at least 12 m
+// from the others lit. A rifle's flash lasts 0.09 s; a cannon's or a rocket's 0.25 s, and brighter.
+const glows = [];   // { x, y, z, t: time left, T: its length, s: peak strength }
+export function gunGlow(x, y, z, big) {
+  if (cond.i !== 1 && cond.i !== 2) return;
+  const T = big ? .25 : .09; glows.push({ x, y, z, t: T, T, s: big ? 200 : 60 }); if (glows.length > 32) glows.shift();
+}
 
 // a flare from (x, z) toward (tx, tz): it bursts 25 m up, 15-20 m out, and drifts down over 15 s
 export function fireFlare(team, x, z, tx, tz, grp = -1) {
@@ -83,15 +93,23 @@ export function stepFlares(dt) {
       if (f.up <= 0) { f.burn = BURN; f.y = 25; if (!sample('rifle', .25, { x: f.x, y: f.y, z: f.z }, .01, .5)) tone('square', 200, 120, .2, .04, { x: f.x, y: f.y, z: f.z }, .01); }
     } else {
       f.burn -= dt; f.y = Math.max(1, f.y - FALL * dt); f.x += .25 * dt;
-      if (Math.random() < dt * 20) fx(f.x + (Math.random() - .5) * .3, f.y, f.z + (Math.random() - .5) * .3, 0, -.2, 0, .9 + Math.random() * .5, .5, 1, -.4);   // the burning head
+      if (Math.random() < dt * 20) fx(f.x + (Math.random() - .5) * .3, f.y, f.z + (Math.random() - .5) * .3, 0, -.2, 0, .5 + Math.random() * .3, .5, .7, -.4);   // the burning head
       if (Math.random() < dt * 6) fx(f.x, f.y, f.z, (Math.random() - .5) * .3, .3, (Math.random() - .5) * .3, 1.4, 3, .12, .25);   // its smoke trail
       if (f.burn <= 0) { flares.splice(i, 1); continue; }
     }
   }
+  for (let i = glows.length - 1; i >= 0; i--) if ((glows[i].t -= dt) <= 0) glows.splice(i, 1);
+  const lit = [];
   for (const L of lights) {
     const f = flares.find(o => o.light === L);
-    if (!f || f.burn <= 0) { L.intensity = 0; continue; }
+    if (!f) {   // free: the newest gunfire away from the flashes already lit
+      let g = null; for (let i = glows.length - 1; i >= 0 && !g; i--) if (lit.every(o => Math.hypot(o.x - glows[i].x, o.z - glows[i].z) >= 12)) g = glows[i];
+      if (g) { lit.push(g); L.position.set(g.x, g.y + .6, g.z); L.intensity = g.s * g.t / g.T; } else L.intensity = 0;
+      continue;
+    }
+    if (f.burn <= 0) { L.intensity = 0; continue; }
     const k = Math.min(1, f.burn / 1.5) * Math.min(1, (BURN - f.burn) / .3);   // flares up, gutters out
-    L.position.set(f.x, f.y, f.z); L.intensity = 1400 * k * (.9 + Math.random() * .2);
+    // its light on the ground stays as it was at 25 m up while it falls (strength ∝ height²): it lights, it doesn't blind
+    L.position.set(f.x, f.y, f.z); L.intensity = PEAK * Math.min(1, (f.y / 25) ** 2) * k * (.9 + Math.random() * .2);
   }
 }

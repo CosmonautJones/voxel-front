@@ -36,32 +36,117 @@ export function audioInit() {
   } catch (e) { AC = OUT = masterG = engG = humG = groanG = null; }
 }
 
-function spatialParams(pos, rolloff = 0.06) {
-  if (!pos || !Number.isFinite(pos.x) || !Number.isFinite(pos.y) || !Number.isFinite(pos.z)) {
-    return { pan: 0, gain: 1, dist: 0 };
-  }
+// Listen from the viewed patch of ground. Keep some camera height for zoom and
+// perspective without moving the listener hundreds of metres from the action.
+let view = null;
+const voices = new Set(), gates = new Map();
+let reportCount = 0, strikeCount = 0, passCount = 0, lastCutoff = 0, nextMix = 0;
+let seed = 1137;
+const jitter = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
+export function spatialParams(pos, rolloff = .06) {
+  if (!pos || ![pos.x,pos.y,pos.z].every(Number.isFinite)) return {pan:0,gain:1,dist:0,cutoff:19000};
   const cp = camera.position, q = camera.quaternion;
-  if (
-    !Number.isFinite(cp.x) || !Number.isFinite(cp.y) || !Number.isFinite(cp.z) ||
-    !Number.isFinite(q.x) || !Number.isFinite(q.y) || !Number.isFinite(q.z) || !Number.isFinite(q.w)
-  ) {
-    return { pan: 0, gain: 1, dist: 0 };
-  }
-  const rx = 1 - 2 * (q.y * q.y + q.z * q.z);
-  const ry = 2 * (q.x * q.y + q.z * q.w);
-  const rz = 2 * (q.x * q.z - q.y * q.w);
-  const dx = pos.x - cp.x, dy = pos.y - cp.y, dz = pos.z - cp.z;
-  const dist = Math.hypot(dx, dy, dz);
-  if (!Number.isFinite(dist)) return { pan: 0, gain: 1, dist: 0 };
-  const rawPan = dist > 0.25 ? (dx * rx + dy * ry + dz * rz) / dist : 0;
-  const pan = Number.isFinite(rawPan) ? clampv(rawPan, -1, 1) : 0;
-  const rawGain = Number.isFinite(rolloff) && rolloff > 0 ? 1 / (1 + dist * rolloff) : 1;
-  const gain = Number.isFinite(rawGain) ? clampv(rawGain, 0, 1) : 1;
-  lastPan = pan;
-  lastDist = dist;
-  return { pan, gain, dist };
+  const dx = pos.x-cp.x, dy = pos.y-cp.y, dz = pos.z-cp.z;
+  const right = dx*(1-2*(q.y*q.y+q.z*q.z)) + dy*2*(q.x*q.y+q.z*q.w) + dz*2*(q.x*q.z-q.y*q.w);
+  const depth = -dx*2*(q.x*q.z+q.y*q.w) - dy*2*(q.y*q.z-q.x*q.w) - dz*(1-2*(q.x*q.x+q.y*q.y));
+  const halfWidth = Math.max(5, depth * camera.aspect * Math.tan(camera.fov*Math.PI/360));
+  const pan = .94*Math.tanh(right/halfWidth);
+  const dist = view ? Math.hypot(dx+.84*(cp.x-view.tx), dy+.84*(cp.y-view.ty), dz+.84*(cp.z-view.tz)) : Math.hypot(dx,dy,dz);
+  const outside = Math.max(0,Math.abs(right)/halfWidth-1);
+  const focus = (depth < 0 ? .25 : 1) / (1+.38*outside);
+  const gain = rolloff > 0 ? focus/(1+dist*rolloff*1.5) : 1;
+  const cutoff = 900 + 17800*focus/(1+(dist/32)**1.7);
+  lastPan = pan; lastDist = dist;
+  return {pan,gain,dist,cutoff};
 }
 
+// A shared graph per event keeps the attack, body and short reflection together.
+// Reposition sustained sounds while the user orbits or zooms.
+export function trackMix(cam) {
+  view = cam;
+  if (!AC || AC.currentTime < nextMix) return;
+  const now = AC.currentTime; nextMix = now + .04;
+  for (const v of voices) {
+    const s = spatialParams(v.pos,v.rolloff);
+    v.pan.pan?.setTargetAtTime(s.pan,now,.035);
+    v.filter.frequency.setTargetAtTime(s.cutoff,now,.035);
+    v.gain.gain.setTargetAtTime(s.gain,now,.035);
+  }
+}
+function voiceAt(pos, rolloff, sp, life) {
+  if (voices.size >= 32) return;
+  const filter = AC.createBiquadFilter(), gain = AC.createGain(), pan = destFor(pos,sp.pan);
+  filter.type = 'lowpass'; filter.frequency.value = sp.cutoff; filter.Q.value = -.5;
+  gain.gain.value = sp.gain;
+  filter.connect(gain); gain.connect(pan);
+  const v = {pos:{x:pos.x,y:pos.y,z:pos.z}, rolloff, filter,gain,pan};
+  voices.add(v);
+  const end = AC.currentTime + life;
+  let pending = 0;
+  return (m,level,rate,delay=0) => {
+    if (!m) return;
+    const src = AC.createBufferSource(), amp = AC.createGain();
+    src.buffer = m.b; src.playbackRate.value = rate;
+    const start = AC.currentTime + delay;
+    amp.gain.setValueAtTime(level*m.k,start);
+    amp.gain.setValueAtTime(level*m.k,Math.max(start,end-.13));
+    amp.gain.exponentialRampToValueAtTime(.0001,end);
+    src.connect(amp); amp.connect(filter); pending++;
+    src.onended = () => { if (--pending === 0) voices.delete(v); };
+    src.start(start,m.t0); src.stop(end);
+  };
+}
+function allowEvent(sp,kind) {
+  const band = sp.dist < 28 ? 0 : sp.dist < 70 ? 1 : 2;
+  const key = kind*9 + band*3 + (sp.pan < -.24 ? 0 : sp.pan > .24 ? 2 : 1);
+  const now = AC.currentTime;
+  if (sp.gain < .035 || now < (gates.get(key) || 0) || voices.size >= [32,24,14][band]) return false;
+  gates.set(key,now+(kind ? .095 : .043)*(1+band));
+  return true;
+}
+export function gunReport(pos,kind) {
+  if (!AC || settings.mute || !settings.vol) return;
+  const sp = spatialParams(pos,.022);
+  if (!allowEvent(sp,0)) return;
+  const close = sp.dist < 45, mg = kind === 'mg', long = kind === 'long';
+  if (!smp.rifle && !smp.shotgun) { boom(.24,3000,.18,pos,.022); return; }
+  const play = voiceAt(pos,.022,sp,mg ? .43 : .85);
+  const rate = (mg ? 1.01 : long ? .8 : .9) + jitter()*.09;
+  const level = mg ? .34 : long ? .62 : .47;
+  play(smp.rifle || smp.shotgun,level,rate);
+  if (smp.rifle && smp.shotgun) play(smp.shotgun,level*(close ? .58 : .74),.84+jitter()*.12,.004);
+  if (close && !mg) play(smp.rifle,.068,.72,.083+jitter()*.047);
+  lastCutoff = sp.cutoff; reportCount++;
+}
+// A brief crossing sound at close zoom. Only consider the segment actually
+// flown this frame, including the clipped endpoint of a stopped projectile.
+let passReady = 0;
+export function passBy(x,y,z,dx,dy,dz,end) {
+  if (!AC || !view || view.dist > 52 || !smp.rifle || settings.mute || !settings.vol || AC.currentTime < passReady) return;
+  const rx = view.tx-x, ry = view.ty+1-y, rz = view.tz-z;
+  const len2 = dx*dx+dy*dy+dz*dz;
+  const t = (rx*dx+ry*dy+rz*dz)/len2;
+  if (!(t > 0 && t <= end) || (dx*t-rx)**2 + (dy*t-ry)**2 + (dz*t-rz)**2 > 16) return;
+  const a = spatialParams({x,y,z}), b = spatialParams({x:x+dx*end,y:y+dy*end,z:z+dz*end});
+  const time = AC.currentTime;
+  passReady = time + .16; passCount++;
+  const src = AC.createBufferSource(), band = AC.createBiquadFilter(), amp = AC.createGain();
+  const dest = destFor(true,a.pan);
+  dest.pan?.linearRampToValueAtTime(b.pan,time+.075);
+  src.buffer = smp.rifle.b; src.playbackRate.value = 1.18;
+  band.type = 'highpass'; band.frequency.value = 1450;
+  amp.gain.setValueAtTime(.24*smp.rifle.k*b.gain,time);
+  amp.gain.exponentialRampToValueAtTime(.0001,time+.095);
+  src.connect(band); band.connect(amp); amp.connect(dest);
+  src.start(time,smp.rifle.t0); src.stop(time+.1);
+}
+export function groundStrike(pos) {
+  if (!AC || settings.mute || !settings.vol || !smp.hit_conc) return;
+  const sp = spatialParams(pos,.058);
+  if (sp.dist > 42 || !allowEvent(sp,1)) return;
+  voiceAt(pos,.058,sp,.24)(smp.hit_conc,.17,.67+.16*jitter());
+  strikeCount++;
+}
 function destFor(pos, pan, bus = OUT) {
   if (!pos || typeof AC.createStereoPanner !== 'function') return bus;
   const p = AC.createStereoPanner();
@@ -112,7 +197,7 @@ export function boomThrottled(vol, cutoff, dur, ms = 70, pos = null, rolloff = 0
 // ───────────────────────── recorded sounds
 // Made with ElevenLabs sound effects and kept in snd/. They load once the audio starts. Until one has arrived, and if it
 // never does, the synthesis in this file plays in its place: sample() says whether it took the sound.
-const SND = ['boom1', 'boom2', 'blast', 'shotgun', 'rocket', 'rifle', 'hit_conc', 'hit_steel', 'hit_wood', 'glass', 'rubble', 'collapse', 'creak', 'zom1', 'zom2', 'zom3', 'zom_bite', 'flesh', 'gore'];
+const SND = ['rifle', 'shotgun', 'boom1', 'boom2', 'blast', 'rocket', 'hit_conc', 'hit_steel', 'hit_wood', 'glass', 'rubble', 'collapse', 'creak', 'zom1', 'zom2', 'zom3', 'zom_bite', 'flesh', 'gore'];
 const smp = {}, smpAt = {};
 function loadSamples() {
   for (const n of SND) fetch(new URL(`../snd/${n}.mp3`, import.meta.url)).then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status)).then(b => AC.decodeAudioData(b)).then(b => {
@@ -128,8 +213,14 @@ export function sample(n, vol = 1, pos = null, rolloff = 0.05, rate = 1, gap = 0
   ensureRunning();
   const sp = spatialParams(pos, rolloff), v = vol * sp.gain; if (!Number.isFinite(v) || v < .004) return true;
   smpAt[n] = now;
-  const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = m.b; s.playbackRate.value = rate * (.93 + Math.random() * .14); g.gain.value = Math.min(1.4, v * m.k);
-  s.connect(g); g.connect(destFor(pos, sp.pan)); s.start(0, m.t0); return true;
+  const s = AC.createBufferSource(), g = AC.createGain(); s.buffer = m.b; s.playbackRate.value = rate * (.93 + jitter() * .14); g.gain.value = Math.min(1.4, v * m.k);
+  s.connect(g);
+  const dest = destFor(pos, sp.pan);
+  if (pos && sp.cutoff < 14500) {
+    const f = AC.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = sp.cutoff;
+    g.connect(f); f.connect(dest);
+  } else g.connect(dest);
+  s.start(0, m.t0); return true;
 }
 
 function matFamily(m) {
@@ -283,6 +374,7 @@ export function getAudioInfo() {
     ready: !!AC,
     state: AC ? AC.state : null,
     gain: masterG ? masterG.gain.value : null,
+    voices: voices.size, reportCount, strikeCount, passCount, lastCutoff,
     lastPan,
     lastDist,
     lastMat,

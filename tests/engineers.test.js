@@ -24,12 +24,12 @@ module.exports = async (page, t) => {
     if (!(p[0] > 330 && p[0] < 1260 && p[1] > 90 && p[1] < 640)) throw new Error(`(${x}, ${z}) is off the clear part of the screen at ${p}`);
     return p;
   };
-  const click = async (x, z, y = 0) => { const p = await at(x, z, y); await page.mouse.click(p[0], p[1]); await page.waitForTimeout(60); };
+  const click = async (x, z, y = 0, button = 'right') => { const p = await at(x, z, y); await page.mouse.click(p[0], p[1], {button}); await page.waitForTimeout(60); };
   let { office } = await fresh([['engineer', 0, 24, 68], FAR]);
   await page.evaluate(() => { RTS.ui.sel = null; Object.assign(RTS.cam, { tx: 35, gx: 35, tz: 72, gz: 72, dist: 60, gdist: 60, yaw: 0, gyaw: 0, pitch: .86, gpitch: .86 }); });
   await page.waitForTimeout(400);
   const P = () => page.evaluate(() => { const p = RTS.G.placements[0]; return { route: p.route || [], breach: p.breach || null, occ: p.occ ?? -1, msg: document.getElementById('msg').textContent }; });
-  await click(24, 68, .9); await click(53.6, 68.5, 1.2);
+  await click(24, 68, .9, 'left'); await click(53.6, 68.5, 1.2);
   const w1 = await P(); await click(60, 64, 1.2); const w2 = await P();
   await click(32, 82); const w3 = await P();
   t.ok(w1.breach && w1.breach.si === office && w1.breach.nx === -1 && w1.occ < 0, `wallClickBreach: breach ${JSON.stringify(w1.breach)} (office ${office}); route ${JSON.stringify(w1.route)}; said "${w1.msg}"`);

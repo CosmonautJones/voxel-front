@@ -43,7 +43,19 @@ export function shell(ox, oz, bx, bz, floors, step, doorU, parapet, mid) {
     const wall = (x, z, u, front) => {
       let m = BRICK;
       if (y < top) { const b = u % step; if (b >= w0 && b <= w1) { if (yl >= 5 && yl <= 11) m = GLASS; if (front && y < H && u >= doorU && u <= doorU + w1 - w0 && yl <= 11) m = AIR; } }
-      put(x, y, z, m);
+      // Paint recessed panes, stone sills and a shadow under each lintel.
+      // Keep the original materials so all openings still break as before.
+      const bay = u % step;
+      if (m === GLASS) {
+        const room = hash3(ox + x - (z === 0 || z === bz - 1 ? bay : 0), y - yl, oz + z - (z === 0 || z === bz - 1 ? 0 : bay));
+        const edge = bay === w0 || bay === w1 || yl === 11;
+        const tint = edge ? .09 : (.28 + room * .6) * (.65 + (yl - 5) * .08);
+        put(x, y, z, m, tint);
+      } else if (m === BRICK && y < top && yl === 4 && bay >= w0 - 1 && bay <= w1 + 1) {
+        const i = idx(ox + x, y, oz + z);
+        if (W.mat[i]) delVox(i);
+        addVox(i, m, HP0[m], .42, .36, .27);
+      } else put(x, y, z, m, yl === 1 || yl === H - 2 ? .68 : 1);
     };
     for (let x = 0; x < bx; x++) { wall(x, 0, x, true); wall(x, bz - 1, x, false); }
     for (let z = 1; z < bz - 1; z++) { wall(0, z, z, false); wall(bx - 1, z, z, false); }

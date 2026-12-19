@@ -14,16 +14,27 @@ const srv = http.createServer((q, r) => {
   const names = process.argv.slice(2);
   if (!names.length) { console.log('usage: node tests/run.js <name> [...]'); process.exit(2); }
   await new Promise(r => srv.listen(0, r)); const port = srv.address().port;
-  const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-webgl', '--ignore-gpu-blocklist'] });
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH, args: ['--use-gl=angle', '--use-angle=' + (process.env.ANGLE_BACKEND || 'swiftshader'), '--enable-webgl', '--ignore-gpu-blocklist'] });
   let fails = 0, passes = 0;
   for (const name of names) {
-    const page = await browser.newPage({ viewport: { width: +process.env.W || 1280, height: +process.env.H || 720 }, deviceScaleFactor: +process.env.DPR || 1 });
+    const page = await browser.newPage({ hasTouch: name === 'mobile', isMobile: name === 'mobile', viewport: { width: +process.env.W || 1280, height: +process.env.H || 720 }, deviceScaleFactor: +process.env.DPR || 1 });
+    // Clicks wait for the page to render steady frames; software WebGL on a big map takes seconds a frame.
+    page.setDefaultTimeout(+process.env.STEP_MS || 120000);
     const errs = [];
     page.on('pageerror', e => errs.push(e.message));
     page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) errs.push(m.text()); if (process.env.VERBOSE) console.log('  [page]', m.text()); });
     if (THREE_DIR) await page.route(/cdn\.jsdelivr\.net\/npm\/three@0\.160\.0\/(.*)/, rt => rt.fulfill({ path: path.join(THREE_DIR, rt.request().url().split('three@0.160.0/')[1]), contentType: 'text/javascript' }));
     await page.route(/fonts\.(googleapis|gstatic)\.com/, rt => rt.abort());
-    await page.goto(`http://localhost:${port}/index.html`, { waitUntil: 'domcontentloaded' });
+    // These replays advance their own clock via RTS.tick. Keep initialization and frame timing repeatable.
+    if (['maneuver', 'occupy', 'firefight', 'windows', 'push', 'squads', 'commander', 'gunfire', 'traces', 'sites', 'tankwall'].includes(name)) {
+      await page.addInitScript(() => {
+        let q = 99;
+        Math.random = () => ((q = Math.imul(1664525, q) + 1013904223 >>> 0) / 4294967296);
+      });
+      await page.clock.install({ time: new Date('2026-01-01T00:00:00Z') });
+      await page.clock.pauseAt(new Date('2026-01-01T00:00:05Z'));
+    }
+    await page.goto(`http://localhost:${port}/index.html${name === 'title' ? '' : '?play=battle'}`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => window.RTS, null, { timeout: 120000 });
     const t = {
       name,

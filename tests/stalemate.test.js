@@ -76,7 +76,10 @@ module.exports = async (page, t) => {
     RTS.place('rifle', 0, 12, 50); RTS.place('rifle', 1, 85, 50); A.fight();
     const s = S.sites.find(s => s.kind === 'house' && s.cells.filter(k => !N.door[k]).length > 3), k = s.cells.find(k => !N.door[k]);
     const u = RTS.units.find(u => u.team === 0); R.plans.delete(u.grp); u.x = k % NC + .5; u.z = (k / NC | 0) + .5; u.leaving = false;
-    const out = { x: 0, z: 0 }, idle = R.leaveDir(u, out); u.leaving = true; const called = R.leaveDir(u, out);
+    const out = { x: 0, z: 0 }, idle = R.leaveDir(u, out);
+    // Use a real order so the plan records which building the squad must exit.
+    A.order([u.grp],12,50);
+    const called = R.leaveDir(u, out);
     return { idle, called };
   });
   t.ok(!lo.idle && lo.called, `leaveOnlyWhenCalledOut: no orders, leaves ${lo.idle}; called out, leaves ${lo.called}`);
