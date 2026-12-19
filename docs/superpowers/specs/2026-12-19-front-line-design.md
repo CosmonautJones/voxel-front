@@ -1,0 +1,98 @@
+# The front line: design (draft, waiting for the player's approval)
+
+## Why
+
+The player: "I want a visible front line in Voxel Front. What I'm after is fighting for the front, pushing the
+assault toward the enemy and their base, and seeing at a glance where things need to move. Draw a line on the ground
+where the two sides' foremost troops meet, tint each side's ground behind it, and have it move as the fight moves, so
+a bulge or a breakthrough shows. Start with Frontlines and Skirmish. It is a display only: the simulation shouldn't
+read it. It has to stay readable through the tilt-shift, at night and in fog, and on a phone, and stay inside the perf
+budget."
+
+A throwaway (scratchpad `spike/frontline-spike.js`, not in the repo) was shown over a live Village battle and on the
+910-man Iron Junction. What it taught:
+
+- A gold line with a dark edge over a light tint reads by day, reads best at night, and holds up on a phone.
+- **In fog it washes out.** Fog is a post-process pass (`post.js` `fogU`) that greys everything, the line included.
+- **Lone stragglers make small islands**: one man far ahead draws his own little ring of blue ground.
+- Measuring by brute force cost 60–86 ms on 910 men. A two-pass chamfer distance sweep over a 2 m grid gives the same
+  picture in 0.6 ms (5 ms the first time).
+- The texture was uploaded every frame; it only needs uploading when the field moves.
+
+## Goals
+
+1. A line on the ground where the two sides' foremost troops meet, with each side's ground tinted behind it (blue
+   behind blue, red behind red), in **Frontlines and Skirmish**.
+2. It follows the fight smoothly, so a bulge or a breakthrough shows as a bend or a tongue of colour.
+3. Readable through the tilt-shift, by day, dusk, night and in fog, at desktop and phone sizes.
+4. **Display only.** No simulation module reads it; a battle plays out identically with it on or off.
+5. Inside the perf budget: at most 1 ms of main-thread work per measurement on a 900-man board, one draw call,
+   texture uploads only when the field changes.
+
+## Non-goals
+
+- No gameplay effect: no income, morale or AI decision reads the line.
+- Not in plain Battle mode for now (it can be switched on there later if it proves itself).
+- No other "push toward the enemy base" aids in this piece of work (see Later, below).
+
+## Approaches
+
+- **A. Where troops stand right now (proposed).** Every 0.25 s each side's distance to its nearest man is measured
+  over the board; the line is where the two distances are equal, and ground nearer one side is tinted that side's
+  colour. When troops pull back, the line follows them back. Simple, always true, and what the throwaway showed.
+- **B. Ground stays yours until retaken.** Each cell remembers the last side whose front passed over it and keeps that
+  colour until the other side's front passes over it. Shows gains and losses over the whole battle, but can show
+  ground as "held" that nobody is near, needs more state, and is harder to read when both sides are spread thin.
+- **C. Territory from control points only.** Colour the ground by which side holds the nearest point. Cheap, but it
+  isn't where the troops meet, so a breakthrough between points never shows. Dropped.
+
+**The player picks A or B.** This draft is written for A. If B is picked, the measurement stays the same and a "held"
+grid (one byte per cell) is added on top: a cell flips side only when the other side's nearer-distance passes over it.
+
+## Design (for approach A)
+
+- **Module:** `js/rts/frontline.js`, display only. `main.js` creates it and calls `stepFront(dt)` from the render
+  loop, after the simulation step. It reads `units` (alive, team, x, z) and nothing else from the simulation. No
+  simulation module imports it.
+- **Grid:** 2 m cells over the whole board (48×48 on the small maps, 112×112 on the grand ones).
+- **Measure every 0.25 s:** for each side, a two-pass 8-neighbour chamfer distance transform from the cells its men
+  stand in. Side score = (distance to red − distance to blue) / 14 m, clamped to −1…1. A "near" value fades the
+  drawing out where both sides are more than 28 m away (fully gone at 48 m), so empty corners of the map stay clean.
+- **Stragglers:** a man counts only if another living man of his side is within 8 m. A lone man cannot make an island.
+- **Movement:** the drawn field glides toward the measured one (k = 1 − e^(−3·dt)), so the line moves, not jumps.
+  The texture is uploaded only when some cell has changed by more than 1/255.
+- **Drawing:** one plane just above the ground (y 0.08, polygon offset, no depth write, not tone-mapped), a shader
+  reading the field texture:
+  - a gold core about 3 screen pixels wide (4 on touch screens), measured with `fwidth`, with a dark edge either side;
+  - side tint at 0.22 strength behind the line.
+- **Fog:** the shader gets the fog flag. In fog the core goes 1.5× wider and fully opaque, and the tint goes up to
+  0.3, so it survives the post-process greying. To be checked against a fog screenshot and tuned there.
+- **When it shows:** during the battle phase only (not in setup, not on the end screen) in Frontlines and Skirmish.
+- **Switch:** the `G` key, which is free (B, C, F, H, L, P, T and V are taken), toggles it, and it is listed on the keys
+  sheet. On by default in Frontlines and Skirmish.
+
+## Tests (`tests/frontline.test.js`)
+
+- `betweenArmies`: two squads 40 m apart: the line crosses the gap between them, not behind either.
+- `followsTheFight`: move one squad 20 m forward; within 2 s the line has moved forward with it.
+- `bulgeShows`: one squad pushes ahead of a line of three: the line bends forward around it.
+- `noStragglerIsland`: one lone blue man deep in red ground: no blue tint around him.
+- `displayOnly`: the same seeded battle run with the line on and off ends with identical unit positions and health;
+  and no simulation module imports `frontline.js`.
+- `onlyInBattle`: hidden in setup and Battle mode; shown in Frontlines and Skirmish battles; `G` toggles it.
+- `cheap`: one measurement on Iron Junction with 900 men takes under 1 ms after warm-up; no texture upload when
+  nothing moved.
+- `readable`: screenshots by day, at night, in fog and at phone size, checked by eye at first, then pinned with a
+  pixel-contrast check between the line core and the ground beside it.
+
+## Left to the builder
+
+- The exact colours of the line edge and tints, within the throwaway's look.
+- How the field texture is laid out (the throwaway used R = side score, G = near fade).
+
+## Later (not in this work)
+
+Ideas given to the player for making "push toward the enemy base" clearer in Frontlines, each its own piece of work:
+an operation strip (own base → objectives → enemy base, with the front's position on it and the distance to the
+flag), a per-wave high-water mark on the ground, blue arrows from the front toward the objective, a pulse where the
+line is giving way, and the enemy base marked at the board's edge.
