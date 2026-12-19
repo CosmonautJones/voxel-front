@@ -7,7 +7,7 @@ In-browser tests that drive the real game in headless Chromium through Playwrigh
 To run them several at a time, use `tests/par.js`:
 
     node tests/par.js              # every test, three at a time, perf alone at the end
-    node tests/par.js --quick      # 20 tests on fights, deaths, orders, squads and the HUD
+    node tests/par.js --quick      # 21 tests on fights, deaths, orders, squads, the front line and the HUD
     node tests/par.js --jobs 2 deaths smoke
 
 It starts the longest tests first, using the times in `durations.json`; `--record` rewrites those from the run.
