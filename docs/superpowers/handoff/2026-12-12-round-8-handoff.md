@@ -68,7 +68,13 @@ After `a34637f` (records in the report): **620 passed, 9 failed**: the eight ren
 `smoke improvisedSmoke`, which threw no smoke. That check was unseeded. Improvised smoke is only for a squad still on
 its way, the route takes about 7 s to walk, and in 1 of 16 random streams the sniper's first hit landed at 8.2 s, after
 the squad had arrived. That is the design working, not a bug. The check now sets up and replays in one evaluate with
-its own seeded stream, so no real frame runs in between, and gives the same throw (1.2 s) on every run. Putting `smoke` in `run.js`'s seeded list does not work, because the paused clock breaks its screen clicks.
+its own seeded stream, so no real frame runs in between, and gives the same throw (1.2 s) on every run. Putting
+`smoke` in `run.js`'s seeded list does not work, because the paused clock breaks its screen clicks.
+
+After `5de4b29` (gunfire lights the night; `improvisedSmoke` repeatable): **634 passed, 7 failed**, all render-bound
+(crownfall, frontlines, graphics, levels, mix, mobile, title; `sunspire` got through this time). A worker restart
+cut the run off at `skirmish`, so the tests from `skirmish` on were run again in a second pass; the totals add both.
+`glow` (new) and `smoke` passed.
 
 Settled since the old note:
 
