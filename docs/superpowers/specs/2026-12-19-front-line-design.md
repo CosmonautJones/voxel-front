@@ -1,4 +1,4 @@
-# The front line: design (draft, waiting for the player's approval)
+# The front line: design
 
 ## Why
 
@@ -46,8 +46,8 @@ A throwaway (scratchpad `spike/frontline-spike.js`, not in the repo) was shown o
 - **C. Territory from control points only.** Colour the ground by which side holds the nearest point. Cheap, but it
   isn't where the troops meet, so a breakthrough between points never shows. Dropped.
 
-**The player picks A or B.** This draft is written for A. If B is picked, the measurement stays the same and a "held"
-grid (one byte per cell) is added on top: a cell flips side only when the other side's nearer-distance passes over it.
+**The player picked A**: "I think it'd be better for a front line to be established by advanced from units. So where
+they are currently makes the most sense."
 
 ## Design (for approach A)
 
@@ -55,6 +55,8 @@ grid (one byte per cell) is added on top: a cell flips side only when the other 
   loop, after the simulation step. It reads `units` (alive, team, x, z) and nothing else from the simulation. No
   simulation module imports it.
 - **Grid:** 2 m cells over the whole board (48×48 on the small maps, 112×112 on the grand ones).
+- **Hills:** the grand maps have relief (`terrain.js` `heightAt`), so the plane has one vertex per cell and is draped
+  0.08 m over the ground, its heights refreshed every 2 s while shown (craters change the ground).
 - **Measure every 0.25 s:** for each side, a two-pass 8-neighbour chamfer distance transform from the cells its men
   stand in. Side score = (distance to red − distance to blue) / 14 m, clamped to −1…1. A "near" value fades the
   drawing out where both sides are more than 28 m away (fully gone at 48 m), so empty corners of the map stay clean.

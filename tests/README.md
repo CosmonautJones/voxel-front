@@ -2,7 +2,7 @@
 
 In-browser tests that drive the real game in headless Chromium through Playwright.
 
-    node tests/run.js armor attack autofill bases battle bluffs bodies buildings campaign clash commander conditions contact cover craters crownfall cursors cutaway deaths debris difficulty dots emplacements engineers fallpose fieldcache fieldcost firefight fixes formation formationflow forts front frontlines glass glow grand graphics grenades gunfire highlights hud initiative landing levels longweek maneuver missions mix mobile mouse nav newbattle objectives occupy orders overpass pace pathfix paths perf points production push records review6 review7 routes shelter sites skirmish skirmishwin smoke sniper spots squads stairs stalemate sunspire suppress surf takecover tankwall title traces traffic ui veterancy wavecards waves windows
+    node tests/run.js armor attack autofill bases battle bluffs bodies buildings campaign clash commander conditions contact cover craters crownfall cursors cutaway deaths debris difficulty dots emplacements engineers fallpose fieldcache fieldcost firefight fixes formation formationflow forts front frontline frontlines glass glow grand graphics grenades gunfire highlights hud initiative landing levels longweek maneuver missions mix mobile mouse nav newbattle objectives occupy orders overpass pace pathfix paths perf points production push records review6 review7 routes shelter sites skirmish skirmishwin smoke sniper spots squads stairs stalemate sunspire suppress surf takecover tankwall title traces traffic ui veterancy wavecards waves windows
 
 To run them several at a time, use `tests/par.js`:
 
