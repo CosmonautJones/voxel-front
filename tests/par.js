@@ -6,7 +6,7 @@
 const { spawn } = require('child_process'), fs = require('fs'), path = require('path'), os = require('os');
 const DIR = __dirname, DUR = path.join(DIR, 'durations.json');
 // a quick check after a change: fights, deaths, orders, squads and the HUD, without the big maps
-const QUICK = ['armor', 'attack', 'contact', 'cover', 'deaths', 'fallpose', 'firefight', 'glow', 'grenades', 'gunfire',
+const QUICK = ['armor', 'attack', 'contact', 'cover', 'deaths', 'fallpose', 'firefight', 'frontline', 'glow', 'grenades', 'gunfire',
   'hud', 'maneuver', 'orders', 'routes', 'smoke', 'squads', 'suppress', 'takecover', 'traces', 'perf'];
 
 const args = process.argv.slice(2), flag = f => { const i = args.indexOf(f); if (i < 0) return false; args.splice(i, 1); return true; };

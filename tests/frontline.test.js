@@ -47,4 +47,105 @@ module.exports = async (page, t) => {
   t.ok(m.last.atHim < 0 && m.last.deadCorner > 0, `lastManHasGround: red's last man still holds ground; the dead count for nothing: ${JSON.stringify(m.last)}`);
   t.ok(!m.empty.nan && m.empty.near === 0, `nobody: an empty board draws nothing: ${JSON.stringify(m.empty)}`);
   t.ok(m.ms < 1, `cheap: one measurement of 900 men on a 112 × 112 grid takes ${m.ms.toFixed(3)} ms (under 1)`);
+
+  // ── the drawing, in a live Skirmish on the Village
+  const fs = require('fs'), path = require('path'), JS = path.join(__dirname, '..', 'js');
+  const importers = [];
+  const walk = d => { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) walk(p); else if (/\.js$/.test(f) && /from '\.\/frontline\.js'|from '\.\/rts\/frontline\.js'/.test(fs.readFileSync(p, 'utf8'))) importers.push(path.relative(JS, p)); } };
+  walk(JS);
+  const src = fs.readFileSync(path.join(JS, 'rts', 'frontline.js'), 'utf8');
+  t.ok(importers.sort().join() === 'rts/main.js,rts/ui.js' && !/Math\.random/.test(src) && !/from '\.\/(units|skirmish|commander|frontlines|squads|physics)\.js'/.test(src),
+    `displayOnly: only main.js (to draw it) and ui.js (its key) import it, and it imports no simulation module: ${importers}`);
+
+  const skirmish = (cond = 0) => page.evaluate(cond => { const A = RTS.actions; if (RTS.G.phase !== 'setup') A.edit(); A.setMode(0); A.setMap(0); A.setCond(cond); A.setMode(1); A.fight(); RTS.cam.director = false; }, cond);
+  const frames = n => page.evaluate(n => new Promise(r => { let k = 0; const f = () => ++k >= n ? r() : requestAnimationFrame(f); requestAnimationFrame(f); }), n);
+
+  // onlyInBattle: when it is wanted, and the live mesh follows
+  const w = await page.evaluate(async () => {
+    const F = await import('./js/rts/frontline.js'), W = F.frontWanted;
+    return [W({ phase: 'battle', mode: 'skirmish', run: null, on: true }), W({ phase: 'battle', mode: 'battle', run: {}, on: true }),
+      W({ phase: 'battle', mode: 'battle', run: null, on: true }), W({ phase: 'setup', mode: 'skirmish', run: null, on: true }),
+      W({ phase: 'over', mode: 'skirmish', run: null, on: true }), W({ phase: 'battle', mode: 'skirmish', run: null, on: false })];
+  });
+  t.ok(w.join() === 'true,true,false,false,false,false', `onlyInBattle: wanted in Skirmish and Frontlines battles only, and only while on: ${w}`);
+  await page.evaluate(() => { const A = RTS.actions; if (RTS.G.phase !== 'setup') A.edit(); A.setMode(0); A.setMap(0); A.fight(); });
+  await frames(3);
+  const inBattleMode = await page.evaluate(async () => (await import('./js/rts/frontline.js')).front.mesh.visible);
+  await skirmish(); await frames(3);
+  const inSkirmish = await page.evaluate(async () => (await import('./js/rts/frontline.js')).front.mesh.visible);
+  t.ok(!inBattleMode && inSkirmish, `onlyInBattle: hidden in a plain battle, shown in a skirmish: ${inBattleMode} ${inSkirmish}`);
+
+  // gToggles
+  await page.keyboard.press('KeyG'); await frames(2);
+  const off = await page.evaluate(async () => { const F = await import('./js/rts/frontline.js'); return [F.front.on, F.front.mesh.visible]; });
+  await page.keyboard.press('KeyG'); await frames(2);
+  const back = await page.evaluate(async () => { const F = await import('./js/rts/frontline.js'); return [F.front.on, F.front.mesh.visible]; });
+  const sheet = await page.evaluate(() => /<kbd>G<\/kbd> Front line/.test(document.getElementById('keys').innerHTML));
+  t.ok(off.join() === 'false,false' && back.join() === 'true,true' && sheet, `gToggles: G hides it and shows it again, and the keys sheet lists it: ${off} ${back} ${sheet}`);
+
+  // followsTheFight, stillNoUpload, draped: stepped by hand inside one evaluate, so no real frame runs in between.
+  // Distances are measured along the segment from blue's middle to red's.
+  const f = await page.evaluate(async () => {
+    const F = await import('./js/rts/frontline.js'), T = await import('./js/rts/terrain.js'), us = RTS.units.filter(u => u.alive);
+    const mid = t => { const a = us.filter(u => u.team === t); return [a.reduce((s, u) => s + u.x, 0) / a.length, a.reduce((s, u) => s + u.z, 0) / a.length]; };
+    const B = mid(0), R = mid(1), L = Math.hypot(R[0] - B[0], R[1] - B[1]), ux = (R[0] - B[0]) / L, uz = (R[1] - B[1]) / L;
+    const cross = () => { for (let d = 0; d < L; d += .25) { const a = F.fieldAt(B[0] + ux * d, B[1] + uz * d)[0], b = F.fieldAt(B[0] + ux * (d + .25), B[1] + uz * (d + .25))[0]; if (a > 0 && b <= 0) return d + .125; } return null; };
+    F.snapFront(RTS.units); const c0 = cross();
+    const u0 = F.front.uploads; for (let k = 0; k < 30; k++) F.stepFront(true, 1 / 30, RTS.units); const still = F.front.uploads - u0;
+    const saved = us.map(u => [u.x, u.z]);
+    for (const u of us) if (u.team === 0) { u.x += ux * 12; u.z += uz * 12; }
+    for (let k = 0; k < 9; k++) F.stepFront(true, 1 / 30, RTS.units); const c1 = cross();   // just after the next measurement: still gliding
+    for (let k = 0; k < 60; k++) F.stepFront(true, 1 / 30, RTS.units); const c2 = cross();  // two seconds on: there
+    us.forEach((u, k) => { u.x = saved[k][0]; u.z = saved[k][1]; }); F.snapFront(RTS.units);
+    const P = F.front.mesh.geometry.attributes.position; let worst = 0;
+    for (let k = 0; k < P.count; k += 97) worst = Math.max(worst, Math.abs(P.getY(k) - .08 - T.heightAt(P.getX(k), P.getZ(k))));
+    return { B, R, L, c0, c1, c2, still, worst, moved: c2 - c0, part: c1 - c0 };
+  });
+  t.ok(f.c0 != null && f.moved >= 4 && f.part < f.moved - 1, `followsTheFight: blue moves 12 m forward and the line glides after it: ${JSON.stringify(f)}`);
+  t.ok(f.still === 0, `stillNoUpload: nothing moved, nothing uploaded: ${f.still}`);
+  t.ok(f.worst < .01, `draped: the plane lies 0.08 m over the ground everywhere: ${f.worst}`);
+
+  // displayOnly, live: the same seeded skirmish stepped with and without the line ends the same
+  const d = await page.evaluate(async () => {
+    const F = await import('./js/rts/frontline.js'), A = RTS.actions, rnd = Math.random;
+    const play = async withLine => {
+      let s = 4242; Math.random = () => ((s = Math.imul(1664525, s) + 1013904223 >>> 0) / 4294967296);
+      if (RTS.G.phase !== 'setup') A.edit(); A.setMode(0); A.setMap(0); A.setMode(1); A.fight();
+      for (let k = 0; k < 40; k++) { RTS.tick(1 / 30, 10); if (withLine) F.stepFront(true, 1 / 3, RTS.units); }
+      const sig = RTS.units.reduce((a, u) => a + u.x * 3 + u.z * 7 + u.hp * 11 + (u.alive ? 1 : 0), 0);
+      Math.random = rnd; return sig;
+    };
+    return [await play(false), await play(true), await play(false)];
+  });
+  t.ok(d[0] === d[2] && d[1] === d[0], `displayOnly: a seeded skirmish plays out the same with the line drawn: ${d}`);
+
+  // readable: by day, at night and in fog the line shows on screen (pixels differ with it on and off)
+  for (const [cond, name] of [[0, 'day'], [2, 'night'], [3, 'fog']]) {
+    await skirmish(cond);
+    const pt = await page.evaluate(async () => {
+      const A = RTS.actions, F = await import('./js/rts/frontline.js'); A.setSpeed(0);
+      const us = RTS.units.filter(u => u.alive);
+      const mid = t => { const a = us.filter(u => u.team === t); return [a.reduce((s, u) => s + u.x, 0) / a.length, a.reduce((s, u) => s + u.z, 0) / a.length]; };
+      const B = mid(0), R = mid(1);
+      F.snapFront(RTS.units);
+      let p = [(B[0] + R[0]) / 2, (B[1] + R[1]) / 2];
+      for (let k = 0; k < 400; k++) { const q = [B[0] + (R[0] - B[0]) * k / 400, B[1] + (R[1] - B[1]) * k / 400]; if (F.fieldAt(q[0], q[1])[0] <= 0) { p = q; break; } }
+      Object.assign(RTS.cam, { gx: p[0], gz: p[1], tx: p[0], tz: p[1], gdist: 60, dist: 60 });
+      return { x: p[0], z: p[1] };
+    });
+    await frames(4);
+    const sp = await page.evaluate(({ x, z }) => RTS.toScreen(x, 0, z), pt);
+    const vp = page.viewportSize(), clip = { x: Math.min(vp.width - 240, Math.max(0, sp[0] - 120)), y: Math.min(vp.height - 120, Math.max(0, sp[1] - 60)), width: 240, height: 120 };
+    const on = await page.screenshot({ clip });
+    await page.evaluate(async () => { (await import('./js/rts/frontline.js')).front.on = false; }); await frames(4);
+    const offShot = await page.screenshot({ clip });
+    await page.evaluate(async () => { (await import('./js/rts/frontline.js')).front.on = true; RTS.actions.setSpeed(1); });
+    const diff = await page.evaluate(async ([a, b]) => {
+      const px = async s => { const im = new Image(); im.src = 'data:image/png;base64,' + s; await im.decode(); const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d'); g.drawImage(im, 0, 0); return g.getImageData(0, 0, c.width, c.height).data; };
+      const A = await px(a), B = await px(b); let sum = 0, strong = 0;
+      for (let k = 0; k < A.length; k += 4) { const dd = Math.abs(A[k] - B[k]) + Math.abs(A[k + 1] - B[k + 1]) + Math.abs(A[k + 2] - B[k + 2]); sum += dd; if (dd > 90) strong++; }
+      return { mean: +(sum / (A.length / 4)).toFixed(1), strong };
+    }, [on.toString('base64'), offShot.toString('base64')]);
+    t.ok(diff.strong >= 120, `readable (${name}): the line stands out from the ground: ${JSON.stringify({ sp, ...diff })}`);
+  }
 };

@@ -41,6 +41,7 @@ import { resetXp, squadXp } from './veteran.js';
 import { MISSIONS, camp, loadCamp, saveCamp, resetCamp, missionOpen, unlockedTypes, buySquad, topUp, snapshot, restore, commitVictory } from './campaign.js';
 import { startWaves, stopWaves, stepWaves, wavesLeft, MOUTH } from './waves.js';
 import { addMark, clearMarks, stepMarks, drawMarks } from './wavemark.js';
+import { stepFront, frontWanted } from './frontline.js';
 
 const G = { gidN: 0, battles: 0, phase: 'setup', map: 0, speed: 1, time: 0, endT: 0, blocks0: 0, slowT: 0, placements: [], battleMs: 0, battleN: 0, plansOn: false, cut: false, mode: 'battle', diff: 1, mission: null, cp: null };   // cp: the campaign, while it is picked: { screen: 'camp'|'brief'|'deploy', i: the mission briefed, sel: the mission highlighted, snap, last }   // mission: the campaign mission being played (its objectives), or null   // diff: the red commander's (0 Recruit, 1 Regular, 2 Veteran)   // mode: 'battle' (the simulator) or 'skirmish'   // cut: the cutaway (V) is on   // battleMs/N: time spent in the battle step, read by the tests
 
@@ -807,6 +808,7 @@ function frame(now) {
       G.phase === 'setup' ? 1 : picked ? .9 : G.plansOn ? .6 : war ? Math.max(0, 1 - G.time / 2) : 0,
       (G.phase === 'setup' || war) && ui.group.length ? ui.aim : null, G.phase === 'setup' || war ? ui.draft : null, G.phase !== 'setup');   // routes fade out as the battle starts
   }
+  stepFront(!cinema && frontWanted({ phase: G.phase, mode: G.mode, run }), rdt, units);   // the front line: display only
   if (run) {
     drawWaveUI(G.phase==='over'?null:run.state);
     drawScenery(G.time,G.map);

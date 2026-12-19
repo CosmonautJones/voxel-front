@@ -20,6 +20,7 @@ import { makesOf } from './bases.js';
 
 import { plans as activePlans } from './routes.js';
 import { pin, unpin } from './worldui.js';
+import { front } from './frontline.js';
 
 const $ = id => document.getElementById(id);
 // team: the side Auto-fill and Clear act on; group: the selected squads (one, from a click, or several, from a dragged
@@ -644,6 +645,7 @@ export function bindKeys() {
     else if (e.code === 'KeyL') A.cycleTod();
     else if (e.code === 'KeyV') A.toggleCut();
     else if (e.code === 'KeyT') { TS.on = !TS.on; say(TS.on ? 'Tilt-shift on' : 'Tilt-shift off', 1.2); }
+    else if (e.code === 'KeyG') { front.on = !front.on; say(front.on ? 'Front line on' : 'Front line off', 1.2); }
     else if (e.code === 'Escape') { if (ph === 'over') { if (A.inCamp()) A.cont(); else A.edit(); } }
     else if (ph==='battle' && e.code==='KeyH' && ui.group.length) {
       holdSelection();

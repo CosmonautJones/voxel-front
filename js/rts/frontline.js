@@ -1,6 +1,11 @@
 // ───────────────────────── the front line (display only: nothing in the simulation reads it)
 // A line on the ground where the two sides' foremost troops meet, each side's ground tinted behind it. Each side's
 // distance to its nearest man is spread over a grid in two sweeps; the line is where the two distances are equal.
+import * as THREE from 'three';
+import { scene } from '../render.js';
+import { fogU } from './post.js';
+import { MAP_M } from './config.js';
+import { heightAt } from './terrain.js';
 
 const REACH = 14;       // metres either side of the line over which the tint comes up to full
 const NEAR0 = 28, NEAR1 = 48;   // the drawing fades out where both sides are further away than this (full at NEAR0, gone at NEAR1)
@@ -51,3 +56,77 @@ export function measureField(men, N, cell, out) {
   }
   return keep.length;
 }
+
+// ───────────────────────── drawing
+const CELL = 2, N = Math.ceil(MAP_M / CELL), LIFT = .08;
+const target = new Float32Array(N * N * 2), field = new Float32Array(N * N * 2), data = new Uint8Array(N * N * 4);
+const tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
+const touch = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+
+const mat = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, toneMapped: false, fog: false, side: THREE.DoubleSide,
+  polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+  uniforms: { uF: { value: tex }, uFog: fogU, uW: { value: touch ? 1.33 : 1 } },
+  vertexShader: 'varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+  fragmentShader: `uniform sampler2D uF;uniform float uFog,uW;varying vec2 vUv;
+    void main(){
+      vec4 f=texture2D(uF,vUv);
+      float s=f.r*2.-1.;                 // + blue's ground, - red's
+      float near=f.g;                    // 1 where the fight is, 0 far from both sides
+      float aa=max(fwidth(s),1e-4), w=uW*(1.+.5*uFog), px=abs(s)/aa;
+      float core=1.-smoothstep(1.4*w,2.4*w,px);   // about 3 px wide whatever the zoom (4 on touch screens, wider in fog)
+      float edge=1.-smoothstep(3.6*w*(1.+uFog),4.8*w*(1.+uFog),px);   // a dark outline round it, so it reads on pale ground; twice as wide in fog
+      vec3 side=s>0.?vec3(.08,.2,.55):vec3(.55,.12,.06);   // deep hues: they shift the ground's colour without lifting its shadows
+      float tint=mix(.26,.34,uFog)*smoothstep(.02,.35,abs(s))*max(near,.35);
+      vec3 c=side; float a=tint;
+      c=mix(c,vec3(.05,.06,.08),edge*near); a=max(a,mix(.85,1.,uFog)*edge*near);
+      c=mix(c,mix(vec3(1.,.78,.26)*1.3,vec3(1.,.5,.06),uFog),core*near); a=max(a,core*near);
+      gl_FragColor=vec4(c,a);
+    }`,
+});
+
+// one vertex per cell corner, draped over the ground; uv (i/N, j/N) puts texel j's centre at z = (j + .5) cells
+const geo = new THREE.BufferGeometry(), V = N + 1, pos = new Float32Array(V * V * 3), uvs = new Float32Array(V * V * 2), idx = [];
+for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) { const k = j * V + i; pos[k * 3] = i * CELL; pos[k * 3 + 2] = j * CELL; uvs[k * 2] = i / N; uvs[k * 2 + 1] = j / N; }
+for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * V + i; idx.push(a, a + V, a + 1, a + 1, a + V, a + V + 1); }
+geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2)); geo.setIndex(idx);
+geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(MAP_M / 2, 0, MAP_M / 2), MAP_M);
+const mesh = new THREE.Mesh(geo, mat); mesh.renderOrder = 5; mesh.visible = false; mesh.frustumCulled = false;
+scene.add(mesh);
+
+export const front = { on: true, mesh, uploads: 0 };
+let acc = 0, hAcc = 0, shown = false;
+
+function drape() {
+  for (let k = 0, n = V * V; k < n; k++) pos[k * 3 + 1] = heightAt(pos[k * 3], pos[k * 3 + 2]) + LIFT;
+  geo.attributes.position.needsUpdate = true;
+}
+function upload() {   // into the texture, only if some texel changed
+  let changed = false;
+  for (let k = 0, n = N * N; k < n; k++) {
+    const r = Math.round((field[k * 2] * .5 + .5) * 255), g = Math.round(field[k * 2 + 1] * 255), o = k * 4;
+    if (data[o] !== r || data[o + 1] !== g || data[o + 3] !== 255) { data[o] = r; data[o + 1] = g; data[o + 3] = 255; changed = true; }
+  }
+  if (changed) { tex.needsUpdate = true; front.uploads++; }
+}
+
+// shown in the battle of a Skirmish or a Frontlines operation, while switched on
+export const frontWanted = ({ phase, mode, run, on = front.on }) => on && phase === 'battle' && (mode === 'skirmish' || !!run);
+
+// measure now and jump there (a fresh battle, or the line switched back on): no glide in from an old fight
+export function snapFront(units) { measureField(units, N, CELL, target); field.set(target); drape(); upload(); acc = hAcc = 0; shown = true; }
+
+export function stepFront(show, dt, units) {
+  mesh.visible = show;
+  if (!show) { shown = false; return; }
+  if (!shown) { snapFront(units); return; }
+  if ((acc += dt) >= .25) { acc = 0; measureField(units, N, CELL, target); }
+  if ((hAcc += dt) >= 2) { hAcc = 0; drape(); }   // craters change the ground
+  const k = 1 - Math.exp(-dt * 3);   // glide toward the new front
+  for (let i = 0; i < field.length; i++) field[i] += (target[i] - field[i]) * k;
+  upload();
+}
+
+// the drawn field at a point: [score, near] (for tests)
+export function fieldAt(x, z) { const i = Math.min(N - 1, Math.max(0, x / CELL | 0)), j = Math.min(N - 1, Math.max(0, z / CELL | 0)), k = (j * N + i) * 2; return [field[k], field[k + 1]]; }

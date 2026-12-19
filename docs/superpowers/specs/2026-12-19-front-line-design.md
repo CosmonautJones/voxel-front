@@ -66,9 +66,12 @@ they are currently makes the most sense."
 - **Drawing:** one plane just above the ground (y 0.08, polygon offset, no depth write, not tone-mapped), a shader
   reading the field texture:
   - a gold core about 3 screen pixels wide (4 on touch screens), measured with `fwidth`, with a dark edge either side;
-  - side tint at 0.22 strength behind the line.
-- **Fog:** the shader gets the fog flag. In fog the core goes 1.5× wider and fully opaque, and the tint goes up to
-  0.3, so it survives the post-process greying. To be checked against a fog screenshot and tuned there.
+  - side tint at 0.26 strength behind the line, in deep hues (blue 0.08/0.2/0.55, red 0.55/0.12/0.06). The
+    throwaway's light tints lifted the shadows under them and washed the ground out; deep hues shift its colour and
+    keep the shadows. Far from the fight the tint drops to 35%.
+- **Fog:** the shader reads the fog flag (`post.js` `fogU`). In fog the core goes 1.5× wider and deep orange, the dark
+  outline twice as wide and fully opaque, and the tint up to 0.34, so it survives the post-process greying (checked
+  against fog screenshots on desktop and phone).
 - **When it shows:** during the battle phase only (not in setup, not on the end screen) in Frontlines and Skirmish.
 - **Switch:** the `G` key, which is free (B, C, F, H, L, P, T and V are taken), toggles it, and it is listed on the keys
   sheet. On by default in Frontlines and Skirmish.
