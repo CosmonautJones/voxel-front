@@ -58,12 +58,16 @@ they are currently makes the most sense."
 - **Hills:** the grand maps have relief (`terrain.js` `heightAt`), so the plane has one vertex per cell and is draped
   0.08 m over the ground, its heights refreshed every 2 s while shown (craters change the ground).
 - **Measure every 0.25 s:** for each side, a two-pass 8-neighbour chamfer distance transform from the cells its men
-  stand in. Side score = (distance to red − distance to blue) / 14 m, clamped to −1…1. A "near" value fades the
-  drawing out where both sides are more than 28 m away (fully gone at 48 m), so empty corners of the map stay clean.
+  stand in. Side score = (distance to red − distance to blue) / 14 m, clamped to −1…1. A "near" value fades the drawing out
+  where either side is more than 28 m away (fully gone at 48 m), so the contested ground is what stands out. On the
+  line both distances are equal, so the line itself shows once the two fronts are within about 96 m of each other;
+  before that only the tint shows, at 35%. A side with nobody on the board (between Frontlines waves) draws nothing.
 - **Stragglers:** a man counts only if another living man of his side is within 8 m. A lone man cannot make an island.
+  A tank or a gun is a squad of one, so it always counts: an armoured breakthrough shows.
 - **Movement:** the drawn field glides toward the measured one (k = 1 − e^(−3·dt)), so the line moves, not jumps.
   The texture is uploaded only when some cell has changed by more than 1/255.
-- **Drawing:** one plane just above the ground (y 0.08, polygon offset, no depth write, not tone-mapped), a shader
+- **Drawing:** one plane just above the ground (y 0.08, polygon offset, no depth write, not tone-mapped, drawn first of
+  the see-through layers so smoke, unit rings, health bars and routes draw over it), a shader
   reading the field texture:
   - a gold core about 3 screen pixels wide (4 on touch screens), measured with `fwidth`, with a dark edge either side;
   - side tint at 0.26 strength behind the line, in deep hues (blue 0.08/0.2/0.55, red 0.55/0.12/0.06). The

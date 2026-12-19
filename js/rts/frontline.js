@@ -33,14 +33,17 @@ function sweep(d, N, D1, D2) {
 // how near the fight is (1 … 0). Returns how many men counted.
 export function measureField(men, N, cell, out) {
   const n = N * N;
-  if (size !== n) { dB = new Float32Array(n); dR = new Float32Array(n); cnt = new Uint16Array(n * 2); size = n; }
+  if (size !== n) { dB = new Float32Array(n); dR = new Float32Array(n); cnt = new Int32Array(n * 2); size = n; }
   const ci = v => Math.min(N - 1, Math.max(0, v / cell | 0));
-  cnt.fill(0);
-  for (const u of men) if (u.alive) cnt[(ci(u.z) * N + ci(u.x)) * 2 + (u.team ? 1 : 0)]++;
-  // a man is paired when his side has another man in the cells within PAIR metres
+  // men by cell, so each man looks only at the cells within PAIR metres for a teammate
+  if (cnt.length < n + men.length) cnt = new Int32Array(n + men.length);
+  const head = cnt, next = n; head.fill(-1, 0, n);
+  men.forEach((u, k) => { if (u.alive) { const c = ci(u.z) * N + ci(u.x); head[next + k] = head[c]; head[c] = k; } });
   const r = Math.ceil(PAIR / cell), paired = u => {
-    const i0 = ci(u.x), j0 = ci(u.z), t = u.team ? 1 : 0; let c = 0;
-    for (let j = Math.max(0, j0 - r); j <= Math.min(N - 1, j0 + r); j++) for (let i = Math.max(0, i0 - r); i <= Math.min(N - 1, i0 + r); i++) if ((c += cnt[(j * N + i) * 2 + t]) > 1) return true;
+    if (u.kind && u.kind !== 'inf') return true;   // a tank or a gun is a squad of one: it holds ground alone
+    const i0 = ci(u.x), j0 = ci(u.z);
+    for (let j = Math.max(0, j0 - r); j <= Math.min(N - 1, j0 + r); j++) for (let i = Math.max(0, i0 - r); i <= Math.min(N - 1, i0 + r); i++)
+      for (let k = head[j * N + i]; k >= 0; k = head[next + k]) { const v = men[k]; if (v !== u && v.team === u.team && (v.x - u.x) ** 2 + (v.z - u.z) ** 2 <= PAIR * PAIR) return true; }
     return false;
   };
   dB.fill(1e9); dR.fill(1e9);
@@ -93,7 +96,7 @@ for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) { const k = j * V + i; p
 for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * V + i; idx.push(a, a + V, a + 1, a + 1, a + V, a + V + 1); }
 geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2)); geo.setIndex(idx);
 geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(MAP_M / 2, 0, MAP_M / 2), MAP_M);
-const mesh = new THREE.Mesh(geo, mat); mesh.renderOrder = 5; mesh.visible = false; mesh.frustumCulled = false;
+const mesh = new THREE.Mesh(geo, mat); mesh.renderOrder = -1;   // first of the see-through layers: smoke, unit rings, bars and routes draw over it mesh.visible = false; mesh.frustumCulled = false;
 scene.add(mesh);
 
 export const front = { on: true, mesh, uploads: 0 };

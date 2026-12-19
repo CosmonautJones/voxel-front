@@ -19,7 +19,7 @@ grid) and a draped ground plane with a shader that reads the measured field from
 - At most 1 ms per measurement on a 112×112 grid with 900 men, after warm-up.
 - One draw call; the texture is uploaded only when a texel changed.
 - Shown in the battle phase of Frontlines and Skirmish only; `G` toggles it; on by default.
-- Line core about 3 px (4 px on touch screens); in fog 1.5× wider, fully opaque, tint 0.3 instead of 0.22.
+- Line core about 3 px (4 px on touch screens); in fog 1.5× wider and deep orange, tint 0.34 instead of 0.26.
 
 ## Review Focus
 

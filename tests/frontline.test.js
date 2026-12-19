@@ -31,6 +31,16 @@ module.exports = async (page, t) => {
     F.measureField([], N, C, out);
     const empty = { nan: out.some(v => Number.isNaN(v)), near: Math.max(...out.filter((v, i) => i % 2)) };
 
+    // loneTankCounts: a tank or a gun is a squad of one: it holds ground alone, so an armoured breakthrough shows
+    F.measureField([...row(0, 20, 20, 76), ...row(1, 60, 20, 76), { x: 48, z: 52, team: 0, alive: true, kind: 'tank' }], N, C, out);
+    const tank = { atTank: at(48, 52) };
+
+    // pairingIsEightMetres: two men 10 m apart are each alone; 6 m apart, a pair
+    const far = F.measureField([...row(0, 20, 20, 76), ...row(1, 60, 20, 76), { x: 40, z: 84, team: 0, alive: true }, { x: 50, z: 84, team: 0, alive: true }], N, C, out);
+    const diag = F.measureField([...row(0, 20, 20, 76), ...row(1, 60, 20, 76), { x: 40, z: 80, team: 0, alive: true }, { x: 47, z: 87, team: 0, alive: true }], N, C, out);
+    const close = F.measureField([...row(0, 20, 20, 76), ...row(1, 60, 20, 76), { x: 40, z: 84, team: 0, alive: true }, { x: 46, z: 84, team: 0, alive: true }], N, C, out);
+    const pair = { far, diag, close };
+
     // oneSideGone: between Frontlines waves red has nobody on the board: nothing is drawn, not a blue board
     F.measureField(row(0, 20, 20, 76), N, C, out);
     const gone = { near: Math.max(...out.filter((v, i) => i % 2)), score: Math.max(...out.filter((v, i) => !(i % 2)).map(Math.abs)) };
@@ -41,7 +51,7 @@ module.exports = async (page, t) => {
     for (let k = 0; k < 20; k++) F.measureField(men, NB, C, big);
     const t0 = performance.now(); for (let k = 0; k < 50; k++) F.measureField(men, NB, C, big);
     const ms = (performance.now() - t0) / 50;
-    return { between, bulge, island, last, empty, gone, ms };
+    return { between, bulge, island, last, empty, gone, tank, pair, ms };
   });
   const b = m.between;
   t.ok(b.cross >= 36 && b.cross <= 44 && b.blue > 0 && b.red < 0 && b.behindBlue === 1 && b.behindRed === -1, `betweenArmies: the line crosses midway, each side's ground behind it: ${JSON.stringify(b)}`);
@@ -50,6 +60,8 @@ module.exports = async (page, t) => {
   t.ok(m.island.atLone < 0 && m.island.counted === 30, `noStragglerIsland: a lone man deep in red ground draws no blue round him: ${JSON.stringify(m.island)}`);
   t.ok(m.last.atHim < 0 && m.last.deadCorner > 0, `lastManHasGround: red's last man still holds ground; the dead count for nothing: ${JSON.stringify(m.last)}`);
   t.ok(!m.empty.nan && m.empty.near === 0, `nobody: an empty board draws nothing: ${JSON.stringify(m.empty)}`);
+  t.ok(m.tank.atTank > 0, `loneTankCounts: a lone tank ahead of the line holds the ground round it: ${JSON.stringify(m.tank)}`);
+  t.ok(m.pair.far === 30 && m.pair.diag === 30 && m.pair.close === 32, `pairingIsEightMetres: 10 m apart, or 9.9 m on the diagonal, is alone; 6 m apart is a pair: ${JSON.stringify(m.pair)}`);
   t.ok(m.gone.near === 0 && m.gone.score === 0, `oneSideGone: with one side off the board nothing is drawn, line or tint: ${JSON.stringify(m.gone)}`);
   t.ok(m.ms < 1, `cheap: one measurement of 900 men on a 112 × 112 grid takes ${m.ms.toFixed(3)} ms (under 1)`);
 
@@ -80,7 +92,19 @@ module.exports = async (page, t) => {
   const inSkirmish = await page.evaluate(async () => (await import('./js/rts/frontline.js')).front.mesh.visible);
   t.ok(!inBattleMode && inSkirmish, `onlyInBattle: hidden in a plain battle, shown in a skirmish: ${inBattleMode} ${inSkirmish}`);
 
-  // gToggles
+  // underTheRest: the ground overlay is drawn before every other see-through layer (smoke, rings, bars, routes)
+  const under = await page.evaluate(async () => {
+    const F = await import('./js/rts/frontline.js'), R = await import('./js/render.js'), me = F.front.mesh.renderOrder, over = [];
+    R.scene.traverse(o => { const m = o.material; if (o !== F.front.mesh && m && !Array.isArray(m) && m.transparent && o.renderOrder <= me) over.push(o.type + ':' + o.renderOrder); });
+    return { me, over };
+  });
+  t.ok(!under.over.length, `underTheRest: smoke, unit rings, bars and routes draw over the line: ${JSON.stringify(under)}`);
+
+  // gToggles (Ctrl+G and Cmd+G are the browser's find-next: left alone)
+  const isOn = () => page.evaluate(async () => (await import('./js/rts/frontline.js')).front.on);
+  await page.keyboard.press('Control+KeyG'); await frames(2); const ctrl = await isOn();
+  await page.keyboard.press('Meta+KeyG'); await frames(2); const meta = await isOn();
+  t.ok(ctrl === true && meta === true, `gToggles: Ctrl+G and Cmd+G leave it alone: ${ctrl} ${meta}`);
   await page.keyboard.press('KeyG'); await frames(2);
   const off = await page.evaluate(async () => { const F = await import('./js/rts/frontline.js'); return [F.front.on, F.front.mesh.visible]; });
   await page.keyboard.press('KeyG'); await frames(2);
