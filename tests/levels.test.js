@@ -28,7 +28,7 @@ module.exports = async (page,t) => {
   t.ok(result.order==='occupy' && result.full==='refused' && result.low===6 && result.high===6, JSON.stringify(result));
   await page.evaluate(() => Object.assign(RTS.cam, {director:false, tx:28, gx:28, tz:33, gz:33}));
   const floor = page.locator('.garrison.upper');
-  await floor.click({timeout:4000});
+  await floor.click();
   const exit = await page.evaluate(async () => {
     const S = await import('./js/rts/sites.js'), A = RTS.actions, g = RTS.ui.sel;
     const order = A.order([g],12,35);
