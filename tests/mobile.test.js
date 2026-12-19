@@ -29,7 +29,7 @@ module.exports = async (page, t) => {
   await tap(12,49);
   t.eq(await page.evaluate(()=>RTS.ui.group.length),2,'touch adds another squad');
   await page.tap('#formation');
-  await tap(22,45);
+  await tap(18,45);   // open ground clear of the formation button, which sits at the right edge mid-screen
   t.ok(await page.evaluate(()=>RTS.ui.form==='wedge' && RTS.G.placements.slice(0,2).every(p=>p.route?.length===1)), 'both squads receive the order');
   await page.tap('#fight');
   for (const [width,height] of [[320,568],[844,390],[390,844]]) {

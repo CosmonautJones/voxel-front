@@ -3,7 +3,9 @@ module.exports = async (page, t) => {
   const start = await info();
   t.ok(start.phase === 'battle' && start.blue + start.red >= 200, 'opens with two large armies');
   const yaw = await page.evaluate(() => RTS.cam.yaw);
-  await page.waitForFunction(() => RTS.G.time > 4.3, null, { timeout: 60000 });
+  // the battle runs by itself; then 4 s more are stepped directly, as frames can take a second each in software WebGL
+  await page.waitForFunction(() => RTS.G.time > .2);
+  await page.evaluate(() => RTS.tick(1 / 30, 130));
   const scene = await info();
   t.ok(scene.blocks < start.blocks && scene.shots > 0, 'live battle damages the village');
   t.ok(await page.evaluate(y => RTS.cam.yaw !== y, yaw), 'camera orbits');

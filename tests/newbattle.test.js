@@ -16,8 +16,14 @@ module.exports = async (page, t) => {
       fresh &&= RTS.G.phase === 'battle' && i.blue > 0 && i.red > 0 && $('end').hidden && RTS.G.time < 1;
     }
     // a skirmish's report has no New battle
-    A.edit(); A.setMode(1); A.fight(); for (const u of RTS.units) if (u.team === 1) { u.alive = false; u.hp = 0; }
-    for (let i = 0; i < 400 && RTS.G.phase !== 'over'; i++) RTS.tick(1 / 30, 30);
+    // Red is wiped out and kept broke (its HQ earns supply, so it would otherwise rebuild): it loses after 30 s
+    const Sk = await import('./js/rts/skirmish.js'), B = await import('./js/rts/bases.js');
+    A.edit(); A.setMode(1); A.fight();
+    for (let i = 0; i < 400 && RTS.G.phase !== 'over'; i++) {
+      for (const u of RTS.units) if (u.team === 1) { u.alive = false; u.hp = 0; }
+      Sk.SK.supply[1] = 0; for (const b of B.buildings) if (b.team === 1) b.q.length = 0;
+      RTS.tick(1 / 30, 30);
+    }
     const sk = { phase: RTS.G.phase, button: shown('rand') };
     A.edit(); A.setMode(0);
     return { over, maps: [...maps], lights: [...lights], fresh, sk };

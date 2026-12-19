@@ -2,10 +2,8 @@ module.exports = async (page,t) => {
   await page.evaluate(async()=>{
     const proto=AudioContext.prototype, make=proto.createDynamicsCompressor;
     proto.createDynamicsCompressor=function(){
-      const bus=make.call(this), split=this.createChannelSplitter(2);
-      bus.connect(split);
-      window.meters=[0,1].map(i=>{const a=this.createAnalyser();a.fftSize=8192;split.connect(a,i);return a;});
-      return bus;
+      window.bus=make.call(this);
+      return window.bus;
     };
     window.mix=await import('./js/audio.js');
     const {settings}=await import('./js/state.js');
@@ -22,18 +20,24 @@ module.exports = async (page,t) => {
       return mix.spatialParams(pos,.022);
     }
     const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+    // The loudest sample of each channel is kept on the audio thread, so a main thread stalled by slow frames
+    // cannot miss the shot between two reads.
+    const ac=bus.context;
+    await ac.audioWorklet.addModule(URL.createObjectURL(new Blob([`registerProcessor('peak',class extends AudioWorkletProcessor{
+      constructor(){super();this.p=[0,0];this.port.onmessage=e=>{if(e.data==='read')this.port.postMessage(this.p);this.p=[0,0];};}
+      process(ins){const c=ins[0];for(let i=0;i<2&&i<c.length;i++)for(const x of c[i])this.p[i]=Math.max(this.p[i],Math.abs(x));return true;}})`],{type:'text/javascript'})));
+    const meter=new AudioWorkletNode(ac,'peak',{numberOfInputs:1,numberOfOutputs:1,channelCount:2,channelCountMode:'explicit'});
+    const sink=ac.createGain();sink.gain.value=0;bus.connect(meter);meter.connect(sink);sink.connect(ac.destination);
+    const read=()=>new Promise(r=>{meter.port.onmessage=e=>r(e.data);meter.port.postMessage('read');});
+    const until=async s=>{const t0=ac.currentTime;while(ac.currentTime<t0+s) await sleep(20);};   // audio time, not wall time
     async function channels(yaw){
       const s=orient(yaw,24);
+      await read();   // clear
       mix.gunReport(pos,'rifle');
-      let peaks=[0,0];
-      for(let n=0;n<6;n++){
-        await sleep(35);
-        meters.forEach((m,i)=>{const a=new Float32Array(m.fftSize);m.getFloatTimeDomainData(a);
-          for(const x of a) peaks[i]=Math.max(peaks[i],Math.abs(x));});
-      }
-      return {...s,peaks};
+      await until(.25);
+      return {...s,peaks:await read()};
     }
-    const right=await channels(0); await sleep(850);
+    const right=await channels(0); await until(.9); await read();
     const left=await channels(Math.PI);
     const far=orient(0,220);
     mix.passBy(43,1,48,10,0,0,1);

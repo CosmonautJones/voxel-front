@@ -76,6 +76,21 @@ After `5de4b29` (gunfire lights the night; `improvisedSmoke` repeatable): **634 
 cut the run off at `skirmish`, so the tests from `skirmish` on were run again in a second pass; the totals add both.
 `glow` (new) and `smoke` passed.
 
+After `fb84d10` and the test fixes that follow it: **677 passed, 0 failed**, in 30.5 minutes with `tests/par.js`
+running three at a time (102 minutes one at a time). What had been put down to the machine had causes:
+
+- `crownfall`, `frontlines`, `graphics`, `levels`, `sunspire`: clicks timed out while software WebGL drew a frame. Pages
+  now get 120 s (`STEP_MS`). `levels`' badge took 5.9 s to show and 15 s to click, then passed.
+- `mobile`: once its taps got through, its ground tap at (22, 45) landed on the formation button, which sits at the
+  right edge mid-screen on a phone. It taps (18, 45) now.
+- `title`: the title battle runs at about 1 frame a second here, so 4.3 s of game time took 2.5 minutes. The check
+  now waits for the clock to move on its own, then steps 4 s directly.
+- `mix`: its meters were read from the main thread, which slow frames stalled for seconds, so the shot came and went
+  unseen. Peaks are now kept by an audio worklet and read after 0.25 s of audio time. The right-panned rifle shot
+  passes 1.51× against 1.5× on every run: the sample itself is louder on its left channel.
+- `newbattle notInSkirmish`: red's HQ keeps earning supply, so a wiped-out red only lost when it happened to be
+  between spends. The check keeps red broke now.
+
 Settled since the old note:
 
 - **Massed battles no longer freeze.** A squad used to weigh only its own men against every enemy it knew of, so in a
