@@ -31,13 +31,17 @@ module.exports = async (page, t) => {
     F.measureField([], N, C, out);
     const empty = { nan: out.some(v => Number.isNaN(v)), near: Math.max(...out.filter((v, i) => i % 2)) };
 
+    // oneSideGone: between Frontlines waves red has nobody on the board: nothing is drawn, not a blue board
+    F.measureField(row(0, 20, 20, 76), N, C, out);
+    const gone = { near: Math.max(...out.filter((v, i) => i % 2)), score: Math.max(...out.filter((v, i) => !(i % 2)).map(Math.abs)) };
+
     // cheap: 900 men on the grand boards' 112 × 112 grid
     const NB = 112, big = new Float32Array(NB * NB * 2), men = [];
     for (let k = 0; k < 900; k++) men.push({ x: 10 + (k % 30) * 6.5, z: (k < 450 ? 60 : 150) + ((k / 30 | 0) % 15) * 1.5, team: k < 450 ? 0 : 1, alive: true });
     for (let k = 0; k < 20; k++) F.measureField(men, NB, C, big);
     const t0 = performance.now(); for (let k = 0; k < 50; k++) F.measureField(men, NB, C, big);
     const ms = (performance.now() - t0) / 50;
-    return { between, bulge, island, last, empty, ms };
+    return { between, bulge, island, last, empty, gone, ms };
   });
   const b = m.between;
   t.ok(b.cross >= 36 && b.cross <= 44 && b.blue > 0 && b.red < 0 && b.behindBlue === 1 && b.behindRed === -1, `betweenArmies: the line crosses midway, each side's ground behind it: ${JSON.stringify(b)}`);
@@ -46,6 +50,7 @@ module.exports = async (page, t) => {
   t.ok(m.island.atLone < 0 && m.island.counted === 30, `noStragglerIsland: a lone man deep in red ground draws no blue round him: ${JSON.stringify(m.island)}`);
   t.ok(m.last.atHim < 0 && m.last.deadCorner > 0, `lastManHasGround: red's last man still holds ground; the dead count for nothing: ${JSON.stringify(m.last)}`);
   t.ok(!m.empty.nan && m.empty.near === 0, `nobody: an empty board draws nothing: ${JSON.stringify(m.empty)}`);
+  t.ok(m.gone.near === 0 && m.gone.score === 0, `oneSideGone: with one side off the board nothing is drawn, line or tint: ${JSON.stringify(m.gone)}`);
   t.ok(m.ms < 1, `cheap: one measurement of 900 men on a 112 × 112 grid takes ${m.ms.toFixed(3)} ms (under 1)`);
 
   // ── the drawing, in a live Skirmish on the Village

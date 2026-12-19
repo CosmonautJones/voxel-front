@@ -127,3 +127,20 @@ Settled since the old note:
   `npm pack three@0.160.0` and unpack it.
 - Never run two browser test runs at once: they corrupt logs and inflate perf.
 - Before a run, `node --check` the test files, and use `node --input-type=module --check < file` for modules.
+
+## The front line (2026-12-19)
+
+The player asked for a line on the ground where the two sides' foremost troops meet, each side's ground tinted
+behind it, in Frontlines and Skirmish, display only, and picked "where troops stand right now" over "ground stays
+yours until retaken". Design: `docs/superpowers/specs/2026-12-19-front-line-design.md`; plan:
+`docs/superpowers/plans/2026-12-19-front-line.md`.
+
+- `js/rts/frontline.js`: `measureField` (two-sweep chamfer distance per side over a 2 m grid, 0.5 ms for 900 men on
+  the grand grid) and the drawing (a plane draped over the ground, one draw call, texture uploaded only when a texel
+  changes). `main.js` calls `stepFront` from `frame()`; `G` toggles it (`ui.js`, keys sheet).
+- Lone stragglers draw no islands; a side off the board (between waves) draws nothing.
+- The throwaway's light tints washed the shadows out; the tints are deep hues now. In fog the line goes deep orange
+  with a wider dark outline.
+- `tests/frontline.test.js`: 19 checks, in the quick set. Quick set after the change: 160 passed, 0 failed.
+- Later ideas for "push toward the enemy base" (operation strip, per-wave high-water mark, arrows, a pulse where the
+  line gives way, the enemy base marked at the edge) are listed in the design and not built.

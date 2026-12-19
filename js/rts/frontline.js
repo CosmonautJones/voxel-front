@@ -47,6 +47,7 @@ export function measureField(men, N, cell, out) {
   const pairs = [false, false], keep = [];
   for (const u of men) if (u.alive && paired(u)) { keep.push(u); pairs[u.team ? 1 : 0] = true; }
   for (const u of men) if (u.alive && !pairs[u.team ? 1 : 0]) keep.push(u);   // a side with no pairs left: every man of it counts
+  if (!keep.some(u => u.team) || !keep.some(u => !u.team)) { out.fill(0, 0, n * 2); return 0; }   // a side off the board (between waves): nothing to draw
   for (const u of keep) (u.team ? dR : dB)[ci(u.z) * N + ci(u.x)] = 0;
   sweep(dB, N, cell, cell * Math.SQRT2); sweep(dR, N, cell, cell * Math.SQRT2);
   for (let k = 0; k < n; k++) {
