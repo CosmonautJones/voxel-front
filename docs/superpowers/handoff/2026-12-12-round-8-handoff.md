@@ -136,7 +136,7 @@ yours until retaken". Design: `docs/superpowers/specs/2026-12-19-front-line-desi
 `docs/superpowers/plans/2026-12-19-front-line.md`.
 
 - `js/rts/frontline.js`: `measureField` (two-sweep chamfer distance per side over a 2 m grid, 0.5 ms for 900 men on
-  the grand grid) and the drawing (a plane draped over the ground, one draw call, texture uploaded only when a texel
+  the grand grid) and the drawing (a plane draped 0.16 m over the undug ground, one draw call, texture uploaded only when a texel
   changes). `main.js` calls `stepFront` from `frame()`; `G` toggles it (`ui.js`, keys sheet).
 - Lone stragglers draw no islands; a side off the board (between waves) draws nothing.
 - The throwaway's light tints washed the shadows out; the tints are deep hues now. In fog the line goes deep orange

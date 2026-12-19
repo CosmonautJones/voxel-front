@@ -126,13 +126,23 @@ module.exports = async (page, t) => {
     for (let k = 0; k < 9; k++) F.stepFront(true, 1 / 30, RTS.units); const c1 = cross();   // just after the next measurement: still gliding
     for (let k = 0; k < 60; k++) F.stepFront(true, 1 / 30, RTS.units); const c2 = cross();  // two seconds on: there
     us.forEach((u, k) => { u.x = saved[k][0]; u.z = saved[k][1]; }); F.snapFront(RTS.units);
-    const P = F.front.mesh.geometry.attributes.position; let worst = 0;
-    for (let k = 0; k < P.count; k += 97) worst = Math.max(worst, Math.abs(P.getY(k) - .08 - T.heightAt(P.getX(k), P.getZ(k))));
-    return { B, R, L, c0, c1, c2, still, worst, moved: c2 - c0, part: c1 - c0 };
+    // draped: dig craters where the line runs, then no ground may rise above the plane anywhere (sampled every 0.4 m,
+    // the terrain's own spacing, inside each plane triangle)
+    for (let k = 0; k < 40; k++) T.dig(10 + (k % 10) * 8.3, 14 + (k / 10 | 0) * 17.7, 2 + (k % 3), .6 + (k % 4) * .2);
+    F.snapFront(RTS.units);
+    const P = F.front.mesh.geometry.attributes.position, CELL = 2, N = Math.round(Math.sqrt(P.count)) - 1, V = N + 1, MAP = N * CELL;
+    const planeY = (x, z) => {
+      const i = Math.min(N - 1, x / CELL | 0), j = Math.min(N - 1, z / CELL | 0), fx = x / CELL - i, fz = z / CELL - j, a = j * V + i, y = k => P.getY(k);
+      return fx + fz <= 1 ? y(a) + (y(a + 1) - y(a)) * fx + (y(a + V) - y(a)) * fz : y(a + V + 1) + (y(a + V) - y(a + V + 1)) * (1 - fx) + (y(a + 1) - y(a + V + 1)) * (1 - fz);
+    };
+    let worst = -1, high = 0;
+    for (let z = .2; z < MAP - .2; z += .4) for (let x = .2; x < MAP - .2; x += .4) { worst = Math.max(worst, T.heightAt(x, z) - planeY(x, z)); high = Math.max(high, planeY(x, z) - T.heightAt(x, z) - T.craterDepth(x, z)); }
+    T.clearTerrain(); F.snapFront(RTS.units);
+    return { B, R, L, c0, c1, c2, still, worst: +worst.toFixed(3), high: +high.toFixed(3), moved: c2 - c0, part: c1 - c0 };
   });
   t.ok(f.c0 != null && f.moved >= 4 && f.part < f.moved - 1, `followsTheFight: blue moves 12 m forward and the line glides after it: ${JSON.stringify(f)}`);
   t.ok(f.still === 0, `stillNoUpload: nothing moved, nothing uploaded: ${f.still}`);
-  t.ok(f.worst < .01, `draped: the plane lies 0.08 m over the ground everywhere: ${f.worst}`);
+  t.ok(f.worst < -.01 && f.high < .35, `draped: craters dug under the line: no ground rises through the plane, which lies under 0.35 m over the undug ground (rims included): ${JSON.stringify({ worst: f.worst, high: f.high })}`);
 
   // displayOnly, live: the same seeded skirmish stepped with and without the line ends the same
   const d = await page.evaluate(async () => {

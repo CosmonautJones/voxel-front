@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { scene } from '../render.js';
 import { fogU } from './post.js';
 import { MAP_M } from './config.js';
-import { heightAt } from './terrain.js';
+import { heightAt, craterDepth } from './terrain.js';
 
 const REACH = 14;       // metres either side of the line over which the tint comes up to full
 const NEAR0 = 28, NEAR1 = 48;   // the drawing fades out where both sides are further away than this (full at NEAR0, gone at NEAR1)
@@ -62,7 +62,7 @@ export function measureField(men, N, cell, out) {
 }
 
 // ───────────────────────── drawing
-const CELL = 2, N = Math.ceil(MAP_M / CELL), LIFT = .08;
+const CELL = 2, N = Math.ceil(MAP_M / CELL), LIFT = .16;   // a crater's rim stands at most 0.15 m proud
 const target = new Float32Array(N * N * 2), field = new Float32Array(N * N * 2), data = new Uint8Array(N * N * 4);
 const tex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
 tex.magFilter = tex.minFilter = THREE.LinearFilter; tex.needsUpdate = true;
@@ -100,10 +100,12 @@ const mesh = new THREE.Mesh(geo, mat); mesh.renderOrder = -1;   // first of the 
 scene.add(mesh);
 
 export const front = { on: true, mesh, uploads: 0 };
-let acc = 0, hAcc = 0, shown = false;
+let acc = 0, shown = false;
 
+// over the ground as it lay before any crater (hills only), so the plane never dips into a crater and cuts the line
+// at its edge; a vertex on a crater's rim stands on the rim
 function drape() {
-  for (let k = 0, n = V * V; k < n; k++) pos[k * 3 + 1] = heightAt(pos[k * 3], pos[k * 3 + 2]) + LIFT;
+  for (let k = 0, n = V * V; k < n; k++) { const x = pos[k * 3], z = pos[k * 3 + 2]; pos[k * 3 + 1] = heightAt(x, z) + Math.max(0, craterDepth(x, z)) + LIFT; }
   geo.attributes.position.needsUpdate = true;
 }
 function upload() {   // into the texture, only if some texel changed
@@ -119,14 +121,13 @@ function upload() {   // into the texture, only if some texel changed
 export const frontWanted = ({ phase, mode, run, on = front.on }) => on && phase === 'battle' && (mode === 'skirmish' || !!run);
 
 // measure now and jump there (a fresh battle, or the line switched back on): no glide in from an old fight
-export function snapFront(units) { measureField(units, N, CELL, target); field.set(target); drape(); upload(); acc = hAcc = 0; shown = true; }
+export function snapFront(units) { measureField(units, N, CELL, target); field.set(target); drape(); upload(); acc = 0; shown = true; }
 
 export function stepFront(show, dt, units) {
   mesh.visible = show;
   if (!show) { shown = false; return; }
   if (!shown) { snapFront(units); return; }
   if ((acc += dt) >= .25) { acc = 0; measureField(units, N, CELL, target); }
-  if ((hAcc += dt) >= 2) { hAcc = 0; drape(); }   // craters change the ground
   const k = 1 - Math.exp(-dt * 3);   // glide toward the new front
   for (let i = 0; i < field.length; i++) field[i] += (target[i] - field[i]) * k;
   upload();

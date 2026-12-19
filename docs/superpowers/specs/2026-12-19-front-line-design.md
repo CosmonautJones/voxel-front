@@ -55,8 +55,12 @@ they are currently makes the most sense."
   loop, after the simulation step. It reads `units` (alive, team, x, z) and nothing else from the simulation. No
   simulation module imports it.
 - **Grid:** 2 m cells over the whole board (48×48 on the small maps, 112×112 on the grand ones).
-- **Hills:** the grand maps have relief (`terrain.js` `heightAt`), so the plane has one vertex per cell and is draped
-  0.08 m over the ground, its heights refreshed every 2 s while shown (craters change the ground).
+- **Hills and craters:** the grand maps have relief (`terrain.js` `heightAt`), so the plane has one vertex per cell,
+  draped 0.16 m over the ground as it lay before any crater (`heightAt` + `craterDepth`, i.e. hills only). Draped over
+  the cratered ground, a vertex at a crater's bottom pulled the plane under the crater's edge and cut the line (ground
+  up to 0.67 m through it after 60 craters on Sunspire). Over the undug ground nothing rises through it: a rim stands
+  at most 0.15 m proud. The drape is done when the line snaps (a fresh battle, the line switched back on), not on a
+  timer, since the hills never change in a battle.
 - **Measure every 0.25 s:** for each side, a two-pass 8-neighbour chamfer distance transform from the cells its men
   stand in. Side score = (distance to red − distance to blue) / 14 m, clamped to −1…1. A "near" value fades the drawing out
   where either side is more than 28 m away (fully gone at 48 m), so the contested ground is what stands out. On the
@@ -66,7 +70,7 @@ they are currently makes the most sense."
   A tank or a gun is a squad of one, so it always counts: an armoured breakthrough shows.
 - **Movement:** the drawn field glides toward the measured one (k = 1 − e^(−3·dt)), so the line moves, not jumps.
   The texture is uploaded only when some cell has changed by more than 1/255.
-- **Drawing:** one plane just above the ground (y 0.08, polygon offset, no depth write, not tone-mapped, drawn first of
+- **Drawing:** one plane just above the ground (0.16 m, polygon offset, no depth write, not tone-mapped, drawn first of
   the see-through layers so smoke, unit rings, health bars and routes draw over it), a shader
   reading the field texture:
   - a gold core about 3 screen pixels wide (4 on touch screens), measured with `fwidth`, with a dark edge either side;
