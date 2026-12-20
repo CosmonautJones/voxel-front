@@ -71,7 +71,7 @@ they are currently makes the most sense."
 - **Movement:** the drawn field glides toward the measured one (k = 1 − e^(−3·dt)), so the line moves, not jumps.
   The texture is uploaded only when some cell has changed by more than 1/255.
 - **Drawing:** one plane just above the ground (0.16 m, polygon offset, no depth write, not tone-mapped, drawn first of
-  the see-through layers so smoke, unit rings, health bars and routes draw over it), a shader
+  the see-through layers so smoke, unit rings, rank chevrons and routes draw over it), a shader
   reading the field texture:
   - a gold core about 3 screen pixels wide (4 on touch screens), measured with `fwidth`, with a dark edge either side;
   - side tint at 0.26 strength behind the line, in deep hues (blue 0.08/0.2/0.55, red 0.55/0.12/0.06). The

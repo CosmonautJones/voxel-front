@@ -38,12 +38,9 @@ for (let t = 0; t < 2; t++) {
   for (const k of ['rifle', 'rocket', 'sniper', 'engineer']) for (const h of ['', 'h', 'd']) { const m = new THREE.InstancedMesh(h === 'h' ? headlessGeo(t, k) : soldierGeo(t, k, h !== 'd'), VOXM, MAXI); m.count = 0; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; scene.add(m); bodyIM[t + k + h] = m; }
   const l = new THREE.InstancedMesh(legGeo(t), VOXM, MAXI * 2); l.count = 0; l.castShadow = true; l.frustumCulled = false; scene.add(l); legIM.push(l);
 }
-// rings under every unit, so the sides read at a glance from high up; health bars over the hurt
+// rings under every unit, so the sides read at a glance from high up
 const ringIM = new THREE.InstancedMesh(new THREE.RingGeometry(.78, 1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: .6, depthWrite: false, toneMapped: false }), MAXI * 2);
 ringIM.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAXI * 2 * 3), 3); ringIM.count = 0; ringIM.frustumCulled = false; ringIM.renderOrder = 2; scene.add(ringIM);
-const barGeo = new THREE.PlaneGeometry(1, .14);
-const barBack = new THREE.InstancedMesh(barGeo, new THREE.MeshBasicMaterial({ color: 0x15181c, transparent: true, opacity: .7, depthWrite: false, toneMapped: false }), MAXI * 2);
-const barFill = new THREE.InstancedMesh(barGeo, new THREE.MeshBasicMaterial({ toneMapped: false, depthWrite: false, transparent: true }), MAXI * 2);
 // rank chevrons over a ranked squad's leader, gold, facing the camera; a star over a Veteran's
 const chevMat = new THREE.MeshBasicMaterial({ color: 0xf2c84b, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide });
 const chevIM = new THREE.InstancedMesh(new THREE.ShapeGeometry(new THREE.Shape([[-.22, .14], [0, 0], [.22, .14], [.22, .06], [0, -.08], [-.22, .06]].map(([x, y]) => new THREE.Vector2(x, y)))), chevMat, 300);
@@ -51,9 +48,6 @@ const starIM = new THREE.InstancedMesh(new THREE.ShapeGeometry(new THREE.Shape(A
 for (const m of [chevIM, starIM]) { m.count = 0; m.frustumCulled = false; m.renderOrder = 3; scene.add(m); }
 const chevSeen = new Set();
 export const chevCount = () => chevIM.count;
-barFill.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(MAXI * 2 * 3), 3);
-for (const b of [barBack, barFill]) { b.count = 0; b.frustumCulled = false; b.renderOrder = 3; scene.add(b); }
-barFill.renderOrder = 4;
 // a ghost of the squad about to be placed
 const ghostIM = new THREE.InstancedMesh(new THREE.RingGeometry(.55, 1, 28).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ transparent: true, opacity: .85, depthWrite: false, toneMapped: false }), 16);
 ghostIM.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(16 * 3), 3); ghostIM.count = 0; ghostIM.frustumCulled = false; ghostIM.renderOrder = 5; scene.add(ghostIM);
@@ -1152,7 +1146,7 @@ export function stepDead(dt) {
 
 export function draw() {
   const cnt = {}, lc = [0, 0]; for (const k in bodyIM) cnt[k] = 0;
-  let nr = 0, nb = 0, nc = 0, ns = 0; infList.length = 0; chevSeen.clear();
+  let nr = 0, nc = 0, ns = 0; infList.length = 0; chevSeen.clear();
   const camQ = camera.quaternion;
   for (const u of units) {
     if (u.kind === 'inf') {
@@ -1187,13 +1181,6 @@ export function draw() {
       for (let i = 0; i < u.vetRank; i++) chevIM.setMatrixAt(nc++, M1.compose(V1.set(u.x, y0 + i * .17, u.z), camQ, S1.set(1, 1, 1)));
       if (u.vetRank === 3 && ns < 100) starIM.setMatrixAt(ns++, M1.compose(V1.set(u.x, y0 + 3 * .17 + .14, u.z), camQ, S1.set(1, 1, 1)));
     }
-    if (u.alive && u.hp < u.T.hp && nb < MAXI * 2) {
-      const w = u.kind === 'inf' ? .7 : 2.2, f = Math.max(0, u.hp / u.T.hp), hy = u.y + (u.kind === 'inf' ? 2.05 : 2.6);
-      V1.set(u.x, hy, u.z); barBack.setMatrixAt(nb, M1.compose(V1, camQ, S1.set(w + .06, 1.4, 1)));
-      V2.set(-(1 - f) * w / 2, 0, .01).applyQuaternion(camQ); V1.add(V2);
-      barFill.setMatrixAt(nb, M1.compose(V1, camQ, S1.set(w * f, 1, 1)));
-      C1.setRGB(f > .5 ? 1.6 - f : 1, f > .5 ? 1 : f * 2, .15); barFill.setColorAt(nb++, C1);
-    }
   }
   for (const k in bodyIM) { bodyIM[k].count = cnt[k]; bodyIM[k].instanceMatrix.needsUpdate = true; }
   for (let t = 0; t < 2; t++) { legIM[t].count = lc[t]; legIM[t].instanceMatrix.needsUpdate = true; }
@@ -1202,7 +1189,6 @@ export function draw() {
   for (const m of gibIM.values()) { m.visible = m.count > 0; m.instanceMatrix.needsUpdate = true; }
   chevIM.count = nc; starIM.count = ns; chevIM.instanceMatrix.needsUpdate = starIM.instanceMatrix.needsUpdate = true;
   ringIM.count = nr; ringIM.instanceMatrix.needsUpdate = true; if (nr) ringIM.instanceColor.needsUpdate = true;
-  barBack.count = barFill.count = nb; barBack.instanceMatrix.needsUpdate = barFill.instanceMatrix.needsUpdate = true; if (nb) barFill.instanceColor.needsUpdate = true;
 }
 export function setRings(o) { ringIM.material.opacity = o; }
 function syncModel(u) { if (u.model) { u.model.g.position.set(u.x, u.y, u.z); u.model.g.rotation.y = u.h; } }

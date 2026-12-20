@@ -92,13 +92,13 @@ module.exports = async (page, t) => {
   const inSkirmish = await page.evaluate(async () => (await import('./js/rts/frontline.js')).front.mesh.visible);
   t.ok(!inBattleMode && inSkirmish, `onlyInBattle: hidden in a plain battle, shown in a skirmish: ${inBattleMode} ${inSkirmish}`);
 
-  // underTheRest: the ground overlay is drawn before every other see-through layer (smoke, rings, bars, routes)
+  // underTheRest: the ground overlay is drawn before every other see-through layer (smoke, rings, chevrons, routes)
   const under = await page.evaluate(async () => {
     const F = await import('./js/rts/frontline.js'), R = await import('./js/render.js'), me = F.front.mesh.renderOrder, over = [];
     R.scene.traverse(o => { const m = o.material; if (o !== F.front.mesh && m && !Array.isArray(m) && m.transparent && o.renderOrder <= me) over.push(o.type + ':' + o.renderOrder); });
     return { me, over };
   });
-  t.ok(!under.over.length, `underTheRest: smoke, unit rings, bars and routes draw over the line: ${JSON.stringify(under)}`);
+  t.ok(!under.over.length, `underTheRest: smoke, unit rings, chevrons and routes draw over the line: ${JSON.stringify(under)}`);
 
   // gToggles (Ctrl+G and Cmd+G are the browser's find-next: left alone)
   const isOn = () => page.evaluate(async () => (await import('./js/rts/frontline.js')).front.on);

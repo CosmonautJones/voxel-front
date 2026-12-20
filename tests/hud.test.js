@@ -128,4 +128,16 @@ async function panels(page,t) {
     return edge && getComputedStyle(document.querySelector('#brief')).backgroundColor==='rgba(0, 0, 0, 0)' &&
       getComputedStyle(document.querySelector('#bDeploy')).backgroundColor===getComputedStyle(document.querySelector('#req')).color;
   }),'campaignEdges');
+
+  // noHealthBars: a hurt soldier carries no bar over his head (the player found them distracting)
+  const bars=await page.evaluate(async()=>{
+    const A=RTS.actions,R=await import('./js/render.js');
+    if(RTS.G.phase!=='setup')A.edit(); A.setMode(0); A.setMap(2); A.clearSide(0); A.clearSide(1);
+    RTS.place('rifle',0,14,50); RTS.place('rifle',1,88,86); A.fight(); RTS.tick(1/30,2);
+    for(const u of RTS.units){u.cd=99; u.hp=u.T.hp*.4;}
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+    const shown=[]; R.scene.traverse(o=>{const g=o.geometry?.parameters; if(o.isInstancedMesh&&o.count>0&&g&&g.width===1&&Math.abs(g.height-.14)<1e-6)shown.push(o.count);});
+    return {hurt:RTS.units.filter(u=>u.alive&&u.hp<u.T.hp).length,shown};
+  });
+  t.ok(bars.hurt>0&&!bars.shown.length,`noHealthBars: hurt men, no bars drawn: ${JSON.stringify(bars)}`);
 }

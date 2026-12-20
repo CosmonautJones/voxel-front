@@ -96,7 +96,7 @@ for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) { const k = j * V + i; p
 for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const a = j * V + i; idx.push(a, a + V, a + 1, a + 1, a + V, a + V + 1); }
 geo.setAttribute('position', new THREE.BufferAttribute(pos, 3)); geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2)); geo.setIndex(idx);
 geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(MAP_M / 2, 0, MAP_M / 2), MAP_M);
-const mesh = new THREE.Mesh(geo, mat); mesh.renderOrder = -1;   // first of the see-through layers: smoke, unit rings, bars and routes draw over it mesh.visible = false; mesh.frustumCulled = false;
+const mesh = new THREE.Mesh(geo, mat); mesh.renderOrder = -1;   // first of the see-through layers: smoke, unit rings, chevrons and routes draw over it mesh.visible = false; mesh.frustumCulled = false;
 scene.add(mesh);
 
 export const front = { on: true, mesh, uploads: 0 };
