@@ -158,3 +158,4 @@ yours until retaken". Design: `docs/superpowers/specs/2026-12-19-front-line-desi
   `boxDrag` in `tests/mobile.test.js` drives a real touch drag through the DevTools protocol.
 - Add squad still appears only once a squad is selected: tap one squad, press Add squad, drag over the rest.
 - After both: quick set 167 passed, 0 failed; mobile 22 passed, 0 failed.
+- Full suite at `81e7c84`: 705 passed, 0 failed, three at a time (46 min).
