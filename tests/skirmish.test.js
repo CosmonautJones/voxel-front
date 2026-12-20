@@ -5,11 +5,16 @@ module.exports = async (page, t) => {
   // modeRow: Skirmish hides the budget and Auto-fill / Clear and keeps the maps and conditions; Battle brings them back
   await page.evaluate(() => { const A = RTS.actions; if (RTS.G.phase !== 'setup') A.edit(); A.setMap(0); A.setMode(1); });
   await page.waitForTimeout(150);
+  t.ok(!await vis('maps') && !await vis('conds'), 'setup starts with menu collapsed');
+  await page.click('#hub');
+  await page.click('#rules summary');
   const sk = { budgets: await vis('budgets'), auto: await vis('auto'), clear: await vis('clear'), maps: await vis('maps'), conds: await vis('conds'), modes: await vis('modes'), mode: await page.evaluate(() => RTS.G.mode) };
-  await page.evaluate(() => RTS.actions.setMode(0)); await page.waitForTimeout(150);
+  await page.click('#modes [data-mode="0"]'); await page.waitForTimeout(150);
   const bt = { budgets: await vis('budgets'), auto: await vis('auto'), clear: await vis('clear'), mode: await page.evaluate(() => RTS.G.mode), units: await page.evaluate(() => RTS.units.length) };
   t.ok(sk.mode === 'skirmish' && !sk.budgets && !sk.auto && !sk.clear && sk.maps && sk.conds && sk.modes, `modeRow: skirmish ${JSON.stringify(sk)}`);
   t.ok(bt.mode === 'battle' && bt.budgets && bt.auto && bt.clear && bt.units === 0, `modeRow: battle ${JSON.stringify(bt)}`);
+
+  await page.click('#closeHub');
 
   // hqStands: each side has an HQ, a building with a door inside its own zone, and 2 rifle squads and an engineer
   // squad beside it; units can't be dropped by hand

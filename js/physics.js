@@ -8,7 +8,7 @@ import { S, pl, mission, hero, hooks } from './state.js';
 import { scene, camera, boxGeo, solidMat } from './render.js';
 import { boom, boomThrottled, playMatImpact, playMatBatch, sample } from './audio.js';
 import {
-  W, inst, idx, seenHas, seenSet, seenClr, LS, LAYERS, tX0, tX1, tZ0, tZ1,
+  W, integrity, inst, idx, seenHas, seenSet, seenClr, LS, LAYERS, tX0, tX1, tZ0, tZ1,
   HOFF, NB, addVox, delVox, placeRubble, layerOf, matter,
 } from './world.js';
 import { emit, shed, puff } from './fx.js';
@@ -39,7 +39,7 @@ export function sectionStress(lo, hi, Wmass, cx, cz) {   // fills bearS[lo..hi) 
     for (let j = lo; j < hi; j++) if (bearS[j] >= 0) {
       const v = bearV[j], sg = Wmass / n + Wmass * (ga * (v % NX + .5 - mx) + gb * (((v / NX) | 0) % NZ + .5 - mz));
       if (sg < 0) { if (it < 3) { bearS[j] = -1; drop++; } else bearS[j] = 0; }
-      else { const r = sg / (BEAR[mat[v]] * STRENGTH); bearS[j] = r; if (r > peak) peak = r; }
+      else { const r = sg / (BEAR[mat[v]] * STRENGTH * integrity(mat[v], W.hp[v])); bearS[j] = r; if (r > peak) peak = r; }
     }
     if (!drop) break;
   }
@@ -332,6 +332,7 @@ export function fracture(c, P, speed) {
       nc[j * 3] = C[v * 3]; nc[j * 3 + 1] = C[v * 3 + 1]; nc[j * 3 + 2] = C[v * 3 + 2];
     }
     const p = spawnChunk(pos, q, nl, nm, nh, nc, m, m > n * .5 ? c.gen : c.gen + 1);
+    p.landed = c.landed;
     tv.copy(p.mesh.position).sub(pos); p.vel.copy(c.om).cross(tv).add(c.vel);
     tv2.copy(p.mesh.position).set(p.mesh.position.x - px, p.mesh.position.y - py, p.mesh.position.z - pz);
     const loose = Math.min(1, 90 / m);   // small pieces are flung; big ones carry on with the parent's motion, so a tower keeps toppling
@@ -446,14 +447,15 @@ export function stepChunk(c, dt) {
       if (s >= 0) {
         const ms = mat[s];
         if (ms) {
-          if (F > CAP[ms] * (.6 + .8 * hash3(s, 5, 9))) {
-            resist += CAP[ms]; broke++; chunkMatCnt[ms]++;
+          const capacity = CAP[ms] * integrity(ms, W.hp[s]);
+          if (F > capacity * (.6 + .8 * hash3(s, 5, 9))) {
+            resist += capacity; broke++; chunkMatCnt[ms]++;
             if (Math.random() < .06) puff((s % NX + .5) * VS, (((s / NXZ) | 0) + .5) * VS, ((((s / NX) | 0) % NZ) + .5) * VS, 2, .5, 1.3);
             shed(s, 2, v.x * .3, v.y * .3, v.z * .3, .5); delVox(s); S.structDirty = true;
           } else { remaining++; keyed++; }
         }
       } else remaining++;
-      if (F > CAP[c.M[k]] * rnd * 1.15) { kills[nk++] = k; chunkMatCnt[c.M[k]]++; }
+      if (F > CAP[c.M[k]] * integrity(c.M[k], c.H[k]) * rnd * 1.15) { kills[nk++] = k; chunkMatCnt[c.M[k]]++; }
     }
     if (vn < 0) {
       const j = remaining ? -1.12 * vn * meff : Math.min(resist * TAU * .35, -vn * meff * .9);
@@ -470,6 +472,11 @@ export function stepChunk(c, dt) {
       if (vn < -1.2) c.dv += j / c.mass;
       if (vn < -1.2) {
         const d = tP.distanceTo(camera.position), e2 = Math.min(1, c.mass * -vn / 3000);
+        // Fire once on the first heavy contact, not once per bounce or child fragment.
+        if (!c.landed && c.gen === 0 && n >= 140 && e2 > .24) {
+          c.landed = true;
+          hooks.collapseImpact(tP, e2, v.x, v.z);
+        }
         S.shake = Math.min(.05, S.shake + e2 * .05 / (1 + d * .15));
         boomThrottled(Math.min(.7, (.1 + e2) / (1 + d * .08)), 500 - 300 * e2, .25 + e2 * .9, 70, tP, 0);
         if (broke || nk) playMatBatch(chunkMatCnt, tP, clampv(e2, 0.3, 1));

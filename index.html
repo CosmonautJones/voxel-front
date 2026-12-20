@@ -17,11 +17,11 @@
   [hidden]{display:none !important}
   button{font:inherit;letter-spacing:inherit;color:inherit;cursor:pointer;border:0;background:none;padding:0}
   kbd{font:inherit;font-size:.82em;padding:0 5px;border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;background:rgba(var(--ink),.5);color:var(--mute)}
-  .panel{position:fixed;background:var(--glass);-webkit-backdrop-filter:blur(14px) saturate(1.3);backdrop-filter:blur(14px) saturate(1.3);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 10px 40px rgba(0,0,0,.25)}
+  .panel{position:fixed;background:rgba(var(--ink),.8);border:1px solid var(--line);border-radius:var(--r);box-shadow:0 10px 40px rgba(0,0,0,.25)}   /* no frosted glass: a card only where one is wanted */
+  /* the edges: shading from the screen's top and bottom so the type on them reads over any map */
+  .shade{position:fixed;left:0;right:0;pointer-events:none} #shadeT{top:0;height:130px;background:linear-gradient(rgba(10,12,16,.5),rgba(10,12,16,.18) 55%,transparent)} #shadeB{bottom:0;height:150px;background:linear-gradient(transparent,rgba(10,12,16,.22) 45%,rgba(10,12,16,.55))}
+  .ts{text-shadow:0 1px 2px rgba(0,0,0,.75),0 0 12px rgba(0,0,0,.45)}
   h2{margin:0 0 6px;font-size:12px;font-weight:600;letter-spacing:.16em;text-transform:uppercase;color:var(--mute)}
-  .seg{display:flex;gap:4px;padding:3px;border-radius:10px;background:rgba(0,0,0,.22)} #conds{margin-top:6px}
-  .seg button{flex:1;height:30px;border-radius:8px;color:var(--mute);font-weight:600;transition:background .15s,color .15s}
-  .seg button:hover{color:var(--chalk)} .seg button.on{background:rgba(244,241,232,.14);color:var(--chalk)}
 
   /* brand */
   #brand{position:fixed;left:max(18px,env(safe-area-inset-left));top:14px;pointer-events:none;text-shadow:0 2px 14px rgba(0,0,0,.35)}
@@ -29,58 +29,75 @@
   #brand span{font-size:13px;letter-spacing:.3em;text-transform:uppercase;color:rgba(244,241,232,.8)}
   #brand i{font-style:normal;text-transform:none;letter-spacing:.08em;color:rgba(244,241,232,.55)}
 
-  /* the army panel */
-  #army{left:max(14px,env(safe-area-inset-left));top:74px;width:300px;max-height:calc(100% - 180px);overflow:auto;padding:14px;display:flex;flex-direction:column;gap:14px;scrollbar-width:thin}
-  #sides{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .side{display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 6px;padding:9px 10px;border-radius:11px;background:rgba(0,0,0,.2);border:1px solid transparent;text-align:left;transition:border-color .15s,background .15s}
-  .side b{font-size:18px;font-weight:700} .side span{font-size:12.5px;color:var(--mute);text-align:right}
-  .side i{grid-column:1/-1;height:4px;border-radius:2px;background:rgba(244,241,232,.12);overflow:hidden} .side i s{display:block;height:100%;transition:width .25s}
-  .side em{grid-column:1/-1;font-style:normal;font-size:12.5px;color:var(--mute)}
+  /* the menu, top left, without a box: the mode as tabs, then the field, the light, the difficulty and the budget as chips */
+  #army{position:fixed;left:max(18px,env(safe-area-inset-left));top:78px;width:300px;display:flex;flex-direction:column;gap:9px;max-height:calc(100% - 200px);overflow:auto;scrollbar-width:none}
+  .tabs{display:flex;gap:16px} .tabs button{padding:2px 0 3px;font-size:19px;font-weight:700;letter-spacing:.04em;color:rgba(244,241,232,.62);border-bottom:2px solid transparent} .tabs button:hover{color:var(--chalk)} .tabs button.on{color:var(--chalk);border-color:var(--gold)}
+  .chips{display:flex;flex-wrap:wrap;gap:5px} .chips button{height:25px;padding:0 10px;border-radius:13px;font-size:14px;font-weight:600;color:rgba(244,241,232,.72);background:rgba(10,12,16,.32);border:1px solid rgba(244,241,232,.12)}
+  .chips button:hover{color:var(--chalk);border-color:rgba(244,241,232,.3)} .chips button.on{color:#2a1d05;background:var(--chalk);border-color:var(--chalk);text-shadow:none}
+  #shadeL{top:0;bottom:0;left:0;right:auto;width:360px;background:linear-gradient(90deg,rgba(10,12,16,.42),rgba(10,12,16,.14) 60%,transparent)} body:not([data-phase=setup]) #shadeL{display:none}
+  /* the two sides, at the top in setup: each end its name, units and spend, a line between; click one to pick it */
+  #armiesBox{position:fixed;top:12px;left:50%;transform:translateX(-50%);width:min(760px,calc(100% - 700px));min-width:420px;display:flex;flex-direction:column;align-items:center;gap:4px}
+  #sides{width:100%;display:grid;grid-template-columns:1fr 1fr;gap:0}
+  .side{display:grid;grid-template-columns:auto 1fr;align-items:baseline;gap:0 10px;padding:0 0 6px;text-align:left;position:relative}
+  .side.red{grid-template-columns:1fr auto;text-align:right} .side.red b{order:2} .side.red span{order:1}
+  .side b{font-size:26px;font-weight:800;line-height:1} .side span{font-size:14px;color:rgba(244,241,232,.75)}
+  .side i{grid-column:1/-1;height:4px;margin-top:5px;background:rgba(244,241,232,.16);overflow:hidden} .side.red i{direction:rtl} .side i s{display:block;height:100%;transition:width .25s}
+  .side em{grid-column:1/-1;font-style:normal;font-size:13.5px;color:rgba(244,241,232,.75);margin-top:3px}
   .side.blue b{color:var(--blue)} .side.blue i s{background:var(--blue)} .side.red b{color:var(--red)} .side.red i s{background:var(--red)}
-  .side.on{background:rgba(244,241,232,.08)} .side.blue.on{border-color:var(--blue)} .side.red.on{border-color:var(--red)}
-  #cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-  .card{position:relative;display:flex;flex-direction:column;align-items:stretch;gap:2px;padding:6px 6px 8px;border-radius:12px;background:rgba(0,0,0,.2);border:1px solid transparent;text-align:left;transition:transform .12s,border-color .15s,background .15s}
-  .card:hover{transform:translateY(-1px);background:rgba(244,241,232,.06)}
-  .card.on{border-color:var(--side);background:rgba(244,241,232,.08);box-shadow:0 0 0 3px color-mix(in srgb,var(--side) 25%,transparent)}
-  .card img{width:100%;aspect-ratio:1;border-radius:8px;display:block;background:#1d242c}
-  .card .nm{font-size:16px;font-weight:700;margin-top:4px} .card .ct{position:absolute;top:10px;right:10px;padding:1px 7px;border-radius:9px;background:rgba(var(--ink),.8);color:var(--gold);font-weight:700;font-size:14px}
-  .card .bl{font-size:12.5px;line-height:1.15;color:var(--mute)} .card kbd{position:absolute;top:10px;left:10px}
+  .side:not(.on){opacity:.6} .side:hover{opacity:1} .side.on::after{content:'';position:absolute;bottom:-3px;width:8px;height:8px;border-radius:50%;background:currentColor} .side.blue.on::after{left:0;color:var(--blue)} .side.red.on::after{right:0;color:var(--red)}
+  #sideRow{display:flex;gap:12px;align-items:center} #sideRow button{font-size:14px;font-weight:700;color:rgba(244,241,232,.75);padding:2px 4px} #sideRow button:hover{color:var(--chalk)}
+  /* the tray, along the bottom: a row of unit chips, FIGHT at its end */
+  #tray{position:fixed;left:50%;bottom:max(14px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;align-items:flex-end;gap:16px;max-width:calc(100% - 120px)}
+  #deployBox{min-width:0} #cards{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-top:8px}
+  .card{position:relative;flex:none;display:grid;grid-template-columns:46px auto;grid-template-rows:auto auto;column-gap:8px;align-items:center;width:150px;padding:5px 10px 5px 5px;border-radius:12px;background:rgba(10,12,16,.55);border:1px solid rgba(244,241,232,.1);text-align:left;transition:transform .12s,border-color .15s,background .15s}
+  .card:hover{transform:translateY(-2px);background:rgba(10,12,16,.7)}
+  .card.on{border-color:var(--side);box-shadow:0 0 0 2px color-mix(in srgb,var(--side) 35%,transparent);transform:translateY(-4px)}
+  .card img{grid-row:1/3;width:46px;height:46px;border-radius:8px;display:block;background:#1d242c;object-fit:cover}
+  .card .nm{font-size:15px;font-weight:700;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .card .ct{color:var(--gold);font-weight:700;font-size:13.5px}
+  .card .bl{display:none} .card kbd{position:absolute;top:-8px;left:-4px;font-size:11px;padding:0 4px;background:rgba(10,12,16,.85)}
   .card.poor{opacity:.45}
-  .card.wide{grid-column:1/-1;display:grid;grid-template-columns:52px 1fr;column-gap:10px;align-items:center;padding:6px 8px}
-  .card.wide img{grid-row:1/3;width:52px} .card.wide .nm{margin:0} .card.wide kbd{left:auto;right:10px;top:8px}
   #undo{display:none;height:40px;padding:0 22px;border-radius:20px;background:var(--glass);border:1px solid var(--line);font-size:17px;font-weight:600}
   @media (pointer:coarse){body[data-sel] #undo{display:block}}
-  #plans,#withdraw{height:26px;padding:0 10px;border-radius:7px;background:rgba(0,0,0,.25);color:var(--mute);font-weight:600} #plans.on{background:rgba(244,241,232,.15);color:var(--chalk)}
+  #plans,#withdraw{height:24px;padding:0 9px;border-radius:6px;color:rgba(244,241,232,.6);font-weight:700;font-size:14px;border:1px solid rgba(244,241,232,.2)} #plans:hover,#withdraw:hover{color:var(--chalk)} #plans.on{color:var(--gold);border-color:var(--gold)}
   .row{display:flex;gap:8px} .row button.act{flex:1;height:34px;border-radius:9px;background:rgba(244,241,232,.1);font-weight:600} .row button.act:hover{background:rgba(244,241,232,.18)}
-  #army .tip{font-size:13px;color:var(--mute);line-height:1.35}
+  .tip{font-size:13.5px;color:var(--mute);line-height:1.4;margin-bottom:8px;max-width:520px}
 
   /* fight */
-  #go{position:fixed;left:50%;bottom:max(22px,env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
-  #fight{height:56px;padding:0 54px;border-radius:28px;background:linear-gradient(180deg,#ffd36b,#f2a91c);color:#2a1d05;font-size:26px;font-weight:800;letter-spacing:.14em;box-shadow:0 8px 30px rgba(242,169,28,.45),inset 0 -3px 0 rgba(0,0,0,.18);transition:transform .12s,filter .15s}
+  #go{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;text-align:center;flex:none}
+  #fight{height:52px;padding:0 40px;border-radius:26px;background:linear-gradient(180deg,#ffd36b,#f2a91c);color:#2a1d05;font-size:26px;font-weight:800;letter-spacing:.14em;box-shadow:0 8px 30px rgba(242,169,28,.45),inset 0 -3px 0 rgba(0,0,0,.18);transition:transform .12s,filter .15s}
   #fight:hover{transform:translateY(-2px);filter:brightness(1.06)} #fight:disabled{filter:grayscale(1) brightness(.75);box-shadow:none;cursor:default;transform:none}
-  #fightHint{font-size:14px;color:var(--chalk);text-shadow:0 1px 8px rgba(0,0,0,.5)}
+  #fightHint{position:absolute;bottom:100%;margin-bottom:8px;width:max-content;max-width:480px;font-size:14px;color:var(--chalk);text-shadow:0 1px 3px rgba(0,0,0,.8),0 0 10px rgba(0,0,0,.5)}
 
   /* battle bar */
-  #bar{top:14px;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:14px;padding:8px 14px}
-  #bar .n{min-width:34px;font-size:22px;font-weight:700;text-align:center} #n0{color:var(--blue)} #n1{color:var(--red)}
-  #sbar{position:relative;display:flex;width:min(34vw,360px);height:10px;border-radius:5px;overflow:hidden;background:rgba(0,0,0,.3)}
-  #sb0{background:linear-gradient(90deg,#3a76d8,var(--blue));transition:width .5s} #sb1{background:linear-gradient(90deg,var(--red),#d8452a);transition:width .5s;margin-left:auto}
-  #clock{font-size:18px;font-weight:600;color:var(--mute);min-width:44px;text-align:center}
-  #speed{display:flex;gap:3px;padding:3px;border-radius:9px;background:rgba(0,0,0,.25)} #speed button{min-width:34px;height:26px;border-radius:7px;color:var(--mute);font-weight:600} #speed button.on{background:rgba(244,241,232,.15);color:var(--chalk)}
-  #feed{position:fixed;right:max(16px,env(safe-area-inset-right));top:74px;display:flex;flex-direction:column;gap:5px;align-items:flex-end;pointer-events:none}
-  #feed div{padding:4px 11px;border-radius:11px;background:var(--glass);border-left:3px solid;font-size:14.5px;animation:in .3s ease-out} #feed .blue{border-color:var(--blue)} #feed .red{border-color:var(--red)}
+  /* the top strip: blue's end, the line between the two sides with the clock and speed under it, red's end; no box */
+  #bar{position:fixed;top:10px;left:50%;transform:translateX(-50%);width:min(820px,calc(100% - 420px));display:grid;grid-template-columns:auto 1fr auto;align-items:start;gap:14px}
+  #bar .end{display:flex;flex-direction:column;align-items:flex-start;line-height:1} #bar .end.red{align-items:flex-end}
+  #bar .cap{display:block;width:64px;height:4px;margin-top:4px;border-radius:2px;background:rgba(255,255,255,.18);overflow:hidden} #bar .cap[hidden]{display:none} #bar .cap s{display:block;height:100%;width:0;background:#f2c230} #bar .end.red .cap s{margin-left:auto}
+  #bar .n{font-size:30px;font-weight:800;letter-spacing:.02em} #n0{color:var(--blue)} #n1{color:var(--red)}
+  #bar .mid{display:flex;flex-direction:column;align-items:center;gap:7px;padding-top:12px}
+  #sbar{position:relative;display:flex;width:100%;height:4px;border-radius:2px;overflow:hidden;background:rgba(244,241,232,.18);box-shadow:0 1px 4px rgba(0,0,0,.4)}
+  #sb0{background:var(--blue);transition:width .5s} #sb1{background:var(--red);transition:width .5s;margin-left:auto}
+  #bar .ctl{display:flex;align-items:center;gap:10px}
+  #clock{font-size:20px;font-weight:700;min-width:44px;text-align:center}
+  #speed{display:flex;gap:1px} #speed button{min-width:28px;height:24px;border-radius:6px;color:rgba(244,241,232,.6);font-weight:700;font-size:14px} #speed button:hover{color:var(--chalk)} #speed button.on{color:var(--gold)}
+  #feed{position:fixed;right:max(18px,env(safe-area-inset-right));top:86px;display:flex;flex-direction:column;gap:3px;align-items:flex-end;pointer-events:none}
+  #feed div{position:relative;padding:1px 0 1px 12px;font-size:14.5px;animation:in .3s ease-out} #feed div::before{content:'';position:absolute;left:0;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%} #feed .blue::before{background:var(--blue)} #feed .red::before{background:var(--red)}
   @keyframes in{from{opacity:0;transform:translateX(12px)}}
 
   /* view controls */
-  #view{right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));display:flex;align-items:center;gap:10px;padding:8px 12px}
+  #gear{position:fixed;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:rgba(244,241,232,.75);font-size:22px;line-height:1} #gear:hover,#gear.on{color:var(--chalk)} #gear.on{background:rgba(var(--ink),.6)}
+  #view{right:max(14px,env(safe-area-inset-right));bottom:calc(max(14px,env(safe-area-inset-bottom)) + 48px);display:flex;align-items:center;gap:10px;padding:8px 12px}
   #view label{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--mute)}
   #view input{width:110px;accent-color:var(--gold)}
   #view button{height:28px;padding:0 10px;border-radius:8px;background:rgba(244,241,232,.08);font-weight:600;font-size:14px} #view button.on{background:var(--gold);color:#2a1d05}
-  #keys{right:max(14px,env(safe-area-inset-right));bottom:64px;padding:12px 14px;font-size:14px;line-height:1.6;color:var(--mute)} #keys b{color:var(--chalk);font-weight:600}
+  #keys{right:max(14px,env(safe-area-inset-right));bottom:112px;padding:12px 14px;font-size:14px;line-height:1.6;color:var(--mute)} #keys b{color:var(--chalk);font-weight:600}
 
   /* message and stats */
-  #box{position:fixed;border:1.5px dashed rgba(244,241,232,.85);background:rgba(244,241,232,.08);border-radius:3px;pointer-events:none;z-index:5}
-  #msg{position:fixed;left:50%;top:22%;transform:translateX(-50%);padding:8px 18px;border-radius:20px;background:var(--glass);font-size:19px;font-weight:600;opacity:0;transition:opacity .4s;pointer-events:none;white-space:nowrap}
+  #box{position:fixed;border:1px solid #afffe2;background:rgba(72,222,170,.12);box-shadow:0 0 0 1px #10292188,inset 0 0 12px #50efb526;border-radius:2px;pointer-events:none;z-index:5}
+  #msg{position:fixed;left:50%;bottom:15%;transform:translateX(-50%);padding:4px 10px;font-size:19px;font-weight:600;letter-spacing:.01em;opacity:0;transition:opacity .4s;pointer-events:none;white-space:nowrap;text-shadow:0 1px 2px rgba(0,0,0,.7),0 0 14px rgba(0,0,0,.55)}
+  #msg.pinned{left:0;top:0;bottom:auto;font-size:16px;padding:0 0 14px}   /* over its place: a short stem down to the point */
+  #msg.pinned::after{content:'';position:absolute;left:50%;bottom:0;width:1.5px;height:11px;background:rgba(244,241,232,.75);box-shadow:0 0 3px rgba(0,0,0,.6)}
+  #msg.away{opacity:0!important}
   #stats{position:fixed;left:50%;bottom:4px;transform:translateX(-50%);font-size:12px;color:rgba(244,241,232,.8);text-shadow:0 1px 3px #000;pointer-events:none}
 
   /* result */
@@ -91,16 +108,16 @@
   #endc p{margin:0 0 16px;color:var(--mute);letter-spacing:.2em;font-size:12px;text-transform:uppercase}
   #endS{display:grid;gap:6px;margin-bottom:20px} #endS div{display:flex;justify-content:space-between;padding:6px 10px;border-radius:8px;background:rgba(0,0,0,.2);font-size:16px} #endS span{color:var(--mute)} #endS small{color:var(--mute);font-size:.8em}
   #endc .row button{flex:1;height:42px;border-radius:11px;font-size:18px;font-weight:700}
-  #again, #cont{background:linear-gradient(180deg,#ffd36b,#f2a91c);color:#2a1d05} #edit, #retry{background:rgba(244,241,232,.12)}
+  #again, #cont{background:linear-gradient(180deg,#ffd36b,#f2a91c);color:#2a1d05} #edit, #retry, #rand{background:rgba(244,241,232,.12)}
 
   /* boot */
   #boot{position:fixed;inset:0;display:grid;place-items:center;background:#25303a;transition:opacity .9s;z-index:9}
-  #boot.gone{opacity:0;pointer-events:none}
+  #boot.gone{opacity:0;pointer-events:none} body[data-phase=battle] #boot.gone{display:none}
   #boot div{text-align:center} #boot b{display:block;font-size:44px;font-weight:800;letter-spacing:.08em} #boot span{color:var(--mute);letter-spacing:.3em;text-transform:uppercase;font-size:13px}
 
   /* phases */
-  body:not([data-phase=setup]) #army, body:not([data-phase=setup]) #go{display:none}
-  body[data-phase=setup] #bar, body[data-phase=setup] #feed{display:none}
+  body:not([data-phase=setup]) #army, body:not([data-phase=setup]) #tray, body:not([data-phase=setup]) #armiesBox{display:none}
+  body[data-phase=setup] #bar, body[data-phase=setup] #feed{display:none} body:not([data-phase=setup]) #brand{display:none}
   body[data-mode=skirmish] #deployBox, body[data-mode=skirmish] #budgetBox, body[data-mode=skirmish] #sideRow, body[data-mode=skirmish] #sbar{display:none}
   .sktip, body[data-mode=skirmish] .tip:not(.sktip){display:none} body[data-mode=skirmish] .sktip{display:block}
   #buildbar{bottom:18px;left:50%;transform:translateX(-50%);padding:8px 12px 10px} #buildbar h2{margin:0 0 6px} #buildbar h2 small{opacity:.55;font-weight:500;margin-left:6px}
@@ -113,10 +130,10 @@
   #pkinds b{font-size:15px} #pkinds small{font-size:12px;color:var(--mute)} #pkinds .pb{position:absolute;left:8px;right:8px;bottom:4px;height:3px;border-radius:2px;background:rgba(255,255,255,.12);overflow:hidden}
   #pkinds .pb i{display:block;height:100%;width:0;background:var(--blue)} #pkinds .qn{position:absolute;top:5px;right:8px;font-weight:700;font-size:15px;color:var(--blue)}
   #prod .ptip{margin-top:6px;font-size:11.5px;color:var(--mute)}
-  #sups{display:none;gap:18px;font-size:15px;font-weight:700} body[data-mode=skirmish] #sups{display:flex}
-#objs{left:max(18px,env(safe-area-inset-left));top:74px;padding:9px 13px;font-size:12.5px;line-height:1.55;max-width:330px;pointer-events:none} #objs .done{color:#9be29b} #objs .done::after{content:' ✓'} #objs .bonus{color:var(--mute)} #objs .bonus.done{color:#e8cf7a} #objs .failed{text-decoration:line-through;opacity:.55}
+  #sup0,#sup1{display:none;font-size:16px;font-weight:700;margin-top:3px} body[data-mode=skirmish] #sup0, body[data-mode=skirmish] #sup1{display:block}
+#objs{position:fixed;left:max(18px,env(safe-area-inset-left));top:16px;font-size:15px;line-height:1.5;max-width:330px;pointer-events:none} #objs .done{color:#9be29b} #objs .done::after{content:' ✓'} #objs .bonus{color:var(--mute)} #objs .bonus.done{color:#e8cf7a} #objs .failed{text-decoration:line-through;opacity:.55}
 #companyP, #brief, #campBox, .cptip, #dRow, #retry, #cont{display:none}
-  body[data-camp] #maps, body[data-camp] #conds, body[data-camp] #armiesBox, body[data-camp] #budgetBox, body[data-camp] #sideRow, body[data-camp] .tip, body[data-camp] #again, body[data-camp] #edit{display:none}
+  body[data-camp] #scaleBox, body[data-camp] #maps, body[data-camp] #conds, body[data-camp] #armiesBox, body[data-camp] #budgetBox, body[data-camp] #sideRow, body[data-camp] .tip, body[data-camp] #again, body[data-camp] #edit, body[data-camp] #rand, body[data-mode=skirmish] #rand{display:none}
   #withdraw{display:none} body[data-camp][data-phase=battle] #withdraw{display:block} #withdraw.ask{background:var(--red);color:#fff}
   body[data-camp] #retry, body[data-camp] #cont{display:block} body[data-camp=camp] #army{max-height:calc(100% - 96px)}
   body[data-camp=camp] #campBox, body[data-camp=deploy] .tip.cptip{display:block} body[data-camp=deploy] #dRow{display:flex;margin-top:8px} body[data-camp][data-mode] #deployBox{display:none} body[data-camp=deploy][data-mode] #deployBox{display:block}
@@ -136,79 +153,540 @@
   #bTitle{margin:2px 0 10px;font-size:30px;font-weight:800;letter-spacing:.02em} #bText p{margin:0 0 8px;line-height:1.45;font-size:14.5px;font-style:italic;color:#e6e1d4}
   #bObjs{display:grid;gap:4px;margin-bottom:14px;font-size:14px} #bObjs .bonus{color:var(--mute)} #bObjs .meta{margin-top:6px;font-size:12px;color:var(--mute)}
   #brief .row button{height:38px;font-size:16px} #brief .row button.go{background:color-mix(in srgb,var(--blue) 45%,transparent)}
-  .card.placed{opacity:.5} .card.wide .ct{top:8px;right:10px} #endS .stars{color:var(--gold);letter-spacing:2px} #endS .stars s{text-decoration:none;opacity:.25}
-#diffs{display:none} body[data-mode=skirmish] #diffs, body[data-mode=campaign] #diffs{display:flex} #sup0{color:var(--blue)} #sup1{color:var(--red)} #sups small{font-weight:500;opacity:.7;margin-left:4px}
+  .card.placed{opacity:.5} .card.wide .ct{top:8px;right:10px} #endS .stars{color:var(--gold);letter-spacing:2px} #endS em.rec{font-style:normal;color:var(--gold);font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;margin-left:6px} #endS .stars s{text-decoration:none;opacity:.25}
+#diffs{display:none} body[data-mode=skirmish] #diffs, body[data-mode=campaign] #diffs{display:flex} #sup0{color:var(--blue)} #sup1{color:var(--red)} #sup0 small,#sup1 small{font-weight:500;opacity:.7;margin-left:4px}
   @media (max-width:760px){
     #companyP{left:8px;right:8px;width:auto;top:64px;max-height:32vh;padding:10px} #brief{left:8px;right:8px;width:auto;top:64px;max-height:calc(100% - 90px);overflow:auto}
-    #army{top:auto;bottom:96px;left:8px;right:8px;width:auto;max-height:42vh;padding:10px;gap:10px}
-    #cards{grid-template-columns:repeat(4,1fr)} .card .bl,.card kbd{display:none} .card .nm{font-size:13px} .card.wide{grid-template-columns:34px 1fr} .card.wide img{width:34px}
-    #brand b{font-size:22px} #view{display:none} #bar{gap:8px;padding:6px 10px} #sbar{width:28vw}
-    #fight{height:48px;padding:0 40px;font-size:22px}
+    #army{top:54px;left:8px;right:8px;width:auto;max-height:34vh;gap:6px} #shadeL{width:100%}
+    #armiesBox{top:auto;bottom:96px;min-width:0;width:calc(100% - 20px)} .side b{font-size:20px}
+    #tray{max-width:calc(100% - 16px);gap:8px} .card{width:118px;grid-template-columns:34px auto} .card img{width:34px;height:34px} .card kbd{display:none} .card .nm{font-size:13px}
+    #brand b{font-size:22px} #gear,#view{display:none} #bar{gap:8px;width:calc(100% - 20px)} #bar .n{font-size:24px}
+    #fight{height:44px;padding:0 22px;font-size:19px}
+  }
+  #prod.pinned,#sqLabel,.attackMark{position:fixed;left:0;top:0;bottom:auto;width:max-content}
+  #prod.pinned{max-width:95vw;z-index:3} #pkinds,#bkinds{overflow-x:auto}
+  #sqLabel,.attackMark{pointer-events:none;padding-bottom:7px;font-weight:800}
+  #sqLabel{font-size:14px;color:white} .attackMark{color:#ff5145;text-shadow:0 2px 4px #310301;font-size:24px}
+  .garrison{position:fixed;left:0;top:0;z-index:2;min-width:52px;padding:4px 8px;background:#102335ee;color:#fff;border:1px solid #78ccff;border-radius:6px;font-size:12px;font-weight:800;letter-spacing:.04em;box-shadow:0 2px 5px #0005;pointer-events:auto}
+  .garrison.red{border-color:#ff937f;background:#421e1eee}
+  .garrison.upper{margin-top:-27px}
+  .garrison.selected,.garrison:enabled:hover{color:#172738;background:#ffda82;border-color:#fff}
+  .garrison:disabled{cursor:default}
+  .pinned.away{visibility:hidden}
+  #buildbar{max-width:95vw;background:transparent;border:none;box-shadow:none;text-shadow:0 2px 4px black}
+  #bkinds button{background:rgba(var(--ink),.85);border-bottom:3px solid var(--blue)}
+  #keys{inset:50% auto auto 50%;transform:translate(-50%,-50%);display:grid;grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr));gap:18px;width:min(940px,94vw);max-height:90vh;overflow:auto;padding:34px 22px 22px;background:rgba(var(--ink),.96);z-index:9;line-height:1.9}
+  #box::before,#box::after{content:"";position:absolute;inset:-2px;border:2px solid white;clip-path:polygon(0 0,10px 0,10px 10px,0 10px,0 0,100% 0,100% 10px,calc(100% - 10px) 10px,calc(100% - 10px) 0,100% 0)}
+  #box::after{transform:rotate(180deg)}
+  #keys h2{color:var(--gold);margin:0 0 10px} #keys kbd{color:white;margin-right:4px} #keys p{line-height:1.35}
+  #closeKeys{position:absolute;right:12px;top:9px;color:var(--chalk)}
+  body:not([data-mode=skirmish]) #keys .sk,body[data-camp] #keys .sk,body:not([data-camp]) #keys .cp,body[data-camp] .setupOnly,body[data-mode=skirmish] .setupOnly{display:none}
+  body[data-camp=camp] #shadeL,body[data-camp=brief] #shadeL{width:min(600px,100vw);background:linear-gradient(90deg,rgba(10,14,21,.82),rgba(10,14,21,.55) 55%,transparent)}
+  body[data-camp=camp] #shadeB{height:250px;background:linear-gradient(transparent,rgba(10,14,21,.72))}
+  #stock{display:none;position:fixed;left:50%;top:20px;transform:translateX(-50%);font-weight:700;text-transform:uppercase;letter-spacing:.1em}
+  body[data-camp=camp] #stock{display:block}
+  #companyP,#brief{position:fixed}
+  body[data-camp=camp] #companyP{left:max(32vw,330px);bottom:12px;top:auto;right:68px;width:auto;max-height:43vh}
+  #company,#shop{display:flex;overflow:auto;gap:7px;scrollbar-width:thin}
+  #company .sq,#shop button{flex:none;background:rgba(var(--ink),.82);min-width:105px}
+  #company .sq{min-width:180px} #companyP h2{margin:5px 0}
+  #brief .row #bDeploy{background:var(--gold);color:#202619;font-weight:800}
+  @media(max-width:760px){#gear{display:block}#view{display:flex;max-width:95vw;overflow:auto}body[data-camp=camp] #companyP{left:8px;right:8px}body[data-camp=camp] #army{max-height:39vh}#stock{left:auto;right:10px;transform:none}}
+  #formation{position:fixed;right:16px;top:42%;padding:10px 15px;border:1px solid #fff4;border-radius:8px;background:rgba(13,20,27,.9);color:var(--gold);font-weight:700;z-index:4;pointer-events:auto}
+  #formation:hover{border-color:var(--gold)}
+  #view{flex-wrap:wrap;max-width:min(95vw,630px)}
+  #quality{font:inherit;color:var(--chalk);background:#252e38;border:1px solid #fff3;border-radius:6px;padding:4px}
+  #renderInfo{font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+  /* Match navigation shares a compact inset with the in-game controls. */
+  :root{--edge:max(14px,env(safe-area-inset-left),env(safe-area-inset-right));--top:max(12px,env(safe-area-inset-top));--floor:max(12px,env(safe-area-inset-bottom));--surface:rgba(15,22,30,.96)}
+  button:focus-visible,summary:focus-visible,select:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+  #hub,#gear,#touchGroup,#formation{position:fixed;background:#111923ed;color:var(--chalk);border:1px solid #fff3;border-radius:11px;box-shadow:0 4px 16px #0003;min-height:42px;z-index:5}
+  #hub{left:var(--edge);top:calc(var(--top) + 60px);display:flex;gap:10px;align-items:center;padding:0 14px;font-weight:700}
+  #hub span,#hub[aria-expanded=true],#gear.on,#touchGroup[aria-pressed=true]{color:var(--gold)}
+  #currentField{color:#c5ced9;border-left:1px solid #fff3;padding-left:10px;font-size:13px;font-weight:500}
+  #gear{display:grid;top:var(--top);right:var(--edge);bottom:auto;width:44px;height:44px}
+  body:not([data-phase=setup]) #hub,body:not([data-menu]):not([data-camp]) #army,body[data-camp] #hub,body[data-camp] #army .panelHead,body[data-camp] #openSettings,body[data-camp] #army .sub:first-of-type,body[data-camp] #rules h2,body[data-camp=deploy] #rules,body[data-mode=battle] #skillLabel,body:not([data-camp]) #shadeL{display:none}
+  #army,#view{background:var(--surface);border:1px solid #fff2;border-radius:16px;box-shadow:0 14px 52px #0005;padding:16px;width:min(340px,calc(100vw - 2 * var(--edge)));box-sizing:border-box;overflow:auto;overscroll-behavior:contain;color:var(--chalk);text-shadow:none;z-index:7}
+  #army{left:var(--edge);top:calc(var(--top) + 112px);max-height:calc(100% - var(--top) - 125px - var(--floor));gap:12px}
+  #view{display:grid;grid-template-columns:1fr 1fr;gap:10px;top:calc(var(--top) + 52px);bottom:auto;right:var(--edge);max-height:calc(100% - var(--top) - 54px - var(--floor))}
+  #view>*:not(#tod):not(#dir){grid-column:1/-1}
+  .panelHead,#openSettings{display:flex;align-items:center;justify-content:space-between}
+  .panelHead strong{font-size:22px;letter-spacing:.02em}
+  #view .panelHead button,.panelHead button{font-size:23px;width:38px;height:38px;background:#ffffff0e;border-radius:8px}
+  #view label{justify-content:space-between;color:var(--chalk);font-size:16px}
+  #view h2,#rules h2{margin:8px 0 0;color:var(--gold)}
+  #view h2,.sub,#openSettings{border-top:1px solid var(--line);padding-top:10px}
+  #view button,#quality,#openSettings,.chips button{min-height:38px;border-radius:8px}
+  #view #help{background:var(--gold);color:#1b1e24}
+  #army .tabs{gap:6px;padding:4px;background:#080e15;border-radius:10px}
+  #army .tabs button{flex:1;font-size:15px;min-height:36px;border:0;border-radius:7px}
+  #army .tabs button.on{background:#35414e;color:white}
+  .sub summary{display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-weight:700;min-height:32px;list-style:none}
+  .sub summary::-webkit-details-marker{display:none}
+  .sub summary:after{content:'+';font-size:20px;color:var(--gold)}
+  .sub[open] summary:after{content:'−'}
+  .chips{margin-top:8px;gap:6px}.chips button{flex:1;background:#ffffff0b;white-space:nowrap}
+  #scaleBox button{font-size:13px;color:#ffd580}
+  #openSettings span{font-size:22px}
+  #armiesBox{width:min(640px,calc(100vw - 500px));top:var(--top)}
+  #sides{gap:8px} #sideRow{gap:6px} #sideRow button{background:#111923cc;color:#fff;min-height:32px;padding:0 12px;border-radius:8px}
+  #tray{max-width:calc(100vw - 2 * var(--edge));bottom:var(--floor)}
+  #fightHint{max-width:min(320px,38vw);right:0;text-align:right}
+  #touchGroup,.touchTip{display:none}
+  #formation,#touchGroup{right:var(--edge);padding:0 12px;font-weight:700;top:calc(50% - 22px)}
+  #stance{position:fixed;z-index:5;right:var(--edge);top:calc(50% + 28px);min-width:78px;min-height:44px;padding:0 12px;background:#111923ed;color:var(--chalk);border:1px solid #fff3;border-radius:11px;font-weight:700}
+  #stance:hover,#stance[data-held=true]{border-color:var(--gold);color:var(--gold)}
+  body[data-menu] #stance,body:has(#view:not([hidden]),#keys:not([hidden])) #stance{display:none}
+  #touchGroup{top:calc(50% - 72px)}
+  #endc{max-height:90dvh;overflow:auto}
+  #msg:not(.pinned){white-space:normal;max-width:min(540px,80vw);width:max-content;text-align:center}
+  body[data-camp] #army{top:72px;max-height:calc(100% - 86px);width:300px}
+  body[data-camp=camp] #companyP,body[data-camp=brief] #brief{overflow:auto}
+  @media(pointer:coarse){#touchGroup,.touchTip{display:block}#speed button,#plans,#withdraw{min-height:38px;min-width:36px}}
+  @media(max-width:940px),(max-height:530px){
+    :root{--edge:max(8px,env(safe-area-inset-left),env(safe-area-inset-right));--top:max(8px,env(safe-area-inset-top));--floor:max(8px,env(safe-area-inset-bottom))}
+    #brand{top:var(--top);left:var(--edge)} #brand b{font-size:21px} #brand span{font-size:10px}
+    #hub{top:var(--top);right:calc(var(--edge) + 52px);left:auto;padding:0 10px;gap:6px}
+    #currentField{display:none}
+    #army{top:calc(var(--top) + 50px);left:auto;right:var(--edge);max-height:calc(100% - var(--top) - 54px - var(--floor))}
+    body[data-camp] #army{left:var(--edge);right:auto;width:min(300px,45vw)}
+    #armiesBox{top:calc(var(--top) + 52px);bottom:auto;width:min(460px,calc(100vw - 2 * var(--edge)));min-width:0}
+    .side b{font-size:18px}.side span,.side em{font-size:12px}.side i{margin-top:3px}.side{padding:0 2px}
+    #sideRow kbd,#fightHint,#feed,.card kbd{display:none}
+    #tray{gap:8px;width:calc(100% - 2 * var(--edge));justify-content:center}
+    #fight{height:48px;padding:0 16px;font-size:18px}
+    #cards{gap:5px;padding:6px 3px 2px}
+    .card{width:113px;padding:4px;column-gap:5px;grid-template-columns:34px auto}
+    .card img{width:34px;height:34px}.card .nm,.card .ct{font-size:12px}
+    #bar{top:var(--top);left:var(--edge);transform:none;width:calc(100% - 2 * var(--edge) - 52px);gap:5px;grid-template-columns:1fr 1fr}
+    #bar .end{display:flex;align-items:center;gap:8px}#bar .red{justify-content:flex-end}#bar .n{font-size:22px}
+    #bar .mid{grid-row:2;grid-column:1/-1;padding:0;gap:4px} #bar .ctl{gap:4px;flex-wrap:wrap;justify-content:center}
+    #speed button,#plans,#withdraw{min-width:32px;height:36px;font-size:13px;background:#101923b8;color:white}
+    #clock{font-size:16px;min-width:36px}
+    #bkinds,#pkinds{overflow-x:auto;max-width:100%}#buildbar,#prod{max-width:calc(100vw - 2 * var(--edge))}
+    #msg:not(.pinned){font-size:15px;bottom:22%}
+    #stock{top:var(--top);left:auto;right:calc(var(--edge) + 54px);transform:none;font-size:12px}
+    body[data-camp=camp] #companyP{left:calc(min(300px,45vw) + var(--edge) + 8px);right:var(--edge);top:72px;max-height:calc(100% - 86px)}
+    #objs{top:103px;max-width:70vw}
+  }
+  @media(max-height:530px) and (min-width:600px){
+    #armiesBox{top:var(--top);width:calc(100% - 350px);max-width:420px}
+    .side em{display:none}#sideRow button{min-height:28px}
+    #bar{grid-template-columns:auto 1fr auto}#bar .mid{grid-column:2;grid-row:1}#bar .end{flex-direction:column;gap:1px}
+    #msg:not(.pinned){bottom:25%}
+  }
+  @media(max-width:599px){
+    body[data-camp=camp] #army,body[data-camp=camp] #companyP{left:var(--edge);right:var(--edge);width:auto}
+    body[data-camp=camp] #army{top:58px;max-height:43dvh}
+    body[data-camp=camp] #companyP{top:calc(64px + 43dvh);bottom:var(--floor);max-height:none}
+    #stock{top:var(--top);max-width:110px}
+    #army,#view{padding:12px}
+    #bar .mid{width:calc(100vw - 2 * var(--edge))}
+    #undo{height:32px;padding:0 8px;font-size:13px}
+    #msg:not(.pinned){bottom:28%}
+  }
+  .side.red span,.side.red b{grid-row:1}
+  .side:not(.on){opacity:.86}
+  .side.on::after{bottom:0}
+  .side em{padding:0 12px}
+  #screenShade{position:fixed;inset:0;background:#03091240;z-index:5}
+  #gear,#hub{z-index:6}
+  body:has(#view:not([hidden])) #msg,body[data-menu] #msg{visibility:hidden}
+  #touchGroup,#formation{min-height:44px}
+  @media(max-width:940px){
+    #bar{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+    #bar .end{flex-direction:row;align-items:center}
+    #bar .end.red{flex-direction:row-reverse;justify-content:flex-start;align-items:center}
+    #bar .mid{min-width:0;justify-self:start}
+    #bar .ctl{max-width:100%}
+    #bar .end b{font-size:12px}
+    #bar .cap{position:absolute;top:20px}
+    #armiesBox{background:linear-gradient(#1119239c,transparent);border-radius:10px;padding:6px}
+    #sideRow button{min-height:36px}
+    #bar,#armiesBox{box-sizing:border-box}
+  }
+  @media(max-width:940px) and (min-width:600px) and (max-height:530px){
+    #bar{grid-template-columns:auto minmax(0,1fr) auto}
+    #bar .end,#bar .end.red{flex-direction:column}
+    #bar .mid{justify-self:stretch}
+  }
+  @media(max-width:599px){
+    #bar .mid{width:calc(100vw - 2 * var(--edge));padding-top:8px}
+    #bar .ctl{padding-top:4px}
+    #bar .end{min-height:26px}
+    #bar .end b small{display:none}
+    #sbar{width:calc(100% - 110px)}
+    #speed button{min-width:31px}
+    #fight{padding:0 13px}
+  }
+  @media(max-width:370px){
+    #brand b{font-size:18px}#brand span{letter-spacing:.09em}
+    #bar .ctl{gap:2px}
+    #army .tabs button{font-size:14px}
+    #bkinds,#pkinds{scroll-snap-type:x proximity}
+  }
+  body[data-camp=deploy] #army{display:none}
+  body[data-camp=camp] #campBox .row{position:sticky;bottom:-16px;background:#141b24;padding:10px 0 14px;z-index:1}
+  body[data-camp=camp] #cBrief{background:var(--gold);color:#1b2025}
+  body[data-camp=brief] #msg{visibility:hidden}
+  @media(max-width:940px){
+    body[data-camp=camp] #companyP,body[data-camp=brief] #brief{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px;height:fit-content}
+    body[data-camp=camp] #msg{bottom:var(--floor);font-size:13px}
+    body[data-camp=camp] #campBox .row{bottom:-12px}
+    #dBack{min-height:36px;background:var(--surface);border-radius:8px;padding:0 12px}
+    #companyP .sq,#shop button{min-height:44px}
+    body[data-camp=camp] #companyP{max-height:calc(100% - 118px)}
+  }
+  @media(max-width:599px){
+    body[data-camp=camp] #army{max-height:calc(100dvh - 310px);min-height:210px}
+    body[data-camp=camp] #companyP{top:auto;bottom:calc(42px + var(--floor));max-height:min(194px,calc(100dvh - 330px))}
+    body[data-camp=camp] #stock{font-size:11px}
+    body[data-camp=camp] #msg{font-size:12px}
+    body[data-camp=camp] #campBox .row{padding:7px 0}
+  }
+  /* Title sequence */
+  body.intro > :not(canvas,#titleScreen,#boot,#keys,#view,#screenShade,script){display:none!important}
+  #titleScreen{position:fixed;inset:0;z-index:4;display:flex;align-items:center;overflow:auto;color:#fff8e7;
+    background:linear-gradient(90deg,#081118f5 0%,#0b141dc9 23%,#0c17223b 53%,transparent 74%),linear-gradient(0deg,#040a10c9,transparent 23%,transparent 75%,#07101869)}
+  #titleScreen::before{content:'';position:fixed;inset:0;pointer-events:none;background:#091119;opacity:var(--fade,0)}
+  #titleNav{position:relative;margin:auto 0;padding:6vh 0 8vh max(7vw,env(safe-area-inset-left));width:clamp(280px,29vw,450px)}
+  #titleNav header{display:flex;align-items:center;gap:12px;font-size:clamp(12px,1.1vw,17px);letter-spacing:.26em;font-weight:700;text-transform:uppercase;color:var(--gold)}
+  #titleNav h1{margin:.16em 0 .27em;font-size:min(10vw,16vh);font-weight:900;line-height:.82;letter-spacing:-.035em;text-shadow:0 5px 32px #03070b50}
+  #titleNav h1 span{display:block;color:var(--gold)}
+  #titleNav nav{display:grid;gap:5px;width:100%}
+  #titleNav nav>*{display:flex;align-items:center;text-decoration:none;color:inherit;gap:16px;font-size:clamp(18px,2.9vh,26px);font-weight:700;text-align:left;
+    min-height:clamp(44px,6.6vh,65px);padding:0 18px;border-left:3px solid transparent;background:linear-gradient(90deg,#18212ba6,transparent);transition:background-color .18s}
+  #largeNav small{font-size:.7em;letter-spacing:.05em;opacity:.82}
+  #largeNav a{gap:8px;padding-inline:12px}
+  #titleNav nav>*:after{content:'›';margin-left:auto;opacity:.65}
+  #titleNav nav> :first-child{background:var(--gold);color:#161d21;box-shadow:0 4px 22px #0003}
+  #titleNav nav>*:is(:hover,:focus-visible){background-color:#36444f;border-color:var(--gold);outline:0}
+  #titleNav nav> :first-child:is(:hover,:focus-visible){background:#ffe29e}
+  #titleNav svg{width:24px;height:24px;flex:none}
+  #titleNav header svg{width:46px}
+  #cinema{position:fixed;bottom:max(4vh,env(safe-area-inset-bottom));right:max(4vw,env(safe-area-inset-right));display:flex;gap:14px;align-items:center;font-size:13px;letter-spacing:.17em;text-transform:uppercase}
+  #cinema b{color:var(--gold)}
+  #pauseScene{height:44px;width:44px;border-radius:50%;background:#101921b8;border:1px solid #ffffff59;font-size:16px}
+  #pauseScene:hover{background:#303940}
+  .intro #view{top:50%;left:50%;transform:translate(-50%,-50%)}
+  .intro #screenShade{background:#03081290}
+  .intro #dir,.intro #tod,.intro #frontLine,.intro #home{display:none}
+  #home{grid-column:1/-1;display:grid;place-items:center;text-decoration:none;color:var(--chalk);padding:10px;border-top:1px solid var(--line)}
+  #home:hover{color:var(--gold)}
+  @media(orientation:portrait){
+    #titleScreen{background:linear-gradient(0deg,#07111afa 0%,#08111cbb 43%,transparent 76%,#07111a80)}
+    #titleNav{margin:auto auto 0;padding:20px 0 max(5vh,env(safe-area-inset-bottom));width:min(84vw,410px)}
+    #titleNav h1{display:flex;gap:.16em;font-size:min(10.75vw,9vh,52px);margin:.26em 0 .45em}
+    #cinema{bottom:auto;top:var(--top);right:var(--edge)}
+    #titleNav nav>*{background-color:#111b24ab}
+  }
+  @media(max-height:540px) and (orientation:landscape){
+    #titleNav{padding:12px 0 12px max(5vw,env(safe-area-inset-left));width:clamp(220px,37vw,300px)}
+    #titleNav h1{font-size:14vh}
+    #titleNav nav>*{min-height:clamp(34px,10vh,46px);font-size:17px;gap:10px}
+    #titleNav header{font-size:11px}
+    #titleNav nav{gap:2px}
+  }
+  #titleNav #openWaves{gap:10px}
+  #openWaves small{font-size:11px;letter-spacing:.12em;text-transform:uppercase}
+  #titleNav:has(#waveNav:not([hidden])){width:min(83vw,730px);padding-block:12px}
+  #titleNav:has(#waveNav:not([hidden]))>:is(h1,header){display:none}
+  #waveNav{padding:clamp(14px,2vw,24px);border:1px solid #f2f5fa30;border-top:3px solid var(--gold);background:linear-gradient(130deg,#192833f7,#09111af2);box-shadow:0 14px 60px #03080b55}
+  #waveNav .waveHeading,#waveNav .waveScale,#backWaves{display:flex;align-items:center;justify-content:space-between;gap:6px}
+  #waveNav h2{color:var(--gold);font-size:clamp(21px,4vh,29px);letter-spacing:.045em;font-weight:800;margin:0}
+  #waveNav button{min-height:44px;font-size:15px;font-weight:700}
+  #waveNav button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  #waveNav #backWaves svg{width:16px}
+  #waveNav p{margin:4px 0 16px;color:#e4ecf6;font-size:15px;line-height:1.4}
+  #waveNav .waveScale{background:#07121c;border:1px solid #ffffff24;padding:3px;margin-bottom:15px;gap:3px}
+  #waveNav .waveScale button{flex:1;color:#c7d4dd}
+  #waveNav .waveScale button[aria-pressed=true]{background:#314655;color:white;box-shadow:inset 0 -2px var(--gold)}
+  #waveNav button:hover{color:var(--gold)}
+  #titleNav #waveNav a{min-height:68px;padding:6px 12px;gap:13px;border-left:3px solid #6fa8cf;box-sizing:border-box;background:#ffffff09;color:white;box-shadow:none;font-size:20px}
+  #titleNav #waveNav a:is(:hover,:focus-visible){border-color:var(--gold);background-color:#ffffff19}
+  #waveNav .theaters{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  #waveNav h3{display:flex;align-items:center;gap:10px;margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.14em;color:#99cff5}
+  #waveNav h3::after{content:'';height:1px;background:currentColor;opacity:.3;flex:auto}
+  #waveNav .bastion h3,#waveNav .bastion a svg{color:var(--gold)}
+  #titleNav #waveNav .bastion a{border-color:var(--gold);background-color:#ffc04a0d}
+  #titleNav #waveNav .bastion a:is(:hover,:focus-visible){background-color:#ffc04a2b;border-color:#fff}
+  #titleNav #waveNav .skyline{display:block;width:100%;height:68px;margin-bottom:5px}
+  #titleNav #waveNav nav{gap:5px}
+  #titleNav #waveNav nav a{line-height:1.15}
+  #waveNav a small{margin-top:3px}
+  #waveNav a svg{color:#99cff5}
+  #waveNav a small{display:block;font-size:14px;color:#c3d2dd;font-weight:500}
+  @media(orientation:landscape) and (min-height:541px) and (max-height:620px){
+    #titleNav{padding-block:3vh}
+    #titleNav h1{font-size:min(10vw,13vh)}
+  }
+  @media(orientation:landscape) and (max-height:540px){
+    #titleNav:has(#waveNav:not([hidden])){width:min(83vw,720px);padding-block:4px}
+    #waveNav{padding:6px 14px}
+    #waveNav .waveScale,#waveNav p{margin:0 0 5px}
+    #titleNav #waveNav a{min-height:48px;padding-block:3px;font-size:17px}
+    #waveNav button{min-height:38px}
+    #titleNav:has(#playNav:not([hidden])) h1{display:flex;gap:.15em;font-size:min(6vw,11vh);margin:.12em 0 .24em}
+    #titleNav:has(#playNav:not([hidden])) nav>*{min-height:clamp(34px,11vh,44px)}
+    #cinema span{display:none}
+  }
+  @media(orientation:portrait) and (max-height:640px){
+    #titleNav:has(#waveNav:not([hidden])){width:93vw;padding-block:58px max(8px,env(safe-area-inset-bottom))}
+    #waveNav p,#waveNav .waveScale{margin-bottom:8px}
+    #titleNav #waveNav a{min-height:60px;font-size:18px;gap:9px;padding-inline:8px}
+  }
+  @media(max-height:540px) and (orientation:landscape){
+    #titleNav #waveNav .skyline{height:48px}
+    #waveNav .theaters{gap:8px}
+    #titleNav #waveNav nav a{gap:8px;padding-inline:7px}
+    #titleNav #waveNav a small{font-size:12px}
+    #waveNav h3{font-size:12px;margin-bottom:4px}
+  }
+  @media(max-height:365px) and (orientation:landscape){
+    #titleNav #waveNav a small{display:none}
+    #waveNav p{font-size:13px}
+  }
+  @media(orientation:portrait),(max-width:530px){
+    #titleNav:has(#waveNav:not([hidden])){width:min(92vw,430px);padding-block:58px max(10px,env(safe-area-inset-bottom))}
+    #waveNav .theaters{grid-template-columns:1fr;gap:12px}
+    #titleNav #waveNav .skyline{height:58px}
+  }
+  @media(max-height:730px) and (orientation:portrait){
+    #titleNav #waveNav .skyline{display:none}
+    #titleNav #waveNav a{min-height:52px;font-size:17px;padding:4px 8px}
+    #titleNav #waveNav a small{margin-top:1px;font-size:13px}
+    #waveNav p,#waveNav .waveScale,#waveNav h3{margin-bottom:5px}
+    #waveNav{padding:7px 12px}
+  }
+  @media(prefers-reduced-motion:no-preference){
+    #titleNav{animation:arrive .85s ease-out both}
+    @keyframes arrive{from{opacity:0;transform:translateY(14px)}}
+  }
+  #landing{position:fixed;left:var(--edge);top:calc(var(--top) + 120px);width:210px;border:1px solid #ffffff28;border-radius:8px;background:linear-gradient(120deg,#0d1722f7,#172432e6);color:#fff;padding:12px;z-index:4;box-shadow:0 4px 18px #0003;line-height:1.2}
+  #landing header,.landGoal{display:flex;align-items:center;justify-content:space-between}
+  #landing strong{font-size:13px;letter-spacing:1.8px;color:var(--gold)}
+  #landTime{font:700 15px monospace}
+  .landGoal{font-size:14px;margin:5px 0 10px}
+  #landBrief{display:none}
+  body[data-phase=battle] #landBrief{display:block}
+  body[data-phase=battle] .landGoal span{display:none}
+  .landRows{display:grid;gap:5px}
+  #landing button{position:relative;display:flex;align-items:center;gap:7px;padding:8px 6px 10px;min-height:41px;background:#ffffff0c;color:white;font-size:13px;line-height:1;border:1px solid #ffffff16;border-radius:4px;overflow:hidden}
+  #landing button:hover,#landing button[aria-pressed=true]{background:#ffffff20;border-color:var(--gold)}
+  #landing button span{display:grid;place-items:center;width:20px;height:20px;background:#9c3b36;font-weight:800;border-radius:3px}
+  #landing button[data-down=true] span{background:#526373}
+  #landing button[data-owner="0"] span{background:#2673b5}
+  #landing small{margin-left:auto;font-size:11px;color:#e4e9ed}
+  #landing i{position:absolute;bottom:0;left:0;height:3px;width:100%;background:linear-gradient(90deg,#63bdff var(--taken),#e46d63 var(--taken))}
+  #landing footer{font-size:12px;color:#c8d2db;margin-top:10px;line-height:1.35}
+  body[data-menu] #landing,body:has(#view:not([hidden]),#keys:not([hidden])) #landing,body[data-camp] #landing,body[data-phase=over] #landing{display:none}
+  @media(max-width:1000px),(max-height:620px){
+    #landing{top:calc(var(--top) + 89px);width:160px;padding:6px}
+    #landing header strong{font-size:11px} #landing button b,#landing footer{display:none}
+    .landRows{grid-template-columns:repeat(3,1fr);gap:3px}
+    #landing button{flex-direction:column;padding:4px 0 7px;gap:3px}
+    #landing small{font-size:9px;margin:0}
+    .landGoal{font-size:12px;margin:2px 0 6px}
+  }
+  @media(max-height:520px){#landing{top:calc(var(--top) + 52px)}#landing header strong{font-size:10px}}
+  @media(max-width:599px){#landing{top:calc(var(--top) + 134px)}body[data-phase=setup] #landing{top:calc(var(--top) + 154px)}}
+</style>
+<style>
+body[data-frontlines] :is(#deployBox,#hub,#armiesBox,#undo,#army){display:none!important}
+body[data-frontlines] #tray{max-width:95vw}
+body[data-frontlines] #go{align-items:center}
+</style><style>
+  #titleNav #waveNav .skyline{height:42px}
+  #titleNav #waveNav a[href*="spire"],#titleNav #waveNav a[href*="lastlight"]{border-color:#6fddc9;background:#54cbb812}
+  #titleNav #waveNav a[href*="spire"] svg,#titleNav #waveNav a[href*="lastlight"] svg{color:#6fddc9}
+  @media(max-height:720px),(max-width:550px){#titleNav #waveNav .skyline{display:none}}
+  @media(max-width:550px) and (max-height:690px), (max-height:420px){
+    #titleNav #waveNav a small,#waveNav p{display:none}
+    #titleNav #waveNav nav a{min-height:37px;padding:2px 6px;font-size:16px}
+    #waveNav button{min-height:32px}
+    #waveNav .waveScale{margin-bottom:4px}
+    #waveNav .theaters{gap:6px}
   }
 </style>
 </head>
 <body data-phase="setup">
-<div id="brand"><b>VOXEL FRONT</b><span>Tilt-shift RTS <i>v0.7.1</i></span></div>
+<div class="shade" id="shadeT"></div><div class="shade" id="shadeB"></div><div class="shade" id="shadeL"></div>
+<div id="brand"><b>VOXEL FRONT</b><span>Tilt-shift RTS <i>v0.15.0</i></span></div>
 
-<aside id="army" class="panel">
-  <div><h2>Battlefield</h2><div id="modes" class="seg" title="Battle: set out two armies. Skirmish: earn, build and fight. Campaign: The Long Week, eight missions with one company"></div><div id="maps" class="seg"></div><div id="conds" class="seg" title="Conditions (L)"></div><div id="diffs" class="seg" title="How good the red commander is"></div></div>
-  <div id="armiesBox"><h2>Armies <kbd>Tab</kbd></h2><div id="sides"></div></div>
+<div id="screenShade" hidden></div>
+<button id="hub" aria-controls="army" aria-expanded="false"><span aria-hidden="true">☰</span> Menu <small id="currentField"></small></button>
+<aside id="army" class="ts" aria-label="Match setup">
+  <div class="panelHead"><strong>Match setup</strong><button id="closeHub" aria-label="Close menu">×</button></div>
+  <div id="modes" class="tabs" title="Battle: set out two armies. Skirmish: earn, build and fight. Campaign: The Long Week, eight missions with one company"></div>
+  <details class="sub" open><summary>Battlefield</summary><div id="maps" class="chips"></div><div class="chips" id="scaleBox"><button id="scale" title="Switch map size and start a fresh board"></button><button id="grand">Grand maps · 224 × 224</button><button id="clash" hidden>Street clash</button><button id="mass" hidden title="Start a fresh battle"></button></div></details>
+  <details class="sub" id="rules"><summary>Match rules</summary><h2>Conditions</h2><div id="conds" class="chips" title="Conditions (L)"></div><h2 id="skillLabel">Opponent</h2><div id="diffs" class="chips" title="How good the red commander is"></div>
+  <div id="budgetBox"><h2>Budget per side</h2><div id="budgets" class="chips" title="Budget per side"></div></div></details>
+  <button id="openSettings">Settings and controls <span>›</span></button>
   <div id="campBox"><h2>The Long Week</h2><div id="missions"></div><div class="row"><button id="cBrief" class="act">Brief</button><button id="cReset" class="act">Reset campaign</button></div></div>
-  <div id="deployBox"><h2>Deploy</h2><div id="cards"></div><div class="row" id="dRow"><button id="dBack" class="act">Back to the briefing</button></div></div>
-  <div id="budgetBox"><h2>Budget per side</h2><div id="budgets" class="seg"></div></div>
-  <div id="sideRow" class="row"><button id="auto" class="act">Auto-fill side</button><button id="clear" class="act">Clear side</button></div>
-  <div class="tip">Pick a unit and click in a zone to set it down: the west zone is blue's, the east red's. Click a squad to plan its route: click the map for waypoints, a building to have riflemen or rockets hold it; right-click undoes. Drag from a selected squad to draw its path, or drag a box round several to send them together. Right-click a squad to take it back. Right-drag turns the view, the wheel zooms, WASD pans.</div>
-  <div class="tip cptip">Click a squad card, then click in the blue zone (west) to set it down; right-click a squad to take it back. Plan routes as in a battle. Veterans wear chevrons; a squad short of men goes in short.</div>
-  <div class="tip sktip">Plan your opening moves, then press Start. Your HQ earns supply, and so does every flag your infantry holds. Select engineers to build (B); click one of your buildings to buy units from it. During the fight, click or box your squads and send them, or drag from them to draw a path. Lose your HQ and you lose.</div>
 </aside>
+<div id="armiesBox" class="ts"><div id="sides"></div><div id="sideRow"><button id="auto">Auto-fill</button><button id="clear">Clear</button><kbd title="Switch side">Tab</kbd></div></div>
 
-<aside id="companyP" class="panel"><h2>Company <span id="req"></span> <small>requisition</small></h2><div id="company"></div><h2>Recruit</h2><div id="shop"></div></aside>
-<aside id="brief" class="panel"><div id="bDay"></div><h1 id="bTitle"></h1><div id="bText"></div><h2>Orders</h2><div id="bObjs"></div><div class="row"><button id="bBack" class="act">Back</button><button id="bDeploy" class="act go">Deploy</button></div></aside>
-
-<div id="go"><button id="undo">Undo point</button><button id="fight">FIGHT</button><div id="fightHint"></div></div>
-
-<div id="bar" class="panel">
-  <span class="n" id="n0">0</span><div id="sbar"><i id="sb0"></i><i id="sb1"></i></div><div id="sups"><b id="sup0"></b><b id="sup1"></b></div><span class="n" id="n1">0</span>
-  <span id="clock">0:00</span>
-  <button id="plans" title="Show the planned routes (P)">Plans</button>
-  <button id="withdraw" title="Give the mission up: a defeat, and the company goes back as it went in">Withdraw</button>
-  <div id="speed"><button data-s="0">❚❚</button><button data-s=".5">½×</button><button data-s="1">1×</button><button data-s="2">2×</button><button data-s="4">4×</button></div>
+<div id="tray">
+  <div id="deployBox"><div id="cards"></div><div id="dRow"><button id="dBack" class="act">Back to the briefing</button></div></div>
+  <div id="go"><button id="undo">Undo point</button><button id="fight">FIGHT</button><div id="fightHint"></div></div>
 </div>
-<div id="feed"></div>
-<div id="objs" class="panel" hidden></div>
-<div id="prod" class="panel" hidden><h2 id="prodT"></h2><div id="pkinds"></div><div class="ptip">Click: buy · right-click: take one off · map: rally point</div></div>
+
+<div id="stock" class="ts">Requisition <b id="req"></b></div>
+<aside id="companyP" class="ts"><h2>Company </h2><div id="company"></div><h2>Recruit</h2><div id="shop"></div></aside>
+<aside id="brief" class="ts"><div id="bDay"></div><h1 id="bTitle"></h1><div id="bText"></div><h2>Orders</h2><div id="bObjs"></div><div class="row"><button id="bBack" class="act">Back</button><button id="bDeploy" class="act go">Deploy</button></div></aside>
+
+
+<div id="bar" class="ts">
+  <div class="end blue"><span class="n" id="n0">0</span><b id="sup0"></b><i class="cap" id="cap0" hidden title="Your HQ is being taken"><s></s></i></div>
+  <div class="mid"><div id="sbar"><i id="sb0"></i><i id="sb1"></i></div><div class="ctl"><span id="clock">0:00</span><div id="speed"><button data-s="0">❚❚</button><button data-s=".5">½×</button><button data-s="1">1×</button><button data-s="2">2×</button><button data-s="4">4×</button></div><button id="plans" title="Show the planned routes (P)">Plans</button><button id="withdraw" title="Give the mission up: a defeat, and the company goes back as it went in">Withdraw</button></div></div>
+  <div class="end red"><span class="n" id="n1">0</span><b id="sup1"></b><i class="cap" id="cap1" hidden title="Their HQ is being taken"><s></s></i></div>
+</div>
+<div id="feed" class="ts"></div>
+<div id="objs" class="ts" hidden></div>
+<div id="sqLabel" class="ts"></div>
+<div id="prod" class="panel" hidden><h2 id="prodT"></h2><div id="pkinds"></div><div class="ptip">Click: buy · right-click: take one off · right-click map: rally point</div></div>
 <div id="buildbar" class="panel" hidden><h2>Build <small>B</small></h2><div id="bkinds"></div></div>
 
-<div id="view" class="panel">
-  <label>Miniature <input id="tilt" type="range" min="0" max="1.5" step=".05" value=".75"></label>
+<button id="formation" hidden title="Cycle group formation (F)">Line · F</button>
+<button id="stance" hidden title="Hold position or resume advancing">Hold</button>
+<button id="touchGroup" hidden aria-pressed="false">Add squad</button>
+<button id="gear" title="Settings" aria-label="Settings" aria-controls="view" aria-expanded="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 6h5m4 0h9M3 12h10m4 0h4M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></button>
+<section id="view" class="panel" aria-label="Settings" hidden>
+  <div class="panelHead"><strong>Settings</strong><button id="closeSettings" aria-label="Close settings">×</button></div>
+  <h2>Display</h2>
+  <label>Graphics <select id="quality"><option value="auto">Auto</option><option value="performance">Performance</option><option value="max">Max</option></select></label>
+  <output id="renderInfo"></output>
+  <h2>Camera</h2><label>Miniature <input id="tilt" type="range" min="0" max="1.5" step=".05" value=".75"></label>
   <button id="tod" title="Conditions: day, dusk, night, fog (L, in setup)">Light</button>
   <button id="dir" title="Director camera follows the fighting (C)">Director</button>
-  <button id="help">Keys</button>
-</div>
-<div id="keys" class="panel" hidden>
-  <b>WASD</b> pan · <b>Q E</b> turn · <b>R F</b> tilt · <b>wheel</b> zoom<br>
-  <b>Right-drag</b> turn and tilt · <b>Shift-drag</b> pan<br>
-  <b>1–6</b> pick a unit · <b>Tab</b> side for Auto-fill / Clear · <b>Space</b> fight / pause<br>
-  <b>click a squad</b> to route it, then the map; a building to hold it; engineers: a wall to blow · <b>click its own point</b> smoke there · <b>right click</b> undoes · <b>Esc</b> let go<br>
-  <b>drag from a selected squad</b> to draw its path · <b>drag a box</b> round squads to send them together · <b>V</b> cutaway<br>
-  In battle: <b>click or box your squads</b> and send them · <b>1–4</b> speed ½× to 4× · <b>P</b> plans · <b>C</b> director · <b>L</b> conditions (in setup) · <b>T</b> tilt-shift · <b>`</b> stats<br>
-  Skirmish: <b>B</b> build (engineers selected) · <b>click your building</b> to buy from it, then the map for its rally point · <b>right click a card</b> takes one off<br>
-  Campaign: <b>click a mission</b>, then Brief (or double-click) · <b>Space</b> deploy, then fight · <b>1–9</b> pick a squad card · <b>right click</b> a squad takes it back · <b>Esc</b> after the debrief: back to the week
-</div>
+  <button id="frontLine" aria-pressed="false" title="Show the front line between the armies in battle (G)">Front line</button>
+  <button id="help">Controls and shortcuts</button>
+  <a id="home" href="?">Return to main menu</a>
+</section>
+<section id="keys" class="panel" aria-label="Keyboard and mouse controls" hidden>
+  <button id="closeKeys" aria-label="Close controls">Esc ×</button>
+  <div class="col"><h2>Camera</h2><kbd>WASD</kbd> Pan<br><kbd>Q E</kbd> Turn<br><kbd>PgUp PgDn</kbd> Tilt<br><kbd>Wheel</kbd> Zoom<br><kbd>Shift + right drag</kbd> Pan<br><kbd>C</kbd> Director<br><kbd>V</kbd> Cutaway<br><kbd>T</kbd> Tilt-shift<br><kbd>G</kbd> Front line</div>
+  <div class="col"><h2>Select &amp; order</h2><p class="touchTip">Tap a squad, then tap its destination. Use Add squad, then tap squads or drag a box over them to select more. Hold a selected squad to stop it in battle. Drag to pan and pinch to zoom.</p><kbd>Left click</kbd> Select squad<br><kbd>Double-click</kbd> Same type in view<br><kbd>Drag</kbd> Box select<br><kbd>Ctrl + drag</kbd> Add squads<br><kbd>F</kbd> Cycle formation<br><kbd>Right click</kbd> Place / move<br><kbd>Right click enemy</kbd> Attack<br><kbd>Ctrl + right drag</kbd> Draw path<br><kbd>Building</kbd> Occupy · 1F / 2F to select<br><kbd>Point</kbd> Mark smoke<br><kbd>Esc</kbd> Deselect</div>
+  <div class="col"><h2>Battle</h2><kbd>Space</kbd> Start / pause<br><kbd>1–4</kbd> Speed<br><kbd>P</kbd> Plans<br><kbd>L</kbd> Light in setup<br><kbd>Wheel</kbd> Zoom at pointer<br><kbd>Middle drag</kbd> Pan<br><kbd>Right drag</kbd> Rotate<br><kbd>Ctrl + right click</kbd> Queue move / undo in setup<br><kbd>Ctrl + click</kbd> Toggle squad<br><kbd>H</kbd> Hold position<br><kbd>Esc</kbd> Deselect<br><span class="setupOnly"><kbd>1–6</kbd> Unit card<br><kbd>Tab</kbd> Switch side</span></div>
+  <div class="col sk"><h2>Skirmish</h2><kbd>B</kbd> Engineer builds<br><kbd>Building</kbd> Buy units<br><kbd>Right click map</kbd> Rally point<br><kbd>Right click</kbd> Cancel unit<p>Hold their HQ for 20 s or destroy it. A side with no units and too little supply for a squad loses after 30 s.</p></div>
+  <div class="col cp"><h2>Campaign</h2><kbd>Double click</kbd> Briefing<br><kbd>Space</kbd> Deploy<br><kbd>1–9</kbd> Squad card<br><kbd>Ctrl + right click</kbd> Remove<br><kbd>Esc</kbd> Leave debrief</div>
+</section>
 
 <div id="msg"></div>
 <div id="box" hidden></div>
+<aside id="landing" aria-label="Operation Breakwater" hidden>
+  <header><strong>BREAKWATER</strong><time id="landTime">4:00</time></header>
+  <div class="landGoal"><span>Hold two crossings for 40s</span><b id="landBrief"></b></div>
+  <div class="landRows">
+    <button data-sector="0" aria-label="View sector A, Quarry"><span>A</span><b>Quarry</b><small></small><i></i></button>
+    <button data-sector="1" aria-label="View sector B, Causeway"><span>B</span><b>Causeway</b><small></small><i></i></button>
+    <button data-sector="2" aria-label="View sector C, Orchard"><span>C</span><b>Orchard</b><small></small><i></i></button>
+  </div>
+  <footer>Infantry capture flags. A disabled turret halves capture time.</footer>
+</aside>
 <div id="stats" hidden></div>
 
 <div id="end" hidden><div id="endc" class="panel" style="position:relative">
   <h1 id="endT"></h1><p id="endP">Battle report</p><div id="endS"></div>
-  <div class="row"><button id="again">Rematch</button><button id="edit">Edit armies</button><button id="retry">Retry</button><button id="cont">Continue</button></div>
+  <div class="row"><button id="again">Rematch</button><button id="rand">New battle</button><button id="edit">Edit armies</button><button id="retry">Retry</button><button id="cont">Continue</button></div>
 </div></div>
 
+<main id="titleScreen" aria-label="Main menu" hidden>
+  <div id="titleNav">
+    <header><svg viewBox="0 0 48 24" fill="currentColor" aria-hidden="true"><path d="M24 1l3 7 8 1-6 5 2 8-7-4-7 4 2-8-6-5 8-1zM0 7h12l4 4H4zm4 7h11l-1 4H8zM48 7H36l-4 4h12zm-4 7H33l1 4h6z"/></svg>Miniature warfare</header>
+    <h1>VOXEL <span>FRONT</span></h1>
+    <nav id="playNav" aria-label="Play Voxel Front">
+      <button id="openWaves" aria-controls="waveNav" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 6h12v15H4zM8 3h12v14M7 15l3-4 3 4"/></svg>Frontlines <small>5 waves</small></button>
+      <a href="?play=battle"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 3v18l15-9z"/></svg>Battle sandbox</a>
+      <a href="?play=skirmish"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 11l9-6 9 6M3 18l9-6 9 6"/></svg>Skirmish</a>
+      <a href="?play=campaign"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M5 22V3q4-2 8 0t7 0v11q-4 2-8 0t-7 0"/></svg>Campaign</a>
+      <button id="openGrand" aria-controls="largeNav"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 6l6-3 8 3 6-3v15l-6 3-8-3-6 3zM8 3v15m8 3V6"/></svg>Large battles</button>
+      <button id="titleSettings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h5m4 0h9M3 12h10m4 0h4M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg>Settings</button>
+    </nav>
+    <section id="waveNav" aria-labelledby="waveTitle" hidden>
+      <div class="waveHeading">
+        <h2 id="waveTitle">Frontlines</h2>
+        <button id="backWaves" aria-label="Back to main menu"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 3l-7 7 7 7M2 10h16"/></svg>Back</button>
+      </div>
+      <p>Five waves. Pick one of three cards between waves.</p>
+      <div class="waveScale" role="group" aria-label="Army size">
+        <button data-army="regular" aria-pressed="true">Standard</button>
+        <button data-army="mass" aria-pressed="false">Large</button>
+      </div>
+      <div class="theaters">
+        <section class="bastion">
+          <h3 id="keepHeading">Fortress siege</h3>
+          <svg class="skyline" viewBox="0 0 336 76" preserveAspectRatio="none" aria-hidden="true">
+            <defs><linearGradient id="dusk" x2="0" y2="1"><stop stop-color="#534660"/><stop offset="1" stop-color="#ed9e55"/></linearGradient></defs>
+            <path fill="url(#dusk)" d="M0 0h336v76H0z"/>
+            <circle cx="246" cy="42" r="24" fill="#ffdd87"/>
+            <path fill="#f1bc925c" d="M0 18h64v4h36v2H0zM200 34h92v3h44v4H235v-3h-35z"/>
+            <path fill="#533d4a" d="M0 38l40 18 64-8 34 11 72-17 34 14 55-11 37-18v49H0z"/>
+            <path fill="#231f30" d="M0 52l68 12V40H65V29h6v5h5v-5h6v5h5v-5h6v11h-3v10h18V24h-3V14h6v5h5v-5h6v5h5v-5h6v10h-3v14h17V22h2v16h19V24h-3V14h6v5h5v-5h6v5h5v-5h6v10h-3v26h18V40h-3V29h6v5h5v-5h6v5h5v-5h6v11h-3v24l106-14v26H0z"/>
+            <path fill="#c95835" d="M149 22h22l-5 4 5 4h-22z"/>
+            <path fill="#ffcb75" d="M79 44h2v6h-2zM119 30h2v6h-2zM179 30h2v6h-2zM219 44h2v6h-2zM141 76V58a8 8 0 0 1 16 0v18z"/>
+            <path fill="#111924" d="M0 64l97 7 49-5 57 4 73-11 60-15v32H0z"/>
+          </svg>
+          <nav aria-labelledby="keepHeading">
+            <a href="?front=waves&amp;op=spire"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21V5h4v4h3V5h4v4h3V5h4v16h-6v-5a3 3 0 0 0-6 0v5z"/></svg><span>Take Sunspire<small>Choose a gate. Take the beacon.</small></span></a>
+            <a href="?front=waves&amp;op=lastlight"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2 3 5v6q0 7 9 11 9-4 9-11V5zM9 8v6h6V8m-3 0v6"/></svg><span>Last Light<small>Three fronts. Two fallbacks.</small></span></a>
+            <a href="?front=waves&amp;op=siege"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 21V5h4v4h3V5h4v4h3V5h4v16h-6v-5a3 3 0 0 0-6 0v5z"/></svg><span>Storm the Keep<small>Attack the courtyard.</small></span></a>
+            <a href="?front=waves&amp;op=castle"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2 3 5v6q0 7 9 11 9-4 9-11V5zM9 8v6h6V8m-3 0v6"/></svg><span>Hold the Keep<small>Defend the fortress.</small></span></a>
+          </nav>
+        </section>
+        <section>
+          <h3 id="fieldHeading">Open country</h3>
+          <nav aria-labelledby="fieldHeading">
+        <a href="?front=waves&amp;op=advance"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m3 6 7 6-7 6m9-12 7 6-7 6"/></svg><span>Advance<small>Take three flags in sequence.</small></span></a>
+        <a href="?front=waves&amp;op=defend"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2 3 5v6q0 7 9 11 9-4 9-11V5zM7 11h10"/></svg><span>Hold the line<small>Protect the village green.</small></span></a>
+        <a href="?front=waves&amp;op=surround"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="m8 2 4 4 4-4M8 22l4-4 4 4M2 8l4 4-4 4m20-8-4 4 4 4"/></svg><span>Surrounded<small>Hold the market with allies.</small></span></a>
+          </nav>
+        </section>
+      </div>
+    </section>
+    <nav id="largeNav" aria-label="Large battles" hidden>
+      <a href="?front=grand&amp;start=clash">Street clash <small>546 units</small></a>
+      <a href="?front=grand">Iron Junction <small>224²</small></a>
+      <a href="?front=grand&amp;map=valley">Pine Valley <small>224²</small></a>
+      <a href="?front=large">Beachhead <small>Breakwater</small></a>
+      <button id="backGrand">Back</button>
+    </nav>
+  </div>
+  <div id="cinema"><span><b>01</b> &nbsp; Village</span><button id="pauseScene" aria-label="Pause scene">Ⅱ</button></div>
+</main>
+<script>
+  (() => {
+    const picker = document.getElementById('waveNav');
+    const start = document.getElementById('openWaves');
+    const sizes = picker.querySelectorAll('[data-army]');
+    const show = open => {
+      document.getElementById('playNav').hidden = open;
+      picker.hidden = !open;
+      start.setAttribute('aria-expanded', String(open));
+      (open ? picker.querySelector('[aria-pressed=true]') : start).focus();
+    };
+    start.onclick = () => show(true);
+    document.getElementById('backWaves').onclick = () => show(false);
+    window.addEventListener('keydown', e => {
+      if (e.key !== 'Escape' || picker.hidden) return;
+      e.stopImmediatePropagation();
+      show(false);
+    }, true);
+    for (const button of sizes) button.onclick = () => {
+      for (const b of sizes) b.setAttribute('aria-pressed', String(b === button));
+      for (const link of picker.querySelectorAll('a')) {
+        const query = new URLSearchParams(link.search);
+        if (button.dataset.army === 'mass') query.set('army', 'mass');
+        else query.delete('army');
+        link.setAttribute('href', '?' + query);
+      }
+    };
+  })();
+</script>
 <div id="boot"><div><b>VOXEL FRONT</b><span>Setting out the table</span></div></div>
 
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","./js/audio.js":"./js/audio.js?v=10","./js/buildings.js":"./js/buildings.js?v=10","./js/constants.js":"./js/constants.js?v=10","./js/fx.js":"./js/fx.js?v=10","./js/matter.js":"./js/matter.js?v=10","./js/physics.js":"./js/physics.js?v=10","./js/render.js":"./js/render.js?v=21","./js/state.js":"./js/state.js?v=10","./js/world.js":"./js/world.js?v=10","./js/rts/config.js":"./js/rts/config.js?v=9","./js/rts/models.js":"./js/rts/models.js?v=9","./js/rts/nav.js":"./js/rts/nav.js?v=9","./js/rts/map.js":"./js/rts/map.js?v=9","./js/rts/post.js":"./js/rts/post.js?v=9","./js/rts/camera.js":"./js/rts/camera.js?v=9","./js/rts/units.js":"./js/rts/units.js?v=9","./js/rts/ui.js":"./js/rts/ui.js?v=9","./js/rts/cover.js":"./js/rts/cover.js?v=9","./js/rts/sites.js":"./js/rts/sites.js?v=9","./js/rts/routes.js":"./js/rts/routes.js?v=9","./js/rts/routedraw.js":"./js/rts/routedraw.js?v=9","./js/rts/terrain.js":"./js/rts/terrain.js?v=9","./js/rts/select.js":"./js/rts/select.js?v=9","./js/rts/smoke.js":"./js/rts/smoke.js?v=9","./js/rts/conditions.js":"./js/rts/conditions.js?v=9","./js/rts/breach.js":"./js/rts/breach.js?v=9","./js/rts/spots.js":"./js/rts/spots.js?v=9","./js/rts/cutaway.js":"./js/rts/cutaway.js?v=9","./js/rts/skirmish.js":"./js/rts/skirmish.js?v=9","./js/rts/bases.js":"./js/rts/bases.js?v=9","./js/rts/flags.js":"./js/rts/flags.js?v=9","./js/rts/footprint.js":"./js/rts/footprint.js?v=9","./js/rts/commander.js":"./js/rts/commander.js?v=9","./js/rts/campaign.js":"./js/rts/campaign.js?v=9","./js/rts/veteran.js":"./js/rts/veteran.js?v=9","./js/rts/objectives.js":"./js/rts/objectives.js?v=9","./js/rts/waves.js":"./js/rts/waves.js?v=9","./js/rts/wavemark.js":"./js/rts/wavemark.js?v=9","./js/rts/pennant.js":"./js/rts/pennant.js?v=9"}}</script>
+<script type="importmap">{"imports":{"./js/rts/fortress.js":"./js/rts/fortress.js?v=28","./js/rts/siege.js":"./js/rts/siege.js?v=28","./js/rts/frontlines.js":"./js/rts/frontlines.js?v=28","./js/rts/waveui.js":"./js/rts/waveui.js?v=28","./js/rts/scenery.js":"./js/rts/scenery.js?v=28","three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/","./js/audio.js":"./js/audio.js?v=23","./js/buildings.js":"./js/buildings.js?v=17","./js/constants.js":"./js/constants.js?v=28","./js/fx.js":"./js/fx.js?v=23","./js/matter.js":"./js/matter.js?v=17","./js/physics.js":"./js/physics.js?v=23","./js/render.js":"./js/render.js?v=21","./js/state.js":"./js/state.js?v=17","./js/world.js":"./js/world.js?v=23","./js/rts/surf.js":"./js/rts/surf.js?v=28","./js/rts/landing.js":"./js/rts/landing.js?v=28","./js/rts/emplacements.js":"./js/rts/emplacements.js?v=28","./js/rts/body.js":"./js/rts/body.js?v=29","./js/rts/grenades.js":"./js/rts/grenades.js?v=28","./js/rts/tactics.js":"./js/rts/tactics.js?v=29","./js/rts/config.js":"./js/rts/config.js?v=28","./js/rts/models.js":"./js/rts/models.js?v=28","./js/rts/nav.js":"./js/rts/nav.js?v=29","./js/rts/map.js":"./js/rts/map.js?v=28","./js/rts/post.js":"./js/rts/post.js?v=28","./js/rts/camera.js":"./js/rts/camera.js?v=29","./js/rts/units.js":"./js/rts/units.js?v=29","./js/rts/ui.js":"./js/rts/ui.js?v=29","./js/rts/cover.js":"./js/rts/cover.js?v=28","./js/rts/sites.js":"./js/rts/sites.js?v=28","./js/rts/routes.js":"./js/rts/routes.js?v=29","./js/rts/routedraw.js":"./js/rts/routedraw.js?v=28","./js/rts/terrain.js":"./js/rts/terrain.js?v=28","./js/rts/select.js":"./js/rts/select.js?v=28","./js/rts/smoke.js":"./js/rts/smoke.js?v=28","./js/rts/conditions.js":"./js/rts/conditions.js?v=29","./js/rts/breach.js":"./js/rts/breach.js?v=28","./js/rts/spots.js":"./js/rts/spots.js?v=28","./js/rts/cutaway.js":"./js/rts/cutaway.js?v=28","./js/rts/skirmish.js":"./js/rts/skirmish.js?v=28","./js/rts/bases.js":"./js/rts/bases.js?v=28","./js/rts/flags.js":"./js/rts/flags.js?v=28","./js/rts/footprint.js":"./js/rts/footprint.js?v=28","./js/rts/commander.js":"./js/rts/commander.js?v=28","./js/rts/campaign.js":"./js/rts/campaign.js?v=28","./js/rts/veteran.js":"./js/rts/veteran.js?v=28","./js/rts/objectives.js":"./js/rts/objectives.js?v=28","./js/rts/waves.js":"./js/rts/waves.js?v=28","./js/rts/wavemark.js":"./js/rts/wavemark.js?v=28","./js/rts/pennant.js":"./js/rts/pennant.js?v=28","./js/rts/worldui.js":"./js/rts/worldui.js?v=28","./js/rts/frontline.js":"./js/rts/frontline.js?v=29"}}</script>
 <!-- Every module address carries a version tag. The engine's tags match index.html; the battle simulator's (js/rts/) move together when any of its files change. -->
-<script type="module" src="./js/rts/main.js?v=9"></script>
+<script type="module" src="./js/rts/main.js?v=29"></script>
 </body>
 </html>

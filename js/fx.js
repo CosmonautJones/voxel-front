@@ -129,6 +129,20 @@ export function puff(x, y, z, n, spread, size) {
     dMax[i] = dLife[i] = 1.2 + Math.random() * 2; dS0[i] = size * (.6 + Math.random() * .8);
   }
 }
+// A horizontal rolling cloud at contact. Keep effects independent of the simulation RNG.
+export function collapseDust(p, energy, vx, vz) {
+  const count = Math.floor(9 + energy * 23);
+  const seed = Math.floor(p.x * 13 + p.z * 37);
+  for (let j = 0; j < count; j++) {
+    const i = dHead; dHead = (dHead + 1) % MAXD;
+    const a = j * 2.39996 + seed, x = Math.cos(a), z = Math.sin(a);
+    const r = hash3(j, seed, 1), speed = (1 + 5 * energy) * (.6 + r);
+    dPos[i*3] = p.x + x*r; dPos[i*3+1] = p.y + .18; dPos[i*3+2] = p.z + z*r;
+    dVel[i*3] = x*speed + vx*.25; dVel[i*3+1] = .55 + hash3(j, seed, 2)*1.7; dVel[i*3+2] = z*speed + vz*.25;
+    dMax[i] = dLife[i] = 1.1 + hash3(j, seed, 3)*1.5;
+    dS0[i] = (.9 + energy*2) * (1.4 - .7*r);
+  }
+}
 export function stepDust(dt) {
   const k = Math.max(0, 1 - 1.5 * dt);
   for (let i = 0; i < MAXD; i++) {
@@ -153,7 +167,7 @@ fxGeo.setAttribute('aAlpha', new THREE.BufferAttribute(fAl, 1).setUsage(THREE.Dy
 export const fxMat = new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, uniforms: dustMat.uniforms,
   vertexShader: 'attribute float aSize;attribute float aHeat;attribute float aAlpha;uniform float uScale;varying float vA;varying float vH;void main(){vA=aAlpha;vH=aHeat;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=aSize*uScale/max(.1,-mv.z);gl_Position=projectionMatrix*mv;}',
-  fragmentShader: 'varying float vA;varying float vH;uniform float uLin;void main(){vec2 c=gl_PointCoord-.5;float a=smoothstep(1.,0.,dot(c,c)*4.);vec3 k=mix(vec3(.11,.1,.095),mix(vec3(2.6,.75,.08),vec3(3.2,2.8,2.),smoothstep(.55,1.,vH)),smoothstep(0.,.5,vH));gl_FragColor=vec4(mix(k,k*k,uLin),a*a*vA);}'
+  fragmentShader: 'varying float vA;varying float vH;uniform float uLin;void main(){vec2 c=gl_PointCoord-.5;float heat=smoothstep(.18,.8,vH);c.x*=1.+heat*(.32-.58*c.y);float r=dot(c,c)*4.;float a=1.-smoothstep(.04,1.,r);vec3 k=mix(vec3(.12,.11,.105),mix(vec3(1.48,.49,.055),vec3(2.,1.48,.64),smoothstep(.5,1.,vH-r*.55)),smoothstep(.08,.58,vH));gl_FragColor=vec4(mix(k,k*k,uLin),a*a*vA);}'
 });
 export const fxPts = new THREE.Points(fxGeo, fxMat); fxPts.frustumCulled = false; fxPts.renderOrder = 2; scene.add(fxPts);
 export function resetFx() { fLife.fill(0); fLive = true; fires.length = 0; }

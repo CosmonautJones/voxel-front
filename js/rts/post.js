@@ -5,7 +5,7 @@ import { renderer, scene, camera } from '../render.js';
 import { dustMat } from '../fx.js';
 
 export const fogU = { value: 0 }, nightU = { value: 0 };   // the Fog and Night conditions' grades: 0 off, 1 on
-export const TS = { on: true, amount: .75, focus: .5, band: .12, comp: null, tiltH: null, tiltV: null, grade: null, bloom: null, ready: false };
+export const TS = { on: true, amount: .75, focus: .5, band: .18, comp: null, tiltH: null, tiltV: null, grade: null, bloom: null, ready: false };
 
 const blurFrag = `uniform sampler2D tDiffuse;uniform vec2 uDir;uniform vec2 uRes;uniform float uAmt,uFocus,uBand;varying vec2 vUv;
   float coc(float y){float d=abs(y-uFocus)-uBand;return clamp(d/(.5-uBand),0.,1.);}

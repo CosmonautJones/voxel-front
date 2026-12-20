@@ -49,7 +49,7 @@ module.exports = async (page, t) => {
 
     // victoryCommits
     A.brief(0); A.deploy(); deployAll(); const req0 = C.camp.req;
-    A.fight(); RTS.tick(1 / 30, 20); kill(1); over();
+    A.fight(); RTS.tick(1 / 30, 20); U.stats.best.far = { d: 41, team: 0, type: 'rifle' }; kill(1); over();
     out.win = { phase: RTS.G.phase, stars: C.camp.stars[0], req: C.camp.req - req0, open: C.missionOpen(1), endT: $('#endT').textContent, endS: $('#endS').textContent,
       saved: JSON.parse(localStorage.getItem(C.SAVE_KEY) || '{}').done?.[0] };
     A.cont();
@@ -80,7 +80,7 @@ module.exports = async (page, t) => {
   const q = r.retry;
   t.ok(q.phase === 'over' && /Defeat/.test(q.endT) && q.same && q.after.phase === 'setup' && q.after.mission === 'first-light' && q.after.blue === q.after.nBlue && q.after.camp === 'deploy', `retryRestores: ${JSON.stringify(q)}`);
   const w = r.win;
-  t.ok(w.phase === 'over' && w.stars >= 1 && w.req >= 150 && w.open && /Victory/.test(w.endT) && /Requisition/.test(w.endS) && /Rockets? unlocked|★/.test(w.endS) && w.saved === true, `victoryCommits: ${JSON.stringify(w)}`);
+  t.ok(w.phase === 'over' && w.stars >= 1 && w.req >= 150 && w.open && /Victory/.test(w.endT) && /Requisition/.test(w.endS) && /Longest shot Blue Riflemen41 m/.test(w.endS) && /Rockets? unlocked|★/.test(w.endS) && w.saved === true, `victoryCommits: ${JSON.stringify(w)}`);
   t.ok(r.retryWin.won && r.retryWin.req && r.retryWin.company && r.retryWin.saved && r.retryWin.camp === 'deploy' && r.retryWin.phase === 'setup', `retryAfterWin: ${JSON.stringify(r.retryWin)}`);
   t.ok(r.fill[0] <= 720 && r.fill[1] <= 900 && r.fill[2] <= 1080 && r.fill[0] < r.fill[2] && r.fill[2] > 900 && r.same, `fillScales: red's cost by difficulty ${r.fill}, same set-out each time ${r.same}`);
   t.ok(r.cont.camp === 'camp' && r.cont.next === '1' && r.cont.phase === 'setup', `continue: ${JSON.stringify(r.cont)}`);

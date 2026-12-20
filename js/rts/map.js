@@ -1,4 +1,5 @@
-// ───────────────────────── the board: painted ground, three battlefields built from voxels, and scenery beyond the edge
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ the board: painted ground, three battlefields built from voxels, and scenery beyond the edge
+import { buildCitadel, buildSunspire, setFortress } from './fortress.js';
 import * as THREE from 'three';
 import { VS, H, CONC, BRICK, WOOD, GLASS, STEEL, HP0, BRICKS, CARS, hash3 } from '../constants.js';
 import { scene, roads, R } from '../render.js';
@@ -8,7 +9,7 @@ import { VOXM } from '../fx.js';
 import { GRID, MAP_M, ZONES, ZZ } from './config.js';
 import { treeGeo } from './models.js';
 import { addSite, clearSites } from './sites.js';
-import { terrainMesh, clearTerrain } from './terrain.js';
+import { terrainMesh, clearTerrain, setHills } from './terrain.js';
 
 // every building a squad could hold is recorded as a site with its footprint (voxels)
 const house = (ox, oz) => { house0(ox, oz); addSite(ox, oz, ox + 32, oz + 32, 'house'); };
@@ -18,7 +19,7 @@ const block = (ox, oz, bx, bz, f) => { block0(ox, oz, bx, bz, f); addSite(ox, oz
 
 const SRGB = THREE.SRGBColorSpace, cc = new THREE.Color();
 
-// ───────────────────────── ground
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ ground
 let ground = null;
 scene.traverse(o => { if (o.isMesh && o.geometry && o.geometry.parameters && o.geometry.parameters.width === 4000) ground = o; });
 
@@ -77,6 +78,16 @@ const P = {
     g.fillStyle = row;
     if (along) for (let z = z0 + .4; z < z1; z += .9) g.fillRect(x0 * k, z * k, (x1 - x0) * k, .32 * k);
     else for (let x = x0 + .4; x < x1; x += .9) g.fillRect(x * k, z0 * k, .32 * k, (z1 - z0) * k);
+    // Sunlit stubble and broken earth baked into the board once at map load.
+    g.save(); g.beginPath(); g.rect(x0*k, z0*k, (x1-x0)*k, (z1-z0)*k); g.clip();
+    for (let x = x0; x < x1; x += .33) for (let z = z0; z < z1; z += .33) {
+      const a = x * 10 | 0, b = z * 10 | 0, v = hash3(a, b, kind);
+      const patch = hash3(a >> 4, b >> 4, kind);
+      g.fillStyle = v + .35 * patch > .72 ? 'rgba(255,235,156,.19)' : 'rgba(44,37,15,.15)';
+      const l = .18 + .56 * hash3(b, a, 17);
+      g.fillRect((x + .22 * v)*k, (z + .16 * patch)*k, (along ? l : .14)*k, (along ? .14 : l)*k);
+    }
+    g.restore();
     g.strokeStyle = 'rgba(70,60,30,.35)'; g.lineWidth = .3 * k; g.strokeRect(x0 * k, z0 * k, (x1 - x0) * k, (z1 - z0) * k);
   },
   road(pts, w, paved) {
@@ -136,14 +147,14 @@ export const zoneMeshes = ZONES.map(([a, b], t) => {
   m.position.set((a + b) / 2, .03, (ZZ[0] + ZZ[1]) / 2); m.renderOrder = 1; scene.add(m); return m;
 });
 
-// ───────────────────────── voxels with colours of our own
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ voxels with colours of our own
 function pv(x, y, z, m, hex, hp, vary = .12) {
   x = Math.round(x); y = Math.round(y); z = Math.round(z);   // a fractional cell would write a phantom block the grid does not know about
   if (x < 1 || z < 1 || x >= GRID - 1 || z >= GRID - 1) return;
   const i = idx(x, y, z); if (W.mat[i]) delVox(i);
   cc.setHex(hex); const v = 1 - vary / 2 + vary * hash3(x, y, z); addVox(i, m, hp ?? HP0[m], cc.r * v, cc.g * v, cc.b * v);
 }
-// sideways support costs the solver 3 per wood voxel, so foliage keeps within 7 steps of the 2×2 trunk or it falls off
+// sideways support costs the solver 3 per wood voxel, so foliage keeps within 7 steps of the 2Ã—2 trunk or it falls off
 const reach = (dx, dz) => (dx < 0 ? -dx : dx > 1 ? dx - 1 : 0) + (dz < 0 ? -dz : dz > 1 ? dz - 1 : 0);
 const LEAF = [0x5b8a3c, 0x4c7a35, 0x3d6a2e, 0x6c9a45];
 export function tree(x, z, h, r, seed) {   // trunk and a lumpy crown; nothing reaches further than the trunk can hold
@@ -229,9 +240,494 @@ function claimRoad(pts, w) {   // metres in, voxels claimed along the line
 }
 const zonesClear = () => { claim(0, 0, ZONES[0][1] * 5 + 2, GRID); claim(ZONES[1][0] * 5 - 2, 0, GRID, GRID); };
 
-// ───────────────────────── the battlefields. Coordinates are voxels (5 to the metre) unless they say otherwise.
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ the battlefields. Coordinates are voxels (5 to the metre) unless they say otherwise.
 const FROAD = [[[0, 32], [30, 33], [48, 46], [66, 40], [96, 38]], [[44, 0], [47, 30], [48, 46], [52, 96]]];
-export const MAPS = [
+// Large boards have a dedicated map set. All artwork uses the same destructible
+// blocks and terrain paint as the original boards, including the beached boats.
+let ocean;
+function shore() {
+  if (!ocean) {
+    const canvas = document.createElement('canvas'); canvas.width = canvas.height = 512;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#1d697c'; ctx.fillRect(0,0,512,512);
+    for (let i = 0; i < 2000; i++) {
+      ctx.fillStyle = i % 3 ? '#164c622e' : '#89d4d342';
+      ctx.fillRect(512 * hash3(i, 1, 2), 512 * hash3(i, 3, 4), 1.6, 3 + 9 * hash3(i, 5, 6));
+    }
+    const map = new THREE.CanvasTexture(canvas);
+    map.colorSpace = SRGB; map.wrapS = map.wrapT = THREE.RepeatWrapping; map.repeat.set(16, 32);
+    ocean = new THREE.Mesh(new THREE.PlaneGeometry(400, 800).rotateX(-Math.PI/2), new THREE.MeshStandardMaterial({ map, roughness: .65 }));
+    ocean.position.set(-200, 0, 80); ocean.receiveShadow = true; scene.add(ocean);
+  }
+  ocean.visible = true;
+  const { g, k } = paint;
+  g.save(); g.scale(k, k);
+  for (let j = 0; j < 800; j++) {
+    const z = j / 5, edge = 6 + Math.sin(z * .17) + .5 * Math.sin(z * .55);
+    const dune = 48 + 3 * Math.sin(z * .23) + 2 * hash3(j, 0, 3);
+    const grad = g.createLinearGradient(0, 0, dune, 0);
+    for (const [x, color] of [[0,'#1d697c'],[edge-1,'#63b5b0'],[edge,'#f0f5d9'],[edge+.6,'#b6a680'],[edge+4,'#e4ce9a'],[34,'#d9ba83'],[dune-3,'#b7aa67'],[dune,'#809148']]) grad.addColorStop(x/dune, color);
+    g.fillStyle = grad; g.fillRect(0, z, dune, .29);
+    for (let a = 0; a < 22; a++) {
+      const x = hash3(j, a, 20) * dune;
+      g.fillStyle = x < edge ? '#e4ffff88' : a % 2 ? '#79593333' : '#fff4be66';
+      g.fillRect(x, z, .1 + hash3(j, a, 7) * .55, .15);
+    }
+  }
+  g.restore();
+}
+// Four headlands, separated by the three roads up from the sand.
+// Keep the roads, the deployment strip and the village foundations level.
+function ease(t) { return t <= 0 ? 0 : t >= 1 ? 1 : t*t*(3-2*t); }
+// Road-cut courtyards keep the traversable floor and voxel grid coincident.
+const courts = [33,87,113];
+function bluffHeight(x, z) {
+  if (x<=37 || x>=64) return 0;
+  const cut = Math.abs((z+20)%40-20);
+  if (cut <= 3) return 0;
+  const bend = 1.4*Math.sin(z*.32) + .75*Math.sin(z*.71) + .45*Math.cos(z*1.4);
+  const front = Math.max(37,39 + bend + 1.7*Math.cos(z*.1));
+  const crown = 46 + .8*bend + 1.5*Math.sin(z*.18);
+  const height = 8.65 + 1.55*Math.sin(z*.087) + .85*Math.cos(z*.31) + .26*Math.sin(z*.72+x*.81);
+  const inland = 56 + 2*Math.cos(z*.26) + .5*bend;
+  const end = 63 + Math.sin(z*.47);
+  const shoulder = 8 + 3*Math.sin(z*.07 + x*.32);
+  let nearCourt = Infinity;
+  for (const c of courts) nearCourt = Math.min(nearCourt, Math.abs(z-c));
+  const bank = ease((nearCourt-4.7)/5);
+  return height * bank * ease((x-front)/(crown-front)) * ease((end-x)/(end-inland)) * ease((cut-3)/shoulder);
+}
+function bluffPaint() {
+  const {g,k}=paint;
+  g.save(); g.scale(k,k);
+  for (let j=0; j<800; j++) for (let i=185; i<320; i++) {
+    const x=i/5,z=j/5,h=bluffHeight(x,z);
+    if (h < .02) continue;
+    const slope=Math.hypot(bluffHeight(x+.5,z)-bluffHeight(x-.5,z),bluffHeight(x,z+.5)-bluffHeight(x,z-.5));
+    // Windblown grass along the ridge, chalk strata on the steep faces.
+    const grain=hash3(i,j,11), seam=h*.28+z*.04+.15*Math.sin(.7*z)+grain*.32;
+    const rock=slope+.4*grain > (x < 48 ? .84 : 1.68);
+    g.fillStyle=rock ? ['#a08b78','#b5a58c','#cbbc9e','#b09977'][Math.floor(seam*4)%4]
+      : grain>.83 ? '#9ba35c' : h>6 ? (Math.cos(x*2+z)*Math.sin(z*1.3)+grain > 1.1 ? '#4c712e' : '#739144') : '#84924d';
+    g.fillRect(x,z,.25,.25);
+  }
+  g.restore();
+}
+function landingCraft(z) {
+  for (let x = 2; x <= 35; x++) for (let a = -7; a <= 7; a++) {
+    const rim = Math.abs(a) === 7 || x === 2;
+    const h = rim ? (x<10 ? 9 : x<29 ? 7 : 4) : x<9 ? 5 : 1;
+    for (let y = 0; y < h; y++) {
+      const paint = rim ? y===h-1 ? 0xb7b9a7 : x%6===2 ? 0x313d41 : 0x46565a
+        : x<9 ? 0x495a60 : x>=29 ? (x+a+21)%5<2 ? 0x77613d : 0xd0a35a : x%4===0 ? 0x535f60 : 0x80877c;
+      pv(x, y, z+a, STEEL, paint);
+    }
+  }
+}
+
+// Each bunker is a real site with a walkable interior. The roof pad ends at
+// exactly 3.2 m. All trim belongs to the same grid as the shell, so the trim
+// falls away with the masonry when a section breaks loose.
+function bunker(cz, number) {
+  const ox=235, oz=cz*5-20;
+  addSite(ox,oz,ox+40,oz+40,'bunker');
+  for (let x=0;x<40;x++) for (let z=0;z<40;z++) {
+    const west=x<2, east=x>=38, flank=z<2 || z>=38;
+    if (!(west || east || flank)) continue;
+    for (let y=0;y<13;y++) {
+      if (east && z>=15 && z<25 && y<11) continue;
+      if (y>=5 && y<=9 &&
+          ((west && z>=5 && z<35 && z%10!==0) || (flank && x>=13 && x<27))) continue;
+      const color = y===0 || y>=10 ? 0x4f5452 : y===4 ? 0x78776a :
+        (x+z)%11===0 ? 0x68695c : y%4===0 ? 0x868478 : 0x989684;
+      pv(ox+x,y,oz+z,CONC,color,undefined,.24);
+    }
+  }
+  for (let x=-2;x<42;x++) for (let z=-2;z<42;z++) {
+    const edge = Math.min(x,z,39-x,39-z);
+    if (edge<0 && (x<0 || x>=40) && (z<0 || z>=40)) continue;
+    const ring = Math.hypot(x-19.5,z-19.5);
+    const moss = hash3((x+2)>>2,(z+2)>>2,number);
+    const roof = ring<9 ? 0x434b45 : ring<10 ? 0xb1ab83 :
+      moss<.23 ? 0x636839 : moss<.48 ? 0x727349 : 0x858371;
+    for(let y=13;y<=15;y++) {
+      if (y===15 && edge===-2) continue;
+      pv(ox+x,y,oz+z,CONC,y===13 ? 0x545950 : y===14 ? 0xbab5a4 : roof);
+    }
+  }
+  // Numbered roof stencils, raised capstones and vent slats.
+  const stencil = ['010110010010111','111001111100111','111001111001111'][number-1];
+  for(let i=0;i<15;i++) if(stencil[i]==='1')
+    for(let a=0;a<2;a++) for(let b=0;b<2;b++)
+      pv(ox+5+(i%3)*2+a,15,oz+6+Math.floor(i/3)*2+b,CONC,0xffefc0);
+  for(const z of [2,37]) for(let x=2;x<38;x++) {
+    const cap = x%6===0 ? 0x71684d : 0xb2a67e;
+    for(let a=-1;a<=1;a++) pv(ox+x,16,oz+z+a,CONC,cap);
+  }
+  for(const edge of [0,39]) for(let a=0;a<3;a++) for(let y=1;y<13;y++) {
+    const band=y>9 || y<3 ? 0x52574e : 0x777363;
+    pv(ox+2+a,y,oz+edge,CONC,band);
+    pv(ox+34+a,y,oz+edge,CONC,band);
+  }
+  for(let x=31;x<=35;x++) for(let z=14;z<=25;z++)
+    pv(ox+x,16,oz+z,STEEL,z%2 ? 0x343d38 : 0x838878);
+}
+
+// Broken courses rather than long continuous barriers leave gaps between
+// each patch of cover. Alternate seams and weather the top row.
+function bags(x,z,length,across=false) {
+  for(let i=0;i<length;i++) for(let y=0;y<5;y++) {
+    if(y===4 && (i<2 || i>length-3)) continue;
+    const block=Math.floor((i+2*(y%2))/5);
+    const seam=(i+2*(y%2))%5===0;
+    const color=seam ? 0x807358 : hash3(block,y,z)>.4 ? 0xb9a478 : 0xcdba88;
+    for(let d=0;d<3;d++) {
+      pv(x+(across?i:d),y,z+(across?d:i),BRICK,color,32,.16);
+    }
+  }
+}
+function strand() {
+  for(let z=70;z<780;z+=60) landingCraft(z);
+  for(const [a,c] of courts.entries()) {
+    bunker(c,a+1);
+    bags(209,c*5-8,16);
+    bags(213,c*5+(a===1 ? 11 : -14),14,true);
+  }
+  for(const [x,z,len] of [[131,57,19],[133,123,23],[128,212,17],[133,313,24],[128,366,14],
+      [131,484,22],[128,551,18],[132,644,17],[131,718,27]]) bags(x,z,len);
+  for(const z of [58,155,250,330,456,550,657,740]) {
+    wall(182,z,182,z+28,5,0x988976,CONC);
+    wall(182,z,173,z,5,0x988976,CONC);
+  }
+}
+function coastPaths() {
+  const {g,k}=paint;
+  // Worn access ramps crest the headlands. These marks live in the terrain
+  // texture, so the paths follow every slope and crater.
+  for(const [i,z] of [20,60,100,140].entries()) {
+    const dir=i%2 ? -1 : 1;
+    const path=[[30,z-3*dir],[35,z],[40,z+3*dir],[44,z+3*dir],[48,z],[53,z-2*dir],[58,z+dir],[62,z+dir],[68,z+6*dir]];
+    g.save();g.scale(k,k);g.lineJoin=g.lineCap='round';
+    g.beginPath();path.forEach(([x,q],j)=>j ? g.lineTo(x,q) : g.moveTo(x,q));
+    for(const [color,w] of [['#79583373',2.6],['#e1bf87bc',2.15],['#bc915f8c',.8]]) {
+      g.strokeStyle=color;g.lineWidth=w;g.stroke();
+    }
+    g.restore();
+  }
+  for (const c of courts) {
+    const road=c===87?80:c+7;
+    P.plaza(46,c-4.5,56,c+4.5);
+    P.road([[53,road],[58,road],[58,c],[55,c]],1.9,false);
+    P.road([[35,road],[41,road],[45,c],[47,c]],1.6,false);
+    // Wheel tracks from the roads curl up to the numbered loading aprons.
+    g.save(); g.scale(k,k); g.lineWidth=.18; g.setLineDash([.14,.09]);
+    for (const a of [-.6,.6]) {
+      g.beginPath(); g.moveTo(55,road+a);
+      g.bezierCurveTo(61+a,road+a,59+a,c+a,55,c+a);
+      g.strokeStyle='#62553572'; g.stroke();
+    }
+    g.restore();
+  }
+}
+function inland(coast) {
+  used = []; zonesClear();
+  if (coast) {
+    claim(185,0,320,800); // leave the ridge free of ground-level props
+    strand();
+  }
+  for (const z of [40,80,120]) {
+    claimRoad([[0,z],[160,z]], 4);
+    for (const x of coast ? [325,465] : [245,465]) {
+      H2(x,z*5-51,(x+z)%6); H2(x+44,z*5+16,(x+z+1)%6);
+    }
+  }
+  claimRoad([[80,0],[80,160]], 5);
+  for (const z of [105,305,505,705]) {
+    if (!coast) barn(273,z-16,44,32,10);
+    barn(520,z-16,44,32,10);
+  }
+  for (const x of coast ? [580] : [205,580]) {
+    for (let z = 20; z < 780; z += 200) hedge(x,z,x,z+150,[[48,82],[115,135]]);
+  }
+  if (!coast) {
+    // Market squares on the inland route break up the long farm roads.
+    for (const z of [129,529]) {
+      B.brick = BRICKS[3]; block(337,z,36,30,3); claim(334,z-3,376,z+33);
+      H2(425,z,2); H2(350,z+108,0);
+    }
+    scatterTrees(45,310,380,285,500,84,.7);
+  }
+  scatterTrees(70,coast ? 293 : 190,625,14,785,38,.45);
+}
+function bigBoard(coast) {
+  return {
+    name: coast ? 'Beachhead' : 'Heartland',
+    blurb: coast ? 'Follow the sand trails over the chalk bluffs or take the bunker roads to the village.' : 'Open country, farmsteads and three villages along the highway.',
+    paint() {
+      P.base();
+      for (let z = 0; z < 160; z += 40) {
+        if (!coast) P.field(6,z+4,39,z+36,(z/40)%3,true);
+        P.field(119,z+4,154,z+36,(z/40+1)%3,false);
+        P.field(61,z+13,76,z+27,(z/40+2)%3,false);
+        P.field(84,z+13,99,z+27,(z/40)%3,true);
+      }
+      if (!coast) for (const z of [26,106]) P.plaza(65,z,94,z+30);
+      P.road([[80,0],[80,160]],5,true);
+      if (coast) { shore(); bluffPaint(); coastPaths(); }
+      for (const z of [40,80,120]) P.road([[coast ? 35 : 0,z],[160,z]],4,z===80);
+    },
+    build() { setHills([],coast ? bluffHeight : null); inland(coast); },
+  };
+}
+// The two Grand boards share staging areas and open encounter lanes. Place
+// each neighbourhood by hand so streets have recognisable silhouettes.
+// Lots are [west, north, style] in metres. Unmarked lots are cottages.
+function grandBoard(valley) {
+  const lots = valley ? [
+    [80,8,'barn'], [94,16], [119,13], [136,24,'barn'], [128,36],
+    [78,38], [91,42,'block'], [99,25],
+    [78,68,'barn'], [96,74], [121,63,'tower'], [133,68], [139,80,'barn'],
+    [78,96], [91,98,'tower'], [126,96,'block'], [136,99],
+    [78,127,'barn'], [89,140], [95,152], [125,122], [136,138,'block'], [119,149],
+    [80,174], [92,189,'barn'], [101,204], [135,184], [127,199,'barn'],
+  ] : [
+    // Northern station quarter, depot yard and terraced houses
+    [78,7,'block'], [90,8,'block'], [101,13,'tower'], [79,26], [91,27,'tower'],
+    [119,7], [134,9,'barn'], [124,23], [136,26],
+    [80,48], [91,46,'tower'], [101,53], [78,61,'block'], [90,62],
+    [118,48,'block'], [138,47], [121,61], [133,61,'block'],
+    // Market and civic quarter
+    [78,83,'tower'], [90,86], [101,83,'tower'], [81,98], [92,97,'block'],
+    [120,86,'block'], [131,85,'block'], [140,97,'tower'], [126,98],
+    [78,121,'block'], [92,123], [80,134,'tower'], [101,131],
+    [122,121], [136,120,'tower'], [119,134], [130,135], [140,134],
+    // Southern workshops and farm edge
+    [80,155,'barn'], [94,156,'barn'], [79,169], [97,169],
+    [119,157,'tower'], [134,155,'block'], [122,169,'block'], [136,168],
+    [78,193,'tower'], [91,192], [100,204], [82,207],
+    [124,192,'barn'], [138,198], [119,207], [133,211,'block'],
+  ];
+  const hills = valley ? [
+    [53,28,16,21,5.6], [58,79,13,18,4], [51,144,15,19,4.7], [60,195,12,24,3.5],
+    [171,19,17,16,3.8], [164,75,12,23,5.4], [176,135,12,17,3.2], [166,193,15,24,5.2],
+  ] : [
+    [53,22,16,14,3.8], [59,60,13,13,2.7], [49,164,13,12,4.1], [57,201,14,17,3],
+    [172,25,16,12,3.2], [163,56,12,17,3.6], [172,159,14,16,3], [164,204,13,15,4],
+  ];
+  const lanes = valley ? [56,112,168] : [40,76,112,148,184];
+  const squares = valley ? [[101,103,122,122],[78,83,93,94]] :
+    [[101,100,124,122],[100,30,122,49],[104,175,121,194],[86,117,101,145]];
+  return {
+    name: valley ? 'Pine Valley' : 'Iron Junction',
+    blurb: valley ? 'Orchards, red barns and winding ridge trails around a village green.' : 'A brick market district with open crossings, service alleys and warehouse yards.',
+    paint() {
+      P.base();
+      for (const [x,edges] of [[3,[3,35,82,109,153,193,222]],[188,[2,49,74,117,143,175,221]]])
+        for (let i=1;i<edges.length;i++) P.field(x,edges[i-1]+2,x+33,edges[i]-1,(i+x)%3,i%2===0);
+      for(const [x,z,w,d] of hills) if (x<55 || z>145) P.field(x-w,z-d,x+w,z+d,valley?1:0,x<112);
+      if (valley) {
+        P.field(78,123,98,154,0,true);
+        P.field(120,176,144,208,2,false);
+        P.field(118,6,146,46,1,true);
+      }
+      for (const [x,z,style] of lots) {
+        if (!valley || style==='barn') P.plaza(x-1,z-1,x+(style==='barn'?10:8.5),z+8);
+      }
+      for (const square of squares) P.plaza(...square);
+      P.road([[40,0],[52,26],[44,55],[59,82],[47,114],[55,142],[42,186],[60,224]],2.2,false);
+      P.road([[173,0],[163,39],[181,67],[177,91],[162,112],[172,159],[165,182],[181,224]],2.4,false);
+      P.road([[67,0],[74,40],[74,112],[70,148],[74,184],[69,224]],3.4,!valley);
+      P.road([[151,0],[151,76],[148,112],[154,168],[149,224]],3.4,!valley);
+      P.road([[111,0],[112,40],[111,81],[112,112],[110,156],[112,184],[115,224]],5,true);
+      for (const [i,z] of lanes.entries()) {
+        const dir=i%2 ? -1 : 1;
+        P.road([[0,z+dir*9],[42,z-dir*5],[74,z],[150,z],[176,z+dir*6],[224,z-dir*12]],z===112?5:4,z===112 || !valley);
+      }
+      // Short back lanes stop inside the district, giving each block a different approach.
+      const alleys = valley ? [
+        [[74,56],[87,56],[89,80],[93,91],[111,91]], [[112,133],[129,133],[134,159],[154,168]],
+        [[74,184],[89,184],[89,202],[97,211],[115,218]],
+      ] : [
+        [[88,0],[88,40],[88,76],[88,95],[89,112]], [[131,40],[131,56],[143,56],[151,66]],
+        [[74,94],[88,94],[102,94],[112,100]], [[132,112],[132,130],[148,130]],
+        [[91,148],[91,184],[88,202],[73,202]], [[117,184],[117,202],[135,202],[135,184]],
+      ];
+      for(const pts of alleys) P.road(pts,1.8,false);
+    },
+    build() {
+      used=[]; setHills(hills);
+      for (const [x,z,w,d] of hills) claim((x-w)*5,(z-d)*5,(x+w)*5,(z+d)*5);
+      for (const [x,z,u,v] of squares) claim(x*5,z*5,u*5,v*5);
+      for (const [x,z,style] of lots) {
+        const a=x*5,b=z*5;
+        B.brick=BRICKS[(x+z*3)%BRICKS.length];
+        if (style==='tower') tower(a,b,26,30,3);
+        else if (style==='block') block(a,b,38,31,2);
+        else if (style==='barn') barn(a,b,40,32,10);
+        else house(a,b);
+        claim(a-4,b-4,a+43,b+36);
+      }
+      const landmarks = valley ? [[106,105],[85,89]] : [[117,105],[106,34],[96,136]];
+      for (const [x,z] of landmarks) statue(x*5,z*5);
+      // Leave the full width of every street clear for steering and picking.
+      for (const {pts,w} of roadLines) claimRoad(pts,w);
+      for (const z of (valley?[56,91,112,133,168]:lanes)) claim(490,(z-4)*5,630,(z+4)*5);
+      for (const [x,z,style] of lots) {
+        const a=x*5+5,b=z*5+42;
+        if (!free(a-1,b-1,a+23,b+11)) continue;
+        if (style==='barn') { hay(a,b); hay(a+9,b+3); }
+        else if ((x+z)%3===0) { car(a,b,true,CARS[(x+z)%CARS.length]); claim(a-1,b-1,a+23,b+11); }
+        else if ((x+z)%3===1) wall(a,b,a+20,b,5,0xb2a18b);
+      }
+      if (valley) for(const x of [119,124,129,134,139,144]) for(let z=176;z<211;z+=5) {
+        const a=x*5,b=z*5;
+        if (!free(a-9,b-9,a+9,b+9)) continue;
+        tree(a,b,14,5,x+z); claim(a-9,b-9,a+9,b+9);
+      }
+      scatterTrees(valley?157:104,190,930,10,1110,valley ? 89 : 63,valley ? .68 : .36);
+    },
+  };
+}
+function crownfall() {
+  const hills=[[52,45,27,21,6],[39,161,19,31,4],[175,42,22,28,7],[163,175,23,19,3.8]];
+  const village=[[59,65],[46,79],[136,33],[149,42],[174,146],[166,138],[76,185],[61,175],[48,185],[149,200]];
+  return {
+    name:'Crownfall', blurb:'Climb the stone stairs, cross the sunken moat and contest the four gates of the citadel.',
+    paint(){
+      P.base();
+      for(const [x,z,w,h,c] of [[5,12,37,44,0],[9,60,30,38,1],[3,126,21,53,2],[46,4,41,18,1],
+        [162,7,52,11,0],[188,66,31,20,1],[189,134,29,39,0],[58,197,41,23,0],[124,173,20,46,1],[181,185,34,29,2]])
+        P.field(x,z,x+w,z+h,c,z%2);
+      for(const [x,z] of village) P.plaza(x-1,z-1,x+8,z+8);
+      for(const path of [[[5,81],[46,78],[74,112],[58,143],[70,183],[116,196]],
+        [[143,5],[144,41],[112,60],[78,45],[62,64],[60,90]],
+        [[216,182],[176,149],[154,112],[171,86],[197,97]],
+        [[103,180],[146,198],[174,152]]]) P.road(path,2,false);
+      // A shallow, traversable moat with stony sloping banks. The water is painted
+      // on the terrain so craters, shadows and units all agree with its depth.
+      const {g,k}=paint;
+      g.save(); g.scale(k,k);
+      for(const [w,color] of [[7,'#786c50'],[6,'#a69769'],[5,'#365e61'],[4,'#408789'],[2,'#529997']]){
+        g.lineWidth=w; g.strokeStyle=color; g.lineJoin='round'; g.strokeRect(76,72,72,80);
+      }
+      for(let i=0;i<900;i++){
+        const t=hash3(i,3,7), v=(hash3(i,2,8)-.5)*4;
+        const x=i%2?76+t*72:(i%4?76:148)+v, z=i%2?(i%4===1?72:152)+v:72+t*80;
+        g.fillStyle=i%7?'#bce4cb55':'#23594a88';g.fillRect(x,z,.2+hash3(i,1,9)*.9,.14);
+      }
+      g.restore();
+      P.plaza(84,80,140,144);
+      for(const [x,z] of [[0,112],[224,112],[112,0],[112,224]]){
+        const b=x===112;
+        P.road([[x,z],[b?112:x===0?51:178,b?z===0?46:186:112],[112,112]],6,false);
+      }
+      for(const [x,z] of [[76,112],[148,112],[112,72],[112,152]]){
+        g.save(); g.translate(k*x,k*z); g.scale(k,k); if(x===112) g.rotate(Math.PI/2);
+        for(let i=-6;i<6;i+=.6){
+          g.fillStyle=i%1>.5?'#a47b50':'#8c6944'; g.fillRect(i,-4,.58,8);
+          g.fillStyle='#513e30'; g.fillRect(i,-4,.6,.3); g.fillRect(i,3.7,.6,.3);
+        }
+        g.restore();
+      }
+      P.plaza(103,103,121,121);
+      g.save();g.scale(k,k);g.translate(112,112);
+      for(let i=0;i<8;i++){
+        g.rotate(Math.PI/4);g.fillStyle='#78665a';g.beginPath();g.moveTo(0,8);g.lineTo(-1,4);g.lineTo(1,4);g.fill();
+      }
+      g.restore();
+    },
+    build(){
+      used=[];
+      setHills(hills,(x,z)=>{
+        const d=Math.abs(Math.max(Math.abs(x-112)-36,Math.abs(z-112)-40));
+        return Math.min(0,d-3)*.32*Math.min(1,Math.max(0,Math.min(Math.abs(x-112),Math.abs(z-112))-4));
+      });
+      buildCitadel(pv);
+      claim(330,298,790,829);
+      // Keep all four paths clear while breaking up the flat ground around the banks.
+      for(const [x,z] of [[69,79],[68,83],[71,85],[71,138],[94,66],[98,66],
+          [132,158],[137,159],[142,157],[152,86],[155,89],[153,94],[154,137],
+          [94,88],[99,88],[128,88],[96,136],[101,136],[130,136]]){
+        tree(x*5,z*5,15+Math.floor(7*hash3(x,z,5)),5.8,x+z*5);
+      }
+      for(const [x,z] of [[89,89],[90,90],[131,91],[132,91],[91,132],[129,134]]) hay(x*5,z*5);
+      for(const [x,z] of [[83,66],[127,66],[155,142],[80,157],[137,161]]) {
+        for(let i=0;i<4;i++) fir(x*5+14*i,z*5+3*i,19+(i%3)*5,x+i);
+      }
+      for(const [x,z,w,d] of hills) claim((x-w)*5,(z-d)*5,(x+w)*5,(z+d)*5);
+      for(const [i,[x,z]] of village.entries()) H2(x*5,z*5,i);
+      for(const {pts,w} of roadLines) claimRoad(pts,w);
+      scatterTrees(112,189,930,8,1110,174,.62);
+    }
+  };
+}
+
+function sunspire(){
+  const hills=[[52,53,42,36,9],[85,160,33,30,6],[120,29,21,23,5],[137,195,20,22,8],[210,17,14,26,4]];
+  const village=[[61,91],[74,98],[81,120],[54,128],[115,82],[124,130],[139,48],[157,41],[197,177],[205,189],[74,191],[96,203]];
+  return {
+    name:'Sunspire',blurb:'Three gates, one wall and a last stand beneath the lantern.',
+    paint(){
+      P.base();
+      for(const [x,z,w,h] of [[4,6,40,61],[72,8,25,46],[17,132,30,45],[122,6,24,32],[88,60,39,18],[83,134,32,39],[6,183,55,35],[168,180,26,36],[195,27,23,28]])
+        P.field(x,z,x+w,z+h,w%3,h%2);
+      for(const [x,z] of village) P.plaza(x-1,z-1,x+8,z+8);
+      P.plaza(144,64,224,160);
+      P.field(163,31,203,60,0,1);
+      P.plaza(162,165,205,190);
+      for(const pts of [[[0,95],[53,106],[98,112],[148,112],[212,112]],[[110,0],[151,39],[184,44],[184,112]],[[198,224],[184,186],[184,112]]]) P.road(pts,7,false);
+      for(const pts of [[[76,102],[96,84],[126,81],[158,43]],[[72,198],[108,195],[133,135],[144,124]],[[105,111],[125,141],[184,183]],[[184,89],[202,89],[202,136],[184,136]]]) P.road(pts,2,false);
+      const {g,k}=paint;
+      g.save(); g.scale(k,k);
+      for(const z of [94,130]){
+        for(const [r,c] of [[5,'#295555'],[4.6,'#9cd9ac'],[4.2,'#39736c'],[1.6,'#caead4']]){
+          g.fillStyle=c;g.beginPath();g.arc(172,z,r,0,Math.PI*2);g.fill();
+        }
+        g.fillStyle='#31564c';g.fillRect(171,z-.32,2,.64);g.fillRect(171.68,z-1,.64,2);
+      }
+      for(const [x,r] of [[151,5],[176,10],[202,7]]){
+        g.save();g.translate(x,112);
+        for(const [scale,c] of [[1,'#6c573d'],[.94,'#e1be77'],[.86,'#346564'],[.74,'#284347'],[.29,'#f7c761']]){
+          g.fillStyle=c;g.beginPath();g.arc(0,0,r*scale,0,Math.PI*2);g.fill();
+        }
+        for(let i=0;i<16;i++){
+          g.rotate(Math.PI/8);g.fillStyle=i%2?'#f3ca76':'#d8903d';
+          g.beginPath();g.moveTo(-r*.09,r*.32);g.lineTo(0,r*(i%2?.55:.82));g.lineTo(r*.09,r*.32);g.fill();
+        }
+        g.restore();
+      }
+      g.restore();
+    },
+    build(){
+      used=[];setHills(hills);buildSunspire(pv);
+      for(const x of [165,171,177,191,197,203]) for(const z of [34,40,50,56])
+        tree(5*x,5*z,13+(x+z)%4,5.4,x*z);
+      // Cut limestone blocks form broken terraces, with a broad street between them.
+      for(const [x,z,w,h] of [[166,168,8,11],[162,175,10,7],[174,181,6,9],[193,168,10,8],[190,174,5,12],[194,186,6,6]]){
+        for(let a=0;a<w*5;a++) for(let b=0;b<11;b++) for(let y=0;y<h-(b>>2)*2;y++){
+          if(a%10===9 && y>h-5) continue;
+          pv(x*5+a,y,z*5+b,CONC,y%4?0xc9b898:0xa39179);
+        }
+      }
+      for(const z of [94,130]){
+        for(const sign of [-1,1]){
+          statue(172*5,(z+sign*6)*5);
+          wall(168*5,(z+sign*6)*5,171*5,(z+sign*6)*5,5,0xcdbe99);
+        }
+      }
+      claim(690,305,1119,815);
+      for(const [x,z] of [[154,76],[161,76],[155,147],[161,147],[198,92],[198,133],[204,92],[204,133],[160,101],[160,123],[190,99],[190,125]])
+        fir(x*5,z*5,22+(x+z)%10,x+z*5);
+      for(const [x,z] of [[135,95],[135,127],[168,53],[175,51],[131,148],[159,175],[163,178],[199,166],[121,95],[128,90]])
+        tree(x*5,z*5,21,7,x+z*5);
+      for(const [i,[x,z]] of village.entries()) H2(x*5,z*5,i);
+      for(const {pts,w} of roadLines) claimRoad(pts,w);
+      claim(430,480,715,635);claim(850,40,970,1060);
+      scatterTrees(145,12,655,12,1080,414,.6);
+    }
+  };
+}
+export const MAPS = MAP_M > 160 ? [grandBoard(false),grandBoard(true),crownfall(),sunspire()] : MAP_M > 96 ? [bigBoard(true), bigBoard(false)] : [
   {
     name: 'Village', blurb: 'Crossroads, a chapel and its tower, hedged fields either side.',
     paint() {
@@ -323,16 +819,19 @@ export const MAPS = [
 
 export function buildMap(i) {
   const M = MAPS[i];
+  setFortress(MAP_M>160 && (i===2 || i===3),MAP_M>160 && i===3);
+  if (ocean) ocean.visible = false;
   paint.g.setTransform(1, 0, 0, 1, 0, 0); roadLines.length = 0; M.paint(); paint.tex.needsUpdate = true;
   clearScorch(); clearTerrain(); clearSites(); M.build();
 }
 
-// ───────────────────────── beyond the board: a ring of woodland and low hills, which are scenery and never change
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ beyond the board: a ring of woodland and low hills, which are scenery and never change
 {
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), s = new THREE.Vector3(), p = new THREE.Vector3(), ctr = MAP_M / 2;
   const lists = [[], [], []];
   for (let i = 0; i < 2600; i++) {
     const a = hash3(i, 1, 77) * 6.2832, d = MAP_M * .72 + Math.pow(hash3(i, 2, 77), 1.6) * 150, x = ctr + Math.cos(a) * d * 1.08, z = ctr + Math.sin(a) * d;
+    if (MAP_M > 96 && x < 0) continue;
     if (x > -3 && x < MAP_M + 3 && z > -3 && z < MAP_M + 3) continue;
     if (hash3(i, 5, 77) < .25 && d > MAP_M * .8) continue;   // clearings
     lists[(hash3(i, 3, 77) * 3) | 0].push(x, z, .8 + hash3(i, 4, 77) * .7, a);

@@ -1,7 +1,7 @@
 // ───────────────────────── voxel grid, instanced layers, raycast, radial damage
 import * as THREE from 'three';
 import {
-  VS, INV, NY, NX0, NZ0, CX0, CZ0, AIR, CONC, WOOD, GLASS, RUB, FUEL, SAND, WATER, LAVA, LOOSE, HP0, TILE, AO_F, DX, DZ, clampv, hash3,
+  GRAND, VS, INV, NY, NX0, NZ0, CX0, CZ0, AIR, CONC, WOOD, GLASS, RUB, FUEL, SAND, WATER, LAVA, LOOSE, HP0, TILE, AO_F, DX, DZ, clampv, hash3,
 } from './constants.js';
 import { S, hooks } from './state.js';
 import { scene, boxGeo, lsMat, glassMat, waterMat, R } from './render.js';
@@ -101,17 +101,17 @@ export function resizeLayer(L, cap) {
   L.cap = cap; L.cell = cell; L.blk = new Uint8Array((cap >> 10) + 1);
 }
 
-export const LS = makeLayer(lsMat, 720000, true, true);
+export const LS = makeLayer(lsMat, GRAND ? 1050000 : 720000, true, true);
 export const LG = makeLayer(glassMat, 170000, false);
 export const LW = makeLayer(waterMat, 160000, false);
 export const LAYERS = [LS, LG, LW];
 export const layerOf = m => m === GLASS ? LG : m === WATER ? LW : LS;   // which layer draws a material: solids, glass, or water
 
 // Grid changes are tracked per 16 m tile, as the footprint of what changed inside it.
-export const tX0 = new Int16Array(64).fill(NX0);
-export const tX1 = new Int16Array(64).fill(-1);
-export const tZ0 = new Int16Array(64).fill(NZ0);
-export const tZ1 = new Int16Array(64).fill(-1);
+export const tX0 = new Int16Array(14 * 14).fill(NX0);
+export const tX1 = new Int16Array(14 * 14).fill(-1);
+export const tZ0 = new Int16Array(14 * 14).fill(NZ0);
+export const tZ1 = new Int16Array(14 * 14).fill(-1);
 
 export const AO_OFF = [
   1, -1, NX0, -NX0, initNXZ, -initNXZ,
@@ -277,6 +277,11 @@ export function rayLong(ox, oy, oz, dx, dy, dz, maxT) {   // raycast for rays th
 
 const matCnt = new Int32Array(8), hitCnt = new Int32Array(8);
 
+// Damage bands keep small chips from scheduling a full solver pass on every frame.
+export function integrity(m, hp) {
+  return hp * 5 <= HP0[m] ? .28 : hp * 2 <= HP0[m] ? .62 : 1;
+}
+
 export function damageSphere(px, py, pz, R, Pw, dx, dy, dz, kick = 1, quiet) { // smooth-kernel radial damage with per-voxel noise
   const combat = hooks.getCombat();
   if (!quiet && (combat.npcN || combat.vehicles.length)) hooks.npcBlast(px, py, pz, R * .75 + .3);   // quiet: the blocks alone, for hands that claw at a wall
@@ -297,7 +302,12 @@ export function damageSphere(px, py, pz, R, Pw, dx, dy, dz, kick = 1, quiet) { /
       hooks.shed(i, 2.5, ex / l * sp + dx * 3 * f, ey / l * sp + dy * 3 * f + 1, ez / l * sp + dz * 3 * f, m === GLASS ? 1 : .55);
       delVox(i); broken++; matCnt[m]++;
     } else {
-      hp[i] -= dmg; damaged++; hitCnt[m]++;
+      const old = integrity(m, hp[i]);
+      hp[i] -= dmg;
+      if (!LOOSE[m] && m !== GLASS && integrity(m, hp[i]) < old) {
+        touch(x, z); S.structDirty = true;
+      }
+      damaged++; hitCnt[m]++;
       const L = layerOf(m), q = inst(i), c = q * 3, C = L.m.instanceColor.array; C[c] *= .8; C[c + 1] *= .8; C[c + 2] *= .8; L.blk[q >> 10] = 1; L.dirty = true;
     }
   }

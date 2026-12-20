@@ -24,7 +24,15 @@ module.exports = async (page, t) => {
   // holdTimer: three flags held 60 s wins (not 59); with two held, the clock stops
   r = await run({ objectives: [{ k: 'hold', n: 3, t: 60 }], bonus: [] }, two, async ({ O, K }) => {
     const pts = K.SK.points; const hold = n => pts.forEach((p, i) => { p.holder = i < n ? 0 : -1; p.prog = i < n ? 1 : 0; p.side = i < n ? 0 : -1; });
-    for (const u of RTS.units) if (u.team === 1) { u.x = 92; u.z = 92; }
+    // Keep both squads off the flags so a real capture cannot advance the synthetic timer.
+    for (const team of [0, 1]) {
+      const squad = RTS.units.filter(u => u.team === team), x = team ? 92 : 4;
+      squad.forEach((u,i) => { u.x = x; u.z = 4 + i; });
+      A.order([squad[0].grp], x, 6);
+      // Normal battle orders expire after 20 quiet seconds. Keep this fixture
+      // stationary throughout the 70-second clock test so neither team captures.
+      squad[0].plan.keep = true;
+    }
     hold(3); RTS.tick(1 / 30, 30 * 30); hold(2); RTS.tick(1 / 30, 30 * 10); const paused = +O.obj.list[0].held.toFixed(1);
     hold(3); RTS.tick(1 / 30, 30 * 29); const at59 = O.obj.result;
     RTS.tick(1 / 30, 30 * 1.5); return { n: pts.length, paused, at59, at60: O.obj.result, line: O.objLines()[0].text };
