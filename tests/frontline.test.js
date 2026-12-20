@@ -85,6 +85,14 @@ module.exports = async (page, t) => {
       W({ phase: 'over', mode: 'skirmish', run: null, on: true }), W({ phase: 'battle', mode: 'skirmish', run: null, on: false })];
   });
   t.ok(w.join() === 'true,true,false,false,false,false', `onlyInBattle: wanted in Skirmish and Frontlines battles only, and only while on: ${w}`);
+  // offByDefault: a fresh game shows no line, even in a skirmish; the settings button (reachable on a phone) turns it on
+  await skirmish(); await frames(3);
+  const fresh = await page.evaluate(async () => { const F = await import('./js/rts/frontline.js'), b = document.getElementById('frontLine');
+    return [F.front.on, F.front.mesh.visible, !!b && b.getAttribute('aria-pressed')]; });
+  await page.evaluate(() => document.getElementById('frontLine')?.click()); await frames(3);
+  const turned = await page.evaluate(async () => { const F = await import('./js/rts/frontline.js');
+    return [F.front.on, F.front.mesh.visible, document.getElementById('frontLine')?.getAttribute('aria-pressed')]; });
+  t.ok(fresh.join() === 'false,false,false' && turned.join() === 'true,true,true', `offByDefault: off on a fresh page, the settings button turns it on: ${fresh} ${turned}`);
   await page.evaluate(() => { const A = RTS.actions; if (RTS.G.phase !== 'setup') A.edit(); A.setMode(0); A.setMap(0); A.fight(); });
   await frames(3);
   const inBattleMode = await page.evaluate(async () => (await import('./js/rts/frontline.js')).front.mesh.visible);

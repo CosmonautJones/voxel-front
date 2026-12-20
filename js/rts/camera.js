@@ -8,6 +8,7 @@ export const cam = {
   tx: MAP_M / 2, tz: MAP_M / 2, yaw: -.62, pitch: .86, dist: 92,      // what we have
   gx: MAP_M / 2, gz: MAP_M / 2, gyaw: -.62, gpitch: .86, gdist: 92,   // where we are easing to
   ty: 0, keys: {}, drag: null, director: false, dirT: 0, shake: 0, hot: [],
+  fingerBox: false,   // set by the UI while Add squad is on: one finger draws a selection box instead of panning
 };
 const MIN_D = 16, MAX_D = MAP_M > 96 ? MAP_M * 2 : 150;
 const clampDistance = d => Math.max(MIN_D, Math.min(innerHeight > innerWidth ? Math.max(MAX_D, MAP_M * 2.5) : MAX_D, d));
@@ -116,6 +117,7 @@ export function bindCam(el) {
   el.addEventListener('touchstart', e => { for (const t of e.changedTouches) T.set(t.identifier, [t.clientX, t.clientY]); if (T.size === 2) { const [a, b] = [...T.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), a: Math.atan2(b[1] - a[1], b[0] - a[0]), y: (a[1] + b[1]) / 2 }; } cam.director = false; }, { passive: true });
   el.addEventListener('touchmove', e => {
     e.preventDefault();
+    if (T.size === 1 && cam.fingerBox) return;
     if (T.size === 1) { const t = e.changedTouches[0], o = T.get(t.identifier); if (!o) return; const dx = t.clientX - o[0], dy = t.clientY - o[1], s = cam.dist * .0018, sy = Math.sin(cam.yaw), cy = Math.cos(cam.yaw); cam.gx -= (dx * cy + dy * sy) * s; cam.gz -= (-dx * sy + dy * cy) * s; T.set(t.identifier, [t.clientX, t.clientY]); return; }
     for (const t of e.changedTouches) if (T.has(t.identifier)) T.set(t.identifier, [t.clientX, t.clientY]);
     if (T.size === 2 && pinch) {

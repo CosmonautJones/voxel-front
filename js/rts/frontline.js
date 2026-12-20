@@ -99,7 +99,7 @@ geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(MAP_M / 2, 0, MAP_M / 2)
 const mesh = new THREE.Mesh(geo, mat); mesh.renderOrder = -1;   // first of the see-through layers: smoke, unit rings, chevrons and routes draw over it mesh.visible = false; mesh.frustumCulled = false;
 scene.add(mesh);
 
-export const front = { on: true, mesh, uploads: 0 };
+export const front = { on: false, mesh, uploads: 0 };   // off until the player turns it on (G, or Settings)
 let acc = 0, shown = false;
 
 // over the ground as it lay before any crater (hills only), so the plane never dips into a crater and cuts the line

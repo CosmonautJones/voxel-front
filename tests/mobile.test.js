@@ -31,6 +31,31 @@ module.exports = async (page, t) => {
   await page.tap('#formation');
   await tap(18,45);   // open ground clear of the formation button, which sits at the right edge mid-screen
   t.ok(await page.evaluate(()=>RTS.ui.form==='wedge' && RTS.G.placements.slice(0,2).every(p=>p.route?.length===1)), 'both squads receive the order');
+  // boxDrag: with Add squad on, one finger drags a box that adds every blue squad under it; with it off, the finger pans again
+  const cdp = await page.context().newCDPSession(page);
+  const drag = async (a,b) => {
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:a[0],y:a[1]}]});
+    for (let k=1;k<=8;k++) await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:a[0]+(b[0]-a[0])*k/8,y:a[1]+(b[1]-a[1])*k/8}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+  };
+  const rockets = await page.evaluate(()=>{ const n=RTS.G.placements.length; RTS.place('rocket',0,8,46); return RTS.G.placements.length>n; });
+  await page.waitForTimeout(100);
+  await tap(12,40);
+  t.eq(await page.evaluate(()=>RTS.ui.group.length),1,'a tap on one squad of a group picks just that squad');
+  await page.tap('#touchGroup');
+  await page.evaluate(()=>Object.assign(RTS.cam,{tx:11,gx:11,tz:47,gz:47})); await page.waitForTimeout(350);
+  const corners = await page.evaluate(()=>{ const a=RTS.toScreen(5,0,44), b=RTS.toScreen(16,0,53), c=(v,m)=>Math.max(4,Math.min(m-4,v));
+    return [[c(Math.min(a[0],b[0]),innerWidth),c(Math.min(a[1],b[1]),innerHeight)],[c(Math.max(a[0],b[0]),innerWidth),c(Math.max(a[1],b[1]),innerHeight)]]; });
+  const camBefore = await page.evaluate(()=>[RTS.cam.gx,RTS.cam.gz]);
+  await drag(corners[0],corners[1]);
+  const boxed = await page.evaluate(()=>({ got:RTS.ui.group.map(g=>{const p=RTS.actions.placementOf(g); return p.team+p.type;}).sort().join(), multi:RTS.ui.multi, cam:[RTS.cam.gx,RTS.cam.gz] }));
+  t.ok(rockets && boxed.got==='0rifle,0rifle,0rocket' && boxed.multi && Math.hypot(boxed.cam[0]-camBefore[0],boxed.cam[1]-camBefore[1])<.01,
+    `boxDrag: the box adds the other rifles and the rockets, not the red squad, and the camera stays put: ${rockets} ${JSON.stringify(boxed)} ${camBefore}`);
+  await page.tap('#touchGroup');
+  await drag(corners[0],corners[1]);
+  const after = await page.evaluate(()=>({ n:RTS.ui.group.length, cam:[RTS.cam.gx,RTS.cam.gz] }));
+  t.ok(after.n===3 && Math.hypot(after.cam[0]-boxed.cam[0],after.cam[1]-boxed.cam[1])>1, `boxDrag: with Add squad off, the same drag pans and keeps the selection: ${JSON.stringify(after)}`);
+  await page.evaluate(()=>Object.assign(RTS.cam,{tx:18,gx:18,tz:45,gz:45}));
   await page.tap('#fight');
   for (const [width,height] of [[320,568],[844,390],[390,844]]) {
     await page.setViewportSize({width,height});

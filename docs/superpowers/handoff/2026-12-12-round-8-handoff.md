@@ -146,3 +146,15 @@ yours until retaken". Design: `docs/superpowers/specs/2026-12-19-front-line-desi
   line gives way, the enemy base marked at the edge) are listed in the design and not built.
 - Full suite at `19c57d0`: 700 passed, 0 failed (677 before plus the front line's 23), three at a time. The first
   run stopped at the 30-minute background limit after 40 tests; the other 52 ran separately.
+
+## Front line off by default, and a box for phones (2026-12-20)
+
+- The player found the front line "a bit much" and picked "Off by default". `front.on` starts false; `G` or the new
+  Front line button in Settings (`#frontLine`, so phones can reach it) turns it on. `offByDefault` in
+  `tests/frontline.test.js`.
+- The player asked for an easy way to select several squads on a phone and picked "Add squad drags a box". With Add
+  squad on, one finger draws the selection box and adds every squad of your side under it; the camera does not pan
+  (`cam.fingerBox`, set in `refresh()`). Off, the finger pans as before. Two fingers still pinch, turn and tilt.
+  `boxDrag` in `tests/mobile.test.js` drives a real touch drag through the DevTools protocol.
+- Add squad still appears only once a squad is selected: tap one squad, press Add squad, drag over the rest.
+- After both: quick set 167 passed, 0 failed; mobile 22 passed, 0 failed.

@@ -82,7 +82,8 @@ they are currently makes the most sense."
   against fog screenshots on desktop and phone).
 - **When it shows:** during the battle phase only (not in setup, not on the end screen) in Frontlines and Skirmish.
 - **Switch:** the `G` key, which is free (B, C, F, H, L, P, T and V are taken), toggles it, and it is listed on the keys
-  sheet. On by default in Frontlines and Skirmish.
+  sheet. Off by default (2026-12-20: the player found it "a bit much"); `G` or the Front line button in Settings,
+  which phones can reach, turns it on for Frontlines and Skirmish.
 
 ## Tests (`tests/frontline.test.js`)
 
@@ -92,6 +93,7 @@ they are currently makes the most sense."
 - `noStragglerIsland`: one lone blue man deep in red ground: no blue tint around him.
 - `displayOnly`: the same seeded battle run with the line on and off ends with identical unit positions and health;
   and no simulation module imports `frontline.js`.
+- `offByDefault`: off on a fresh page; the Settings button turns it on.
 - `onlyInBattle`: hidden in setup and Battle mode; shown in Frontlines and Skirmish battles; `G` toggles it.
 - `cheap`: one measurement on Iron Junction with 900 men takes under 1 ms after warm-up; no texture upload when
   nothing moved.

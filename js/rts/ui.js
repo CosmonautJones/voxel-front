@@ -154,6 +154,7 @@ export function initUI(actions) {
   $('tilt').oninput = e => { TS.amount = +e.target.value; };
   $('tod').onclick = () => A.cycleTod();
   $('dir').onclick = () => { cam.director = !cam.director; refresh(); };
+  $('frontLine').onclick = () => { front.on = !front.on; refresh(); };
   $('hub').onclick = () => showHub(!document.body.hasAttribute('data-menu'));
   $('closeHub').onclick = () => showHub(false);
   $('closeSettings').onclick = () => settings(false);
@@ -268,6 +269,7 @@ export function refresh() {
   document.body.classList.toggle('red', ui.team === 1);
   if (ui.group.some(g => !A.placementOf(g))) ui.group = ui.group.filter(g => A.placementOf(g));
   if (!ui.group.length || ph === 'over') ui.multi = false;
+  cam.fingerBox = !!ui.multi;
   $('touchGroup').hidden = !ui.group.length || ph === 'over';
   $('touchGroup').setAttribute('aria-pressed',String(!!ui.multi));
   $('touchGroup').textContent = ui.multi ? 'Done · ' + ui.group.length : 'Add squad';
@@ -276,6 +278,7 @@ export function refresh() {
   document.body.toggleAttribute('data-sel', ui.group.length > 0);
   $('plans').classList.toggle('on', A.plansOn());
   $('dir').classList.toggle('on', cam.director);
+  $('frontLine').classList.toggle('on', front.on); $('frontLine').setAttribute('aria-pressed', String(front.on));
   $('fight').disabled = !(alive(0) && alive(1)); $('fight').textContent = A.frontlines()?'DEPLOY':sk ? 'START' : A.breakwater() ? 'LAND' : 'FIGHT';
   if (cs === 'deploy') { const n = A.campCards().filter(c => A.placedCard(c.key)).length; $('fightHint').textContent = n ? `${n} of up to ${A.mission().cap} squads on the table` : 'Set your squads down in the blue zone'; }
   else $('fightHint').textContent = A.frontlines()?'Choose your starting position':A.breakwater() && alive(0) ? 'Hold two crossings for 40s' : sk ? 'Each side starts with an HQ, two rifle squads and engineers' : alive(0) && alive(1) ? 'Both armies are ready' : !alive(0) && !alive(1) ? 'Place both armies, or press Auto-fill for each side' : `${TEAMS[alive(0) ? 1 : 0].name} has no army yet`;
@@ -398,19 +401,18 @@ export function bindBoard(el) {
   el.addEventListener('pointercancel', cancel);
   el.addEventListener('lostpointercapture', cancel);
   addEventListener('blur', () => { cancel(); mouse = null; ui.aim = null; cursor(''); });
-  const boxOn = e => down && down[2] === 0 && !down[4] && !path && e.pointerType !== 'touch' && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6;
+  const boxOn = e => down && down[2] === 0 && !down[4] && !path && (e.pointerType !== 'touch' || ui.multi) && Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6;
+  const drawBox = e => { const [x0, y0] = down; Object.assign(box.style, { left: Math.min(x0, e.clientX) + 'px', top: Math.min(y0, e.clientY) + 'px', width: Math.abs(e.clientX - x0) + 'px', height: Math.abs(e.clientY - y0) + 'px' }); box.hidden = false; };
   el.addEventListener('pointermove', e => {
     mouse=e.pointerType==='touch' ? null : [e.clientX,e.clientY];
-    if (A.phase() === 'over' || e.pointerType === 'touch') { cursor(''); box.hidden = true; return; }
+    if (A.phase() === 'over' || e.pointerType === 'touch') { cursor(''); if (A.phase() !== 'over' && boxOn(e)) drawBox(e); else box.hidden = true; return; }   // a finger draws a box only while Add squad is on
     if (!e.buttons) { cancel(); updateCursor(); return; }
     if (cam.drag) { ui.aim = null; cursor(cam.drag.mode); return; }
     else if (path) {   // drawing a path: the line follows the pointer over the ground
       const g = groundPick(e.clientX, e.clientY), l = path.at(-1);
       if (g && Math.hypot(g.x - l[0], g.z - l[1]) > .5) path.push([g.x, g.z]);
     }
-    else if (boxOn(e)) {   // a left drag draws the selection box
-      const [x0, y0] = down; Object.assign(box.style, { left: Math.min(x0, e.clientX) + 'px', top: Math.min(y0, e.clientY) + 'px', width: Math.abs(e.clientX - x0) + 'px', height: Math.abs(e.clientY - y0) + 'px' }); box.hidden = false;
-    }
+    else if (boxOn(e)) drawBox(e);   // a left drag draws the selection box
     const was = shown(), p = groundPick(e.clientX, e.clientY); ui.hover = p ? [p.x, p.z] : null;
     ui.aim = path?.length > 1 ? A.preview(ui.group, 0, 0, simplify(path)) : null;
     cursor('');
@@ -438,12 +440,12 @@ export function bindBoard(el) {
       const w = pickWorld(e.clientX, e.clientY); if (w) line[line.length - 1] = [w.x, w.z];   // let go over a roof: that building, as a click
       sayRoute(war ? A.order(ui.group, 0, 0, simplify(line)) : A.addPath(ui.group, simplify(line)), true, line.at(-1)); refresh(); return;
     }
-    if (drag) {   // the squads in the box, of the side with more there
-      const team = add && ui.group.length ? A.placementOf(ui.group[0])?.team : null;
+    if (drag) {   // the squads in the box, of the side with more there (with Add squad on, a finger's box adds to the group)
+      const touch = e.pointerType === 'touch', plus = add || touch, team = plus && ui.group.length ? A.placementOf(ui.group[0])?.team : null;
       const hits = boxSelect(x0, y0, e.clientX, e.clientY, g => A.commandable(g) && (team == null || A.placementOf(g)?.team === team));
-      ui.group = add ? [...new Set([...ui.group, ...hits])] : hits;
+      ui.group = plus ? [...new Set([...ui.group, ...hits])] : hits;
       if (ui.group.length) ui.bsel = null;
-      if (ui.group.length) { ui.team = A.placementOf(ui.group[0])?.team ?? ui.team; say(ui.group.length > 1 ? `${ui.group.length} squads: right-click to order, Ctrl-right drag to draw a path` : 'Squad selected: right-click to order, Ctrl-right drag to draw a path', 2.2); }
+      if (ui.group.length) { ui.team = A.placementOf(ui.group[0])?.team ?? ui.team; say(touch ? `${ui.group.length} squad${ui.group.length > 1 ? 's' : ''}: press Done, then tap the ground to order` : ui.group.length > 1 ? `${ui.group.length} squads: right-click to order, Ctrl-right drag to draw a path` : 'Squad selected: right-click to order, Ctrl-right drag to draw a path', 2.2); }
       refresh(); return;
     }
     if (moved || sh) return;
@@ -645,7 +647,7 @@ export function bindKeys() {
     else if (e.code === 'KeyL') A.cycleTod();
     else if (e.code === 'KeyV') A.toggleCut();
     else if (e.code === 'KeyT') { TS.on = !TS.on; say(TS.on ? 'Tilt-shift on' : 'Tilt-shift off', 1.2); }
-    else if (e.code === 'KeyG' && !e.ctrlKey && !e.metaKey) { front.on = !front.on; say(front.on ? 'Front line on' : 'Front line off', 1.2); }
+    else if (e.code === 'KeyG' && !e.ctrlKey && !e.metaKey) { front.on = !front.on; say(front.on ? 'Front line on' : 'Front line off', 1.2); refresh(); }
     else if (e.code === 'Escape') { if (ph === 'over') { if (A.inCamp()) A.cont(); else A.edit(); } }
     else if (ph==='battle' && e.code==='KeyH' && ui.group.length) {
       holdSelection();
